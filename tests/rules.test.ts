@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { ABILITIES } from '../src/data/abilities';
 import { LEVEL, type Level } from '../src/data/level';
 import { experienceForNextLevel } from '../src/data/levelling';
-import { HEROES, MONSTERS, type MonsterTypeId } from '../src/data/units';
+import { HEROES, MONSTERS, type HeroTypeId, type MonsterTypeId } from '../src/data/units';
 import { WAVE_TIMING, WAVES, type Wave } from '../src/data/waves';
 import { distance } from '../src/rules/geometry';
 import { fits, lanePoint } from '../src/rules/terrain';
@@ -15,7 +16,7 @@ import {
   type World,
 } from '../src/rules/world';
 
-const H = HEROES.melee;
+const H = HEROES.bulwark;
 const M = MONSTERS.standard;
 
 /** Fixed ground for tests, so redrawing the real map does not break them. */
@@ -57,6 +58,9 @@ function addMonster(world: World, x: number, y: number, nextPoint = 4): Monster 
     lane: 0,
     detourSide: 1,
     mood: { type: 'walk' },
+    stunnedFor: 0,
+    slowedFor: 0,
+    slowedTo: 1,
   };
   world.monsters.push(monster);
   return monster;
@@ -112,7 +116,7 @@ describe('hero movement', () => {
     placeHero(world, 600, 350);
     addMonster(world, 560, 350);
     const events = run(world, 1, [move(900, 350)]);
-    expect(events.some((e) => e.type === 'hit' && e.attackerId === 1)).toBe(false);
+    expect(events.some((e) => e.type === 'attack' && e.attackerId === 1)).toBe(false);
   });
 });
 
@@ -250,7 +254,7 @@ describe('choosing fights', () => {
     const near = addMonster(world, 250, 390);
     const far = addMonster(world, 600, 350);
     const events = run(world, 10, [{ type: 'attack', heroId: 1, targetId: far.id }]);
-    const hits = events.flatMap((e) => (e.type === 'hit' && e.attackerId === 1 ? [e.targetId] : []));
+    const hits = events.flatMap((e) => (e.type === 'attack' && e.attackerId === 1 ? [e.targetId] : []));
     expect(hits.slice(0, 4)).toEqual([far.id, far.id, far.id, far.id]);
     expect(hits).toContain(near.id); // Deals with its pursuer afterwards.
   });
@@ -609,5 +613,199 @@ describe('gold and experience', () => {
     Object.assign(hero, { level: 3, health: 0, respawnIn: 1 });
     step(world);
     expect(hero.health).toBe(H.health + 2 * H.healthPerLevel);
+  });
+});
+
+describe('abilities', () => {
+  const Q = 0;
+  const W = 1;
+  const E = 2;
+  const R = 3;
+
+  /** A hero in the middle of a long straight, with every ability at rank 1. */
+  function ready(type: HeroTypeId = 'bulwark') {
+    const world = createWorld(1, GROUND, undefined, type);
+    world.nextSpawnIn = Infinity;
+    const hero = placeHero(world, 600, 350);
+    for (const a of hero.abilities) a.rank = 1;
+    return { world, hero };
+  }
+  const cast = (slot: number, x = 0, y = 0): Command => ({ type: 'cast', heroId: 1, slot, x, y });
+  const learnIt = (slot: number): Command => ({ type: 'learn', heroId: 1, slot });
+
+  it('are learned with skill points, one of which comes with each level', () => {
+    const world = quietWorld();
+    const hero = world.heroes[0]!;
+    step(world, [learnIt(Q), learnIt(W)]);
+    expect(hero.abilities.map((a) => a.rank)).toEqual([1, 0, 0, 0]);
+    hero.experience = experienceForNextLevel(1) - 1;
+    placeHero(world, 600, 350);
+    addMonster(world, 640, 350).health = 1;
+    step(world);
+    expect(hero).toMatchObject({ level: 2, skillPoints: 1 });
+  });
+
+  it('need a high enough level: the ultimate from level 6', () => {
+    const world = quietWorld();
+    const hero = world.heroes[0]!;
+    Object.assign(hero, { skillPoints: 9, level: 5 });
+    step(world, [learnIt(R)]);
+    expect(hero.abilities[R]!.rank).toBe(0);
+    hero.level = 6;
+    step(world, [learnIt(R), learnIt(R)]);
+    expect(hero.abilities[R]!.rank).toBe(1);
+  });
+
+  it('cannot be cast unlearned, without the mana, or before they are ready', () => {
+    const { world, hero } = ready();
+    const monster = addMonster(world, 680, 350);
+    monster.health = 9999;
+    monster.stunnedFor = Infinity;
+    const hits = (events: GameEvent[]) => events.filter((e) => e.type === 'cast').length;
+    hero.abilities[Q]!.rank = 0;
+    expect(hits(step(world, [cast(Q)]))).toBe(0);
+    hero.abilities[Q]!.rank = 1;
+    hero.mana = ABILITIES.sweep.mana - 1;
+    expect(hits(step(world, [cast(Q)]))).toBe(0);
+    hero.mana = 100;
+    expect(hits(step(world, [cast(Q)]))).toBe(1);
+    expect(hero.mana).toBeLessThan(100 - ABILITIES.sweep.mana + 1);
+    hero.mana = 100;
+    expect(hits(step(world, [cast(Q)]))).toBe(0);
+    run(world, ABILITIES.sweep.cooldownSeconds);
+    expect(hits(step(world, [cast(Q)]))).toBe(1);
+  });
+
+  it('Sweep hurts everything close by and nothing further off', () => {
+    const { world, hero } = ready();
+    hero.cooldown = 99;
+    const near = [addMonster(world, 690, 350), addMonster(world, 520, 380)];
+    const far = addMonster(world, 760, 350);
+    step(world, [cast(Q)]);
+    for (const m of near) expect(m.health).toBe(M.health - ABILITIES.sweep.damage[0]!);
+    expect(far.health).toBe(M.health);
+  });
+
+  it('Stomp stops monsters moving and attacking until it wears off', () => {
+    const { world, hero } = ready();
+    const monster = addMonster(world, 640, 350);
+    monster.health = 9999;
+    step(world, [cast(W)]);
+    const { x } = monster;
+    const { health } = hero;
+    run(world, ABILITIES.stomp.stunSeconds[0]! - 0.1);
+    expect(monster.x).toBe(x);
+    expect(hero.health).toBe(health);
+    run(world, 2);
+    expect(hero.health).toBeLessThan(health);
+  });
+
+  it('Guard takes damage first, then fades', () => {
+    const { world, hero } = ready();
+    const monster = addMonster(world, 640, 350);
+    monster.health = 9999;
+    step(world, [cast(E)]);
+    expect(hero.health).toBe(H.health);
+    expect(hero.shield).toBe(ABILITIES.guard.shield.amount[0]! - M.damage);
+    run(world, ABILITIES.guard.shield.seconds);
+    expect(hero.shield).toBe(0);
+    expect(hero.health).toBe(H.health);
+    run(world, M.secondsPerAttack);
+    expect(hero.health).toBe(H.health - M.damage);
+  });
+
+  it('Mend heals, but never past full', () => {
+    const { world, hero } = ready('longshot');
+    hero.health = 50;
+    step(world, [cast(E)]);
+    expect(hero.health).toBe(50 + ABILITIES.mend.heal[0]!);
+    hero.health = HEROES.longshot.health - 5;
+    hero.abilities[E]!.cooldown = 0;
+    step(world, [cast(E)]);
+    expect(hero.health).toBe(HEROES.longshot.health);
+  });
+
+  it('casting in range does not interrupt a move; out of range, the hero walks closer first', () => {
+    const { world, hero } = ready('longshot');
+    step(world, [move(900, 350)]);
+    step(world, [cast(Q, 700, 350)]);
+    expect(hero.order.type).toBe('move');
+    hero.abilities[Q]!.cooldown = 0;
+    placeHero(world, 200, 350);
+    const events = run(world, 3, [cast(Q, 900, 350)]);
+    expect(events.filter((e) => e.type === 'cast')).toHaveLength(1);
+    expect(900 - hero.x).toBeLessThanOrEqual(ABILITIES.blast.castRange);
+    expect(900 - hero.x).toBeGreaterThan(ABILITIES.blast.castRange - 10);
+  });
+
+  it('Frost slows walking, then wears off', () => {
+    const { world } = ready('longshot');
+    const monster = addMonster(world, 900, 350);
+    step(world, [cast(W, 900, 350), move(200, 350)]);
+    let { x } = monster;
+    run(world, 1);
+    expect(Math.abs(monster.x - x)).toBeCloseTo(M.speed * ABILITIES.frost.slow.toSpeed, 0);
+    run(world, ABILITIES.frost.slow.seconds[0]!);
+    ({ x } = monster);
+    run(world, 1);
+    expect(Math.abs(monster.x - x)).toBeCloseTo(M.speed, 0);
+  });
+
+  it('Arrow storm hits eight times over four seconds', () => {
+    const { world } = ready('longshot');
+    const monster = addMonster(world, 1000, 350);
+    Object.assign(monster, { health: 9999, stunnedFor: Infinity });
+    run(world, 5, [cast(R, 1000, 350), move(300, 350)]);
+    expect(monster.health).toBe(9999 - 8 * ABILITIES.storm.damage[0]!);
+  });
+
+  it('time away after death grows with level', () => {
+    const { world, hero } = ready();
+    Object.assign(hero, { level: 6, health: 1 });
+    addMonster(world, 640, 350);
+    step(world);
+    expect(hero.respawnIn).toBe(
+      toTicks(GROUND.heroRespawnSeconds + 5 * GROUND.heroRespawnSecondsPerLevel),
+    );
+  });
+});
+
+describe('the ranged hero', () => {
+  function archer() {
+    const world = createWorld(1, GROUND, undefined, 'longshot');
+    world.nextSpawnIn = Infinity;
+    return { world, hero: placeHero(world, 600, 350) };
+  }
+
+  it('hits from afar once the arrow lands, which provokes the monster', () => {
+    const { world } = archer();
+    const monster = addMonster(world, 820, 350);
+    step(world);
+    expect(world.arrows).toHaveLength(1);
+    expect(monster.health).toBe(M.health);
+    expect(monster.mood.type).toBe('walk');
+    run(world, 0.5);
+    expect(monster.health).toBe(M.health - HEROES.longshot.damage);
+    expect(monster.mood.type).toBe('chase');
+    expect(world.arrows).toHaveLength(0);
+  });
+
+  it('cannot shoot through walls', () => {
+    const { world, hero } = archer();
+    placeHero(world, 700, 540);
+    addMonster(world, 700, 400);
+    step(world);
+    expect(world.arrows).toHaveLength(0);
+    expect(hero.health).toBe(HEROES.longshot.health);
+  });
+
+  it('arrows vanish if the target dies first', () => {
+    const { world } = archer();
+    addMonster(world, 820, 350);
+    step(world);
+    world.monsters[0]!.health = 0;
+    run(world, 0.2);
+    expect(world.arrows).toHaveLength(0);
+    expect(world.kills).toBe(0);
   });
 });

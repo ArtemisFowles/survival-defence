@@ -1,10 +1,12 @@
 import { experienceForNextLevel } from '../data/levelling';
-import { HEROES } from '../data/units';
+import { HEROES, type HeroTypeId } from '../data/units';
+import { abilityIn, whyNotCast } from '../rules/abilities';
 import { reachable, step } from '../rules/step';
 import { heroStats } from '../rules/stats';
 import { createWorld, TICKS_PER_SECOND, type Command } from '../rules/world';
 import { listenForInput } from './input';
-import { Renderer } from './render';
+import { AbilityBar, buildHeroCards, setText } from './panel';
+import { Renderer, type AimPreview } from './render';
 
 const TICK_SECONDS = 1 / TICKS_PER_SECOND;
 /** After a stall (such as a hidden tab), skip ahead rather than catching up. */
@@ -20,7 +22,10 @@ const ui = {
   kills: element('kills'),
   gold: element('gold'),
   time: element('time'),
-  level: element('level'),
+  manaFill: element('mana-fill'),
+  manaText: element('mana-text'),
+  hint: element('hint'),
+  choose: element('choose'),
   healthFill: element('health-fill'),
   healthText: element('health-text'),
   experienceFill: element('experience-fill'),
@@ -38,6 +43,9 @@ let world = createWorld(Date.now());
 const renderer = new Renderer(canvas);
 let waiting: Command[] = [];
 let paused = false;
+/** The game waits while a hero is being chosen. */
+let choosing = true;
+let hintUntil = 0;
 let unspent = 0;
 let lastFrame = performance.now();
 
@@ -47,38 +55,87 @@ const input = listenForInput(canvas, {
   heroId: HERO_ID,
   toMap: (e) => renderer.toMap(e),
   monsterAt: (p) => renderer.monsterAt(world, p, alpha()),
-  send(command) {
-    if (paused || world.status !== 'playing' || myHero().respawnIn > 0) return;
-    waiting.push(command);
-    if (command.type === 'move' || command.type === 'attackMove') {
-      // Marks where the hero will really go, which differs for a click on a wall.
-      const spot = reachable(world, HEROES[myHero().type].radius, command);
-      renderer.mark(command.type === 'move' ? 'moveMark' : 'attackMark', spot);
+  send,
+  useAbility(slot) {
+    if (!accepting() || myHero().respawnIn > 0) return false;
+    const problem = whyNotCast(myHero(), slot);
+    if (problem) {
+      showHint(problem);
+      return false;
     }
-    if (command.type === 'attack') {
-      const target = world.monsters.find((m) => m.id === command.targetId);
-      if (target) renderer.mark('attackMark', target);
-    }
+    if (abilityIn(myHero(), slot)!.ability.castRange !== undefined) return true;
+    send({ type: 'cast', heroId: HERO_ID, slot, x: 0, y: 0 });
+    return false;
   },
   togglePause() {
-    if (world.status === 'playing') paused = !paused;
+    if (world.status === 'playing' && !choosing) paused = !paused;
   },
 });
 
+const abilityBar = new AbilityBar(
+  element('abilities'),
+  (slot) => input.pressAbility(slot),
+  (slot) => send({ type: 'learn', heroId: HERO_ID, slot }),
+);
+buildHeroCards(element('heroes'), (canvas, type) => renderer.portrait(canvas, type), startGame);
+abilityBar.build(myHero().type);
+
 ui.restart.addEventListener('click', () => {
-  world = createWorld(Date.now());
+  choosing = true;
+  ui.choose.hidden = false;
+});
+
+function startGame(type: HeroTypeId): void {
+  world = createWorld(Date.now(), undefined, undefined, type);
   renderer.reset();
+  abilityBar.build(type);
+  input.cancelAim();
   waiting = [];
   unspent = 0;
+  choosing = false;
+  ui.choose.hidden = true;
   ui.end.hidden = true;
-});
+}
+
+function accepting(): boolean {
+  return !paused && !choosing && world.status === 'playing';
+}
+
+function send(command: Command): void {
+  if (!accepting()) return;
+  if (myHero().respawnIn > 0 && command.type !== 'learn') return;
+  waiting.push(command);
+  if (command.type === 'move' || command.type === 'attackMove') {
+    // Marks where the hero will really go, which differs for a click on a wall.
+    const spot = reachable(world, HEROES[myHero().type].radius, command);
+    renderer.mark(command.type === 'move' ? 'moveMark' : 'attackMark', spot);
+  }
+  if (command.type === 'attack') {
+    const target = world.monsters.find((m) => m.id === command.targetId);
+    if (target) renderer.mark('attackMark', target);
+  }
+}
+
+function showHint(text: string): void {
+  setText(ui.hint, text);
+  hintUntil = performance.now() + 1500;
+}
+
+/** The circle to show while choosing where to cast. */
+function aimPreview(): AimPreview | null {
+  if (typeof input.aim !== 'number') return null;
+  const found = abilityIn(myHero(), input.aim);
+  if (!found || myHero().respawnIn > 0) return null;
+  const { castRange = 0, radius = 0 } = found.ability;
+  return { heroId: HERO_ID, range: castRange, radius, at: input.pointer };
+}
 
 function myHero() {
   return world.heroes.find((h) => h.id === HERO_ID)!;
 }
 
 function frame(now: number): void {
-  const dt = paused ? 0 : Math.min(MAX_FRAME_SECONDS, Math.max(0, (now - lastFrame) / 1000));
+  const dt = paused || choosing ? 0 : Math.min(MAX_FRAME_SECONDS, Math.max(0, (now - lastFrame) / 1000));
   lastFrame = now;
   unspent += dt;
   while (unspent >= TICK_SECONDS) {
@@ -90,14 +147,14 @@ function frame(now: number): void {
     if (events.some((e) => e.type === 'gameOver')) showEnd();
   }
   const hovered = input.pointer && renderer.monsterAt(world, input.pointer, alpha());
-  renderer.draw(world, alpha(), dt, hovered);
+  renderer.draw(world, alpha(), dt, hovered, aimPreview());
   updateText();
   requestAnimationFrame(frame);
 }
 
 function updateText(): void {
   const hero = myHero();
-  const { health } = heroStats(hero);
+  const { health, mana } = heroStats(hero);
   const needed = experienceForNextLevel(hero.level);
   setText(ui.lives, String(world.lives));
   setText(ui.wave, `${world.wave} of ${world.waves.length}`);
@@ -105,10 +162,14 @@ function updateText(): void {
   setText(ui.kills, String(world.kills));
   setText(ui.gold, String(hero.gold));
   setText(ui.time, clock());
-  setText(ui.level, `Level ${hero.level}`);
-  setText(ui.healthText, `${hero.health} / ${health}`);
+  const shield = hero.shield > 0 ? ` + ${hero.shield} shield` : '';
+  setText(ui.healthText, `${hero.health} / ${health}${shield}`);
+  setText(ui.manaText, `${Math.floor(hero.mana)} / ${mana} mana`);
+  ui.manaFill.style.transform = `scaleX(${hero.mana / mana})`;
+  abilityBar.update(hero, typeof input.aim === 'number' ? input.aim : null);
+  ui.hint.hidden = performance.now() > hintUntil;
   ui.healthFill.style.transform = `scaleX(${hero.health / health})`;
-  setText(ui.experienceText, `${hero.experience} / ${needed} exp`);
+  setText(ui.experienceText, `Level ${hero.level}, ${hero.experience} / ${needed}`);
   ui.experienceFill.style.transform = `scaleX(${hero.experience / needed})`;
   const back = Math.ceil(hero.respawnIn / TICKS_PER_SECOND);
   const notice = paused ? 'Paused. Press P to carry on.' : back > 0 ? `Back in ${back}` : '';
@@ -137,7 +198,7 @@ function showEnd(): void {
       ? `All ${world.waves.length} waves beaten with ${world.lives} lives left.`
       : `You lost your last life in wave ${world.wave} of ${world.waves.length}.`,
   );
-  const facts = { Time: clock(), Kills: world.kills, Leaks: world.leaks, Level: hero.level, Deaths: hero.deaths };
+  const facts = { Hero: HEROES[hero.type].name, Time: clock(), Kills: world.kills, Leaks: world.leaks, Level: hero.level, Deaths: hero.deaths };
   ui.endFacts.replaceChildren(
     ...Object.entries(facts).map(([label, value]) => {
       const pair = document.createElement('div');
@@ -151,10 +212,6 @@ function showEnd(): void {
   );
   ui.end.hidden = false;
   ui.restart.focus();
-}
-
-function setText(el: HTMLElement, text: string): void {
-  if (el.textContent !== text) el.textContent = text;
 }
 
 // Lets automated browser checks see the game state. Left out of builds.

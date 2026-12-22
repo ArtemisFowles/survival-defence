@@ -1,7 +1,8 @@
 import type { Level, Point } from '../data/level';
-import { experienceForNextLevel } from '../data/levelling';
-import { MONSTERS, type MonsterTypeId, type UnitStats } from '../data/units';
+import { MONSTERS, type MonsterTypeId } from '../data/units';
 import { WAVE_TIMING } from '../data/waves';
+import { castIfInRange, learn, updateZones } from './abilities';
+import { heroFights, inReach, monsterFights, refill, updateArrows } from './combat';
 import { distance } from './geometry';
 import { walkTowards } from './movement';
 import { nextRandom } from './random';
@@ -9,12 +10,12 @@ import { heroStats, monsterStats } from './stats';
 import { clearLine, joinRoute, lanePoint, nearestFit, roomEachSide } from './terrain';
 import {
   goalOf,
+  TICKS_PER_SECOND,
   toTicks,
   type Command,
   type GameEvent,
   type Hero,
   type Monster,
-  type Unit,
   type World,
 } from './world';
 
@@ -23,9 +24,11 @@ export function step(world: World, commands: readonly Command[] = []): GameEvent
   const events: GameEvent[] = [];
   if (world.status !== 'playing') return events;
   world.tick++;
-  for (const command of commands) applyCommand(world, command);
+  for (const command of commands) applyCommand(world, command, events);
   runWaves(world, events);
   for (const hero of world.heroes) updateHero(world, hero, events);
+  updateArrows(world, events);
+  updateZones(world, events);
   for (const monster of world.monsters) updateMonster(world, monster, events);
   world.monsters = world.monsters.filter((m) => m.health > 0);
   checkForEnd(world, events);
@@ -34,9 +37,11 @@ export function step(world: World, commands: readonly Command[] = []): GameEvent
 
 // --- Commands ---
 
-function applyCommand(world: World, command: Command): void {
+function applyCommand(world: World, command: Command, events: GameEvent[]): void {
   const hero = world.heroes.find((h) => h.id === command.heroId);
-  if (!hero || hero.respawnIn > 0) return;
+  if (!hero) return;
+  if (command.type === 'learn') learn(hero, command.slot); // Allowed even while dead.
+  if (hero.respawnIn > 0) return;
   switch (command.type) {
     case 'move':
     case 'attackMove': {
@@ -51,6 +56,16 @@ function applyCommand(world: World, command: Command): void {
     case 'stop':
       goIdle(hero);
       break;
+    case 'cast': {
+      if (!Number.isFinite(command.x) || !Number.isFinite(command.y)) return;
+      const at = { x: command.x, y: command.y };
+      // In range, it happens at once and the hero carries on with what it was doing.
+      if (castIfInRange(world, hero, command.slot, at, events)) return;
+      hero.order = { type: 'cast', slot: command.slot, at };
+      break;
+    }
+    case 'learn':
+      return;
   }
   hero.autoTargetId = null;
 }
@@ -121,6 +136,9 @@ function spawnMonster(world: World, type: MonsterTypeId, strength: number): void
     lane,
     nextPoint: 1,
     mood: { type: 'walk' },
+    stunnedFor: 0,
+    slowedFor: 0,
+    slowedTo: 1,
   });
 }
 
@@ -137,44 +155,22 @@ function checkForEnd(world: World, events: GameEvent[]): void {
   if (world.status !== 'playing') events.push({ type: 'gameOver', result: world.status });
 }
 
-// --- Fighting ---
-
-function inReach(attacker: Unit, a: UnitStats, target: Unit, t: UnitStats): boolean {
-  return distance(attacker, target) <= a.radius + t.radius + a.attackRange;
-}
-
-/** Closes in on the target, then hits it as often as the attack speed allows. */
-function fight(
-  world: World,
-  attacker: Unit,
-  a: UnitStats,
-  target: Unit,
-  t: UnitStats,
-  events: GameEvent[],
-): void {
-  if (!inReach(attacker, a, target, t)) {
-    walkTowards(world, attacker, a, target);
-    return;
-  }
-  if (attacker.cooldown > 0) return;
-  attacker.cooldown = toTicks(a.secondsPerAttack);
-  target.health = Math.max(0, target.health - a.damage);
-  events.push({ type: 'hit', attackerId: attacker.id, targetId: target.id, damage: a.damage });
-}
-
 // --- Heroes ---
 
 function updateHero(world: World, hero: Hero, events: GameEvent[]): void {
   const stats = heroStats(hero);
+  for (const ability of hero.abilities) if (ability.cooldown > 0) ability.cooldown--;
   if (hero.respawnIn > 0) {
     if (--hero.respawnIn > 0) return;
     Object.assign(hero, goalOf(world.level));
-    hero.health = stats.health;
+    refill(hero);
     hero.cooldown = 0;
     goIdle(hero);
     events.push({ type: 'heroReturned', heroId: hero.id });
   }
   if (hero.cooldown > 0) hero.cooldown--;
+  hero.mana = Math.min(stats.mana, hero.mana + stats.manaPerSecond / TICKS_PER_SECOND);
+  if (hero.shieldFor > 0 && --hero.shieldFor === 0) hero.shield = 0;
 
   const order = hero.order;
   switch (order.type) {
@@ -193,31 +189,15 @@ function updateHero(world: World, hero: Hero, events: GameEvent[]): void {
       else if (walkTowards(world, hero, stats, order.to)) goIdle(hero);
       break;
     }
+    case 'cast':
+      if (castIfInRange(world, hero, order.slot, order.at, events)) goIdle(hero);
+      else if (walkTowards(world, hero, stats, order.at)) goIdle(hero); // Cannot get closer.
+      break;
     case 'idle': {
       const target = chooseTarget(world, hero, order.post);
       if (target) heroFights(world, hero, target, events);
       break;
     }
-  }
-}
-
-function heroFights(world: World, hero: Hero, target: Monster, events: GameEvent[]): void {
-  fight(world, hero, heroStats(hero), target, monsterStats(target), events);
-  if (target.health > 0) return;
-  world.kills++;
-  events.push({ type: 'monsterKilled', monsterId: target.id, x: target.x, y: target.y });
-  const reward = MONSTERS[target.type];
-  hero.gold += reward.gold;
-  gainExperience(hero, reward.experience, events);
-}
-
-function gainExperience(hero: Hero, amount: number, events: GameEvent[]): void {
-  hero.experience += amount;
-  while (hero.experience >= experienceForNextLevel(hero.level)) {
-    hero.experience -= experienceForNextLevel(hero.level);
-    hero.level++;
-    hero.health = heroStats(hero).health; // Levelling up heals fully.
-    events.push({ type: 'levelUp', heroId: hero.id, level: hero.level });
   }
 }
 
@@ -230,7 +210,7 @@ function chooseTarget(world: World, hero: Hero, centre: Point): Monster | undefi
   const near = world.monsters.filter(
     (m) => m.health > 0 && canNotice(world, centre, m, stats.noticeRange),
   );
-  const handy = near.filter((m) => inReach(hero, stats, m, monsterStats(m)));
+  const handy = near.filter((m) => inReach(world, hero, stats, m, monsterStats(m)));
   const isCurrent = (m: Monster) => m.id === hero.autoTargetId;
   const target =
     handy.find(isCurrent) ?? nearest(hero, handy) ?? near.find(isCurrent) ?? nearest(hero, near);
@@ -260,6 +240,11 @@ function nearest<T extends Point>(from: Point, candidates: readonly T[]): T | un
 function updateMonster(world: World, monster: Monster, events: GameEvent[]): void {
   if (monster.health <= 0) return;
   const stats = monsterStats(monster);
+  if (monster.slowedFor > 0) monster.slowedFor--;
+  if (monster.stunnedFor > 0) {
+    monster.stunnedFor--;
+    return;
+  }
   if (monster.cooldown > 0) monster.cooldown--;
 
   if (monster.mood.type === 'walk') {
@@ -308,13 +293,4 @@ function resumePath(world: World, monster: Monster, radius: number): void {
   monster.route = route;
   monster.nextPoint = nextPoint;
   monster.lane = Math.min(room, Math.max(-room, lane));
-}
-
-function monsterFights(world: World, monster: Monster, hero: Hero, events: GameEvent[]): void {
-  fight(world, monster, monsterStats(monster), hero, heroStats(hero), events);
-  if (hero.health > 0) return;
-  hero.respawnIn = toTicks(world.level.heroRespawnSeconds);
-  hero.autoTargetId = null;
-  hero.deaths++;
-  events.push({ type: 'heroDied', heroId: hero.id, x: hero.x, y: hero.y });
 }

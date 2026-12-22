@@ -1,3 +1,4 @@
+import type { AbilityId } from '../data/abilities';
 import { LEVEL, type Level, type Point } from '../data/level';
 import { WAVE_TIMING, WAVES, type Wave } from '../data/waves';
 import { HEROES, type HeroTypeId, type MonsterTypeId } from '../data/units';
@@ -13,11 +14,17 @@ export type Command =
   | { type: 'move'; heroId: number; x: number; y: number }
   | { type: 'attack'; heroId: number; targetId: number }
   | { type: 'attackMove'; heroId: number; x: number; y: number }
-  | { type: 'stop'; heroId: number };
+  | { type: 'stop'; heroId: number }
+  /** `x` and `y` are only used by abilities cast at a place. */
+  | { type: 'cast'; heroId: number; slot: number; x: number; y: number }
+  | { type: 'learn'; heroId: number; slot: number };
 
 /** What happened during a tick. The rules never read these; they are for drawing and sound. */
 export type GameEvent =
-  | { type: 'hit'; attackerId: number; targetId: number; damage: number }
+  /** A blow struck or an arrow loosed. */
+  | { type: 'attack'; attackerId: number; targetId: number }
+  | { type: 'hurt'; targetId: number; damage: number }
+  | { type: 'cast'; heroId: number; ability: AbilityId; x: number; y: number }
   | { type: 'monsterKilled'; monsterId: number; x: number; y: number }
   | { type: 'leak'; monsterId: number }
   | { type: 'waveStarted'; wave: number }
@@ -31,7 +38,16 @@ export type Order =
   | { type: 'idle'; post: Point }
   | { type: 'move'; to: Point }
   | { type: 'attack'; targetId: number }
-  | { type: 'attackMove'; to: Point };
+  | { type: 'attackMove'; to: Point }
+  /** Walking into range to cast. */
+  | { type: 'cast'; slot: number; at: Point };
+
+export interface AbilityState {
+  /** 0 until learned. */
+  rank: number;
+  /** Ticks until it can be cast again. */
+  cooldown: number;
+}
 
 export interface Unit extends Point {
   id: number;
@@ -52,6 +68,13 @@ export interface Hero extends Unit {
   level: number;
   /** Experience towards the next level. */
   experience: number;
+  mana: number;
+  /** Damage the shield can still take, and ticks until it fades. */
+  shield: number;
+  shieldFor: number;
+  skillPoints: number;
+  /** In the order Q, W, E, R. */
+  abilities: AbilityState[];
   gold: number;
   deaths: number;
 }
@@ -72,6 +95,30 @@ export interface Monster extends Unit {
   /** Pixels to one side of the path's centre line that it walks along. */
   lane: number;
   mood: MonsterMood;
+  /** Ticks left of each. */
+  stunnedFor: number;
+  slowedFor: number;
+  /** Fraction of its speed while slowed. */
+  slowedTo: number;
+}
+
+/** An arrow in flight. Follows its target. */
+export interface Arrow extends Point {
+  id: number;
+  heroId: number;
+  targetId: number;
+  damage: number;
+}
+
+/** A place where an ability keeps dealing damage. */
+export interface Zone extends Point {
+  id: number;
+  heroId: number;
+  radius: number;
+  damage: number;
+  pulsesLeft: number;
+  ticksBetween: number;
+  nextPulseIn: number;
 }
 
 /** The whole state of a game: plain data, so it can be copied, saved or sent. */
@@ -90,6 +137,8 @@ export interface World {
   nextSpawnIn: number;
   heroes: Hero[];
   monsters: Monster[];
+  arrows: Arrow[];
+  zones: Zone[];
   kills: number;
   leaks: number;
   lives: number;
@@ -99,7 +148,12 @@ export function goalOf(level: Level): Point {
   return level.routes[0]!.at(-1)!;
 }
 
-export function createWorld(seed: number, level: Level = LEVEL, waves: Wave[] = WAVES): World {
+export function createWorld(
+  seed: number,
+  level: Level = LEVEL,
+  waves: Wave[] = WAVES,
+  heroType: HeroTypeId = 'bulwark',
+): World {
   const goal = goalOf(level);
   return {
     level,
@@ -114,10 +168,10 @@ export function createWorld(seed: number, level: Level = LEVEL, waves: Wave[] = 
     heroes: [
       {
         id: 1,
-        type: 'melee',
+        type: heroType,
         x: goal.x,
         y: goal.y,
-        health: HEROES.melee.health,
+        health: HEROES[heroType].health,
         cooldown: 0,
         detourSide: 1,
         order: { type: 'idle', post: { ...goal } },
@@ -125,11 +179,18 @@ export function createWorld(seed: number, level: Level = LEVEL, waves: Wave[] = 
         respawnIn: 0,
         level: 1,
         experience: 0,
+        mana: HEROES[heroType].mana,
+        shield: 0,
+        shieldFor: 0,
+        skillPoints: 1,
+        abilities: HEROES[heroType].abilities.map(() => ({ rank: 0, cooldown: 0 })),
         gold: 0,
         deaths: 0,
       },
     ],
     monsters: [],
+    arrows: [],
+    zones: [],
     kills: 0,
     leaks: 0,
     lives: level.lives,

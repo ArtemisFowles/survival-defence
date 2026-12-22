@@ -1,9 +1,10 @@
+import { ABILITIES, type Ability } from '../data/abilities';
 import type { Level, Point } from '../data/level';
-import { MONSTERS, type MonsterTypeId } from '../data/units';
+import { HEROES, MONSTERS, type HeroTypeId, type MonsterTypeId } from '../data/units';
 import { distance } from '../rules/geometry';
 import { heroStats, monsterStats } from '../rules/stats';
 import { routeOfWave } from '../rules/step';
-import { goalOf, type GameEvent, type Hero, type Monster, type Unit, type World } from '../rules/world';
+import { goalOf, type Arrow, type GameEvent, type Hero, type Monster, type Unit, type World, type Zone } from '../rules/world';
 
 const COLOURS = {
   outside: '#17251f',
@@ -18,8 +19,10 @@ const COLOURS = {
   spawn: '#35c265',
   spawnIdle: '#5d8261',
   spawnEdge: '#1d5a34',
-  hero: '#3f8fd0',
-  heroDark: '#1f4f7a',
+  arrow: '#fff6d8',
+  shield: '#a9dcff',
+  frost: '#9fdcf5',
+  aim: '#ffe28a',
   steel: '#eef2f2',
   chasing: '#d8432f',
   monsterDark: '#6e211d',
@@ -29,12 +32,14 @@ const COLOURS = {
   flash: '#ffffff',
 };
 
-type EffectKind = 'moveMark' | 'attackMark' | 'death' | 'leak' | 'number' | 'levelUp';
+type EffectKind = 'moveMark' | 'attackMark' | 'death' | 'leak' | 'number' | 'levelUp' | 'cast';
 interface Effect extends Point {
   kind: EffectKind;
   age: number;
   life: number;
   text?: string;
+  colour?: string;
+  radius?: number;
 }
 const LIFE: Record<EffectKind, number> = {
   moveMark: 0.4,
@@ -43,13 +48,41 @@ const LIFE: Record<EffectKind, number> = {
   leak: 0.6,
   number: 0.6,
   levelUp: 0.9,
+  cast: 0.45,
 };
 
+const HERO_COLOURS: Record<HeroTypeId, [body: string, edge: string]> = {
+  bulwark: ['#3f8fd0', '#1f4f7a'],
+  longshot: ['#2f9e8a', '#12524a'],
+};
 const MONSTER_COLOURS: Record<MonsterTypeId, string> = {
   standard: '#8d4a5e',
   fast: '#c98a2b',
   tough: '#5b4a86',
 };
+
+/** A number from 0 to 1 that looks random but is always the same for the same input. */
+function scatter(n: number): number {
+  const x = Math.sin(n * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+/** The colour of an ability, from what it does. */
+function colourOf(ability: Ability): string {
+  if (ability.heal) return COLOURS.good;
+  if (ability.shield) return COLOURS.shield;
+  if (ability.slow) return COLOURS.frost;
+  if (ability.stunSeconds) return COLOURS.gold;
+  return '#ffab5e';
+}
+
+/** What the player is about to cast: how far it reaches and what it would cover. */
+export interface AimPreview {
+  heroId: number;
+  range: number;
+  radius: number;
+  at: Point | null;
+}
 
 /** The route in use, or during a break the one the next wave will take. */
 function nextRoute({ level, waves, wave, toSpawn }: World): number {
@@ -109,7 +142,9 @@ export class Renderer {
   /** Call just before each tick. */
   beforeTick(world: World): void {
     this.previous.clear();
-    for (const u of [...world.heroes, ...world.monsters]) this.previous.set(u.id, { x: u.x, y: u.y });
+    for (const u of [...world.heroes, ...world.monsters, ...world.arrows]) {
+      this.previous.set(u.id, { x: u.x, y: u.y });
+    }
   }
 
   /** Call just after each tick, with what happened in it. */
@@ -120,15 +155,24 @@ export class Renderer {
     }
     for (const e of events) {
       switch (e.type) {
-        case 'hit': {
+        case 'attack': {
           const from = this.previous.get(e.attackerId);
           const to = this.previous.get(e.targetId);
           if (from && to) this.facing.set(e.attackerId, Math.atan2(to.y - from.y, to.x - from.x));
           this.swung.set(e.attackerId, 0);
-          this.struck.set(e.targetId, 0);
-          if (to && world.heroes.some((h) => h.id === e.attackerId)) {
-            this.addEffect('number', { x: to.x, y: to.y - 24 }, String(e.damage));
+          break;
+        }
+        case 'hurt': {
+          if (e.damage > 0) this.struck.set(e.targetId, 0);
+          const at = this.previous.get(e.targetId);
+          if (at && !world.heroes.some((h) => h.id === e.targetId)) {
+            this.addEffect('number', { x: at.x, y: at.y - 24 }, { text: String(e.damage) });
           }
+          break;
+        }
+        case 'cast': {
+          const ability: Ability = ABILITIES[e.ability];
+          this.addEffect('cast', e, { colour: colourOf(ability), radius: ability.radius ?? 60 });
           break;
         }
         case 'monsterKilled':
@@ -144,7 +188,7 @@ export class Renderer {
           break;
         case 'levelUp': {
           const hero = world.heroes.find((h) => h.id === e.heroId);
-          if (hero) this.addEffect('levelUp', hero, `Level ${e.level}`);
+          if (hero) this.addEffect('levelUp', hero, { text: `Level ${e.level}` });
           break;
         }
         case 'heroReturned':
@@ -158,7 +202,13 @@ export class Renderer {
    * @param alpha how far we are from the last tick to the next, 0 to 1
    * @param dt seconds since the last frame (0 while paused)
    */
-  draw(world: World, alpha: number, dt: number, hoveredId: number | null): void {
+  draw(
+    world: World,
+    alpha: number,
+    dt: number,
+    hoveredId: number | null,
+    aim: AimPreview | null,
+  ): void {
     this.fitToWindow(world.level);
     for (const times of [this.swung, this.struck]) {
       for (const [id, t] of times) times.set(id, t + dt);
@@ -168,8 +218,11 @@ export class Renderer {
 
     const { ctx } = this;
     this.drawMap(world.level, nextRoute(world));
+    for (const z of world.zones) this.drawZone(z, world.tick);
+    if (aim) this.drawAim(world, aim, alpha);
     for (const m of world.monsters) this.drawMonster(m, alpha, m.id === hoveredId);
     for (const h of world.heroes) if (h.respawnIn === 0) this.drawHero(h, alpha);
+    for (const a of world.arrows) this.drawArrow(a, alpha);
     for (const m of world.monsters) {
       const stats = monsterStats(m);
       if (m.health < stats.health) {
@@ -185,15 +238,19 @@ export class Renderer {
     ctx.restore(); // Matches the save in fitToWindow.
   }
 
-  private addEffect(kind: EffectKind, p: Point, text?: string): void {
-    this.effects.push({ kind, x: p.x, y: p.y, age: 0, life: LIFE[kind], text });
+  private addEffect(
+    kind: EffectKind,
+    p: Point,
+    extra: Pick<Effect, 'text' | 'colour' | 'radius'> = {},
+  ): void {
+    this.effects.push({ kind, x: p.x, y: p.y, age: 0, life: LIFE[kind], ...extra });
   }
 
   private forget(id: number): void {
     for (const map of [this.facing, this.swung, this.struck]) map.delete(id);
   }
 
-  private drawnAt(u: Unit, alpha: number): Point {
+  private drawnAt(u: Point & { id: number }, alpha: number): Point {
     const was = this.previous.get(u.id);
     // A big jump is a teleport (returning after death), not movement.
     if (!was || distance(was, u) > 60) return u;
@@ -272,24 +329,138 @@ export class Renderer {
   }
 
   private drawHero(hero: Hero, alpha: number): void {
-    const { ctx } = this;
     const { radius } = heroStats(hero);
     this.withUnit(hero, radius, alpha, -Math.PI / 2, (swing) => {
+      this.heroShape(this.ctx, hero.type, radius, swing, this.flashing(hero.id));
+      if (hero.shield <= 0) return;
+      this.circle(0, 0, radius + 12);
+      this.ctx.fillStyle = '#a9dcff33';
+      this.ctx.fill();
+      this.ctx.strokeStyle = COLOURS.shield;
+      this.ctx.lineWidth = 4;
+      this.ctx.stroke();
+    });
+  }
+
+  /** Draws a hero on the choice screen. */
+  portrait(canvas: HTMLCanvasElement, type: HeroTypeId): void {
+    const size = 2;
+    canvas.width = 180 * size;
+    canvas.height = 150 * size;
+    const ctx = canvas.getContext('2d')!;
+    ctx.scale(size, size);
+    ctx.translate(76, 80);
+    ctx.fillStyle = '#0003';
+    ctx.beginPath();
+    ctx.ellipse(6, 12, 46, 40, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.scale(2.4, 2.4);
+    ctx.rotate(-0.6);
+    this.heroShape(ctx, type, HEROES[type].radius, 0, false);
+  }
+
+  /** A hero facing right, at the origin. `swing` runs from 1 to 0 after each attack. */
+  private heroShape(
+    ctx: CanvasRenderingContext2D,
+    type: HeroTypeId,
+    radius: number,
+    swing: number,
+    flash: boolean,
+  ): void {
+    const [fill, edge] = HERO_COLOURS[type];
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = COLOURS.steel;
+    if (type === 'bulwark') {
       // The sword sweeps across the front during a swing.
       ctx.save();
       ctx.rotate(0.9 - swing * 1.5);
-      ctx.strokeStyle = COLOURS.steel;
       ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.moveTo(radius - 2, 0);
       ctx.lineTo(radius + 20, 0);
       ctx.stroke();
       ctx.restore();
-      this.body(radius, this.flashing(hero.id) ? COLOURS.flash : COLOURS.hero, COLOURS.heroDark);
-      ctx.fillStyle = COLOURS.steel;
-      this.circle(3, 0, radius * 0.45);
-      ctx.fill();
-    });
+    } else {
+      // A bow across the front. The string snaps forward on a shot.
+      ctx.strokeStyle = '#8a5a2b';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(radius - 8, 0, 20, -1.1, 1.1);
+      ctx.stroke();
+      ctx.strokeStyle = COLOURS.steel;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(radius + 1, -18);
+      ctx.lineTo(radius - 4 + swing * 8, 0);
+      ctx.lineTo(radius + 1, 18);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fillStyle = flash ? COLOURS.flash : fill;
+    ctx.fill();
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = COLOURS.steel;
+    ctx.beginPath();
+    ctx.arc(3, 0, radius * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  private drawArrow(arrow: Arrow, alpha: number): void {
+    const { ctx } = this;
+    const at = this.drawnAt(arrow, alpha);
+    const was = this.previous.get(arrow.id) ?? arrow;
+    const angle = Math.atan2(arrow.y - was.y, arrow.x - was.x);
+    ctx.strokeStyle = COLOURS.arrow;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(at.x, at.y);
+    ctx.lineTo(at.x - Math.cos(angle) * 22, at.y - Math.sin(angle) * 22);
+    ctx.stroke();
+  }
+
+  private drawZone(zone: Zone, tick: number): void {
+    const { ctx } = this;
+    this.circle(zone.x, zone.y, zone.radius);
+    ctx.fillStyle = '#ff9a4a38';
+    ctx.fill();
+    ctx.strokeStyle = '#ffab5e';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.strokeStyle = COLOURS.arrow;
+    for (let i = 0; i < 26; i++) {
+      // Falling arrows, scattered by a formula that changes every few ticks.
+      const n = i * 7 + Math.floor((tick + i * 3) / 8) * 131;
+      const away = zone.radius * Math.sqrt(scatter(n));
+      const angle = scatter(n + 0.5) * Math.PI * 2;
+      const x = zone.x + Math.cos(angle) * away;
+      const y = zone.y + Math.sin(angle) * away;
+      const drop = 1 - ((tick + i * 3) % 8) / 8;
+      ctx.beginPath();
+      ctx.moveTo(x + drop * 14, y - drop * 46);
+      ctx.lineTo(x + drop * 14 + 7, y - drop * 46 - 22);
+      ctx.stroke();
+    }
+  }
+
+  private drawAim(world: World, aim: AimPreview, alpha: number): void {
+    const { ctx } = this;
+    const hero = world.heroes.find((h) => h.id === aim.heroId);
+    if (!hero) return;
+    const from = this.drawnAt(hero, alpha);
+    ctx.strokeStyle = COLOURS.aim;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([14, 12]);
+    this.circle(from.x, from.y, aim.range);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (!aim.at) return;
+    this.circle(aim.at.x, aim.at.y, aim.radius);
+    ctx.fillStyle = '#ffe28a40';
+    ctx.fill();
+    ctx.stroke();
   }
 
   private drawMonster(m: Monster, alpha: number, hovered: boolean): void {
@@ -317,6 +488,19 @@ export class Renderer {
       for (const side of [-1, 1]) {
         this.circle(radius * 0.45, side * radius * 0.38, 3);
         ctx.fill();
+      }
+      if (m.slowedFor > 0) {
+        this.circle(0, 0, radius + 1);
+        ctx.fillStyle = '#9fdcf580';
+        ctx.fill();
+      }
+      if (m.stunnedFor > 0) {
+        ctx.fillStyle = COLOURS.gold;
+        for (let i = 0; i < 3; i++) {
+          const angle = m.stunnedFor * 0.15 + (i * Math.PI * 2) / 3;
+          this.circle(Math.cos(angle) * (radius + 5), Math.sin(angle) * (radius + 5), 5);
+          ctx.fill();
+        }
       }
     });
   }
@@ -392,6 +576,16 @@ export class Renderer {
         this.circle(e.x, e.y, 46 + 34 * t);
         ctx.stroke();
         break;
+      case 'cast': {
+        const radius = e.radius ?? 60;
+        ctx.strokeStyle = ctx.fillStyle = e.colour ?? COLOURS.gold;
+        ctx.lineWidth = 8;
+        this.circle(e.x, e.y, radius * (0.4 + 0.6 * Math.sqrt(t)));
+        ctx.stroke();
+        ctx.globalAlpha = (1 - t) * 0.35;
+        ctx.fill();
+        break;
+      }
       case 'levelUp':
         ctx.strokeStyle = COLOURS.gold;
         this.circle(e.x, e.y, 20 + 50 * t);

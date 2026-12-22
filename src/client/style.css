@@ -67,13 +67,14 @@ canvas {
   color: #f0c75e;
   text-align: center;
 }
-#level {
-  font-size: 20px;
+#bars {
+  display: grid;
+  gap: 4px;
+  width: 270px;
 }
 .bar {
   position: relative;
-  width: 260px;
-  height: 26px;
+  height: 24px;
   border-radius: 5px;
   overflow: hidden;
   background: #0b130f;
@@ -85,15 +86,21 @@ canvas {
   background: #2f7d46;
   transform-origin: left;
 }
-#experience {
-  width: 190px;
+#mana-fill {
+  background: #2f64b0;
+}
+#experience,
+#experience b {
+  height: 18px;
+  font-size: 13px;
+  line-height: 18px;
 }
 #experience-fill {
   background: #7a5aa8;
 }
 .bar b {
   position: relative;
-  line-height: 26px;
+  line-height: 24px;
   font-size: 15px;
 }
 #end {
@@ -152,10 +159,8 @@ canvas {
   outline-offset: 3px;
 }
 ul {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px 18px;
+  display: grid;
+  gap: 3px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -168,4 +173,198 @@ kbd {
   background: #31463b;
   color: var(--ink);
   font: inherit;
+}
+#abilities {
+  display: flex;
+  gap: 8px;
+}
+.ability {
+  position: relative;
+}
+.cast {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-content: space-between;
+  gap: 2px 6px;
+  width: 104px;
+  height: 72px;
+  padding: 6px 8px;
+  overflow: hidden;
+  border: 2px solid #4b6457;
+  border-radius: 7px;
+  background: #24372e;
+  color: var(--ink);
+  font: 14px/1.2 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+.cast kbd {
+  font-weight: bold;
+}
+.cost {
+  color: #8fb9f0;
+  text-align: right;
+  grid-area: 1 / 2;
+}
+.name {
+  grid-column: 1 / -1;
+  white-space: nowrap;
+}
+.ranks {
+  grid-column: 1 / -1;
+  color: #f0c75e;
+  font-size: 11px;
+  letter-spacing: 2px;
+}
+.wait {
+  position: absolute;
+  inset: 0;
+  background: #0b130fcc;
+  transform-origin: bottom;
+}
+.count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  font-size: 26px;
+}
+.ready .cast {
+  border-color: #8fc79f;
+}
+.aiming .cast {
+  border-color: #f0c75e;
+  background: #4a4526;
+}
+.off .cast {
+  opacity: 0.5;
+}
+.poor .cost {
+  color: #ff8b7a;
+}
+.learn {
+  position: absolute;
+  top: -14px;
+  right: -6px;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: #d8a72f;
+  color: #1d1705;
+  font: bold 20px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.learn[hidden],
+.tip {
+  display: none;
+}
+.ability:hover .tip {
+  position: absolute;
+  bottom: calc(100% + 18px);
+  left: 50%;
+  z-index: 2;
+  display: block;
+  width: 270px;
+  padding: 10px 14px;
+  translate: -50%;
+  border-radius: 8px;
+  background: #0f1a15f5;
+  font-size: 14px;
+  pointer-events: none;
+  animation: appear 0s 0.35s backwards;
+}
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
+.tip p {
+  margin: 2px 0 6px;
+}
+.tip em {
+  color: #f0c75e;
+}
+#hint {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  margin: 0;
+  padding: 6px 16px;
+  translate: -50%;
+  border-radius: 6px;
+  background: #17251fe6;
+  color: #ffb4a4;
+  pointer-events: none;
+}
+#choose {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  overflow-y: auto;
+  padding: 5vh 16px;
+  background: #17251f;
+  text-align: center;
+}
+#choose h1 {
+  margin: 0 0 24px;
+  font-size: 40px;
+  line-height: 1.05;
+}
+#heroes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 24px;
+}
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(400px, 100%);
+  padding: 20px 24px 24px;
+  border: 3px solid transparent;
+  border-radius: 12px;
+  background: #3d6b48;
+  color: var(--ink);
+  font: 16px/1.35 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+  cursor: pointer;
+}
+.hero:hover,
+.hero:focus-visible {
+  border-color: #f0c75e;
+  outline: 0;
+}
+.hero canvas {
+  position: static;
+  width: 180px;
+  height: 150px;
+}
+.hero strong {
+  font-size: 28px;
+}
+.hero .dim {
+  color: #d5e2d3;
+}
+.list {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+  text-align: left;
+}
+.list > span {
+  display: grid;
+  grid-template-columns: 38px 1fr;
+}
+.list kbd {
+  justify-self: start;
+}
+.list .dim {
+  grid-column: 2;
+  font-size: 14px;
+}
+#choose[hidden] {
+  display: none;
 }

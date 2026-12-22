@@ -16,7 +16,9 @@ export interface Level {
   /** Wall to wall. No unit can cross the walls. */
   pathWidth: number;
   goalRadius: number;
+  /** Time away after death at level 1, and the extra for each level after. */
   heroRespawnSeconds: number;
+  heroRespawnSecondsPerLevel: number;
   /** Each leak costs one. At 0 the game is lost. */
   lives: number;
 }
@@ -55,5 +57,6 @@ export const LEVEL: Level = {
   pathWidth: 140, // Five standard monsters side by side.
   goalRadius: 46,
   heroRespawnSeconds: 5,
+  heroRespawnSecondsPerLevel: 1,
   lives: 50,
 };

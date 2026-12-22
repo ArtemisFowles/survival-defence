@@ -1,3 +1,5 @@
+import type { AbilityId } from './abilities';
+
 // Balance numbers for every unit. Distances are map pixels, times are seconds.
 
 export interface UnitStats {
@@ -18,6 +20,15 @@ export interface HeroType extends UnitStats {
   noticeRange: number;
   healthPerLevel: number;
   damagePerLevel: number;
+  mana: number;
+  manaPerLevel: number;
+  manaPerSecond: number;
+  /** Pixels per second of its arrows. Without it, attacks land at once. */
+  arrowSpeed?: number;
+  /** One line for the choice screen. */
+  text: string;
+  /** On Q, W, E and R. */
+  abilities: [AbilityId, AbilityId, AbilityId, AbilityId];
 }
 
 export interface MonsterType extends UnitStats {
@@ -31,8 +42,9 @@ export interface MonsterType extends UnitStats {
 }
 
 export const HEROES = {
-  melee: {
-    name: 'Hero',
+  bulwark: {
+    name: 'Bulwark',
+    text: 'Tough and close-up. Wades into a crowd and holds it there.',
     health: 300,
     damage: 25,
     secondsPerAttack: 1.0,
@@ -42,6 +54,28 @@ export const HEROES = {
     noticeRange: 130,
     healthPerLevel: 40,
     damagePerLevel: 5,
+    mana: 120,
+    manaPerLevel: 15,
+    manaPerSecond: 1,
+    abilities: ['sweep', 'stomp', 'guard', 'quake'],
+  },
+  longshot: {
+    name: 'Longshot',
+    text: 'Fragile and far-reaching. Thins a crowd out before it arrives.',
+    health: 170,
+    damage: 19,
+    secondsPerAttack: 0.9,
+    speed: 185,
+    radius: 16,
+    attackRange: 230,
+    noticeRange: 280,
+    healthPerLevel: 22,
+    damagePerLevel: 4,
+    mana: 150,
+    manaPerLevel: 20,
+    manaPerSecond: 1.2,
+    arrowSpeed: 620,
+    abilities: ['blast', 'frost', 'mend', 'storm'],
   },
 } satisfies Record<string, HeroType>;
 

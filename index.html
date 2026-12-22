@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <title>Survival defence</title>
-    <meta name="claude:search" content="A top-down hero defence game prototype. One hero guards the end of a winding path with mouse and keyboard, killing monsters before they reach the goal. Simple coloured shapes on a green field, with ten waves, 50 lives, gold and levels. Similar in style to survival maps and tower defence games." />
+    <meta name="claude:search" content="A top-down hero defence game prototype. One hero guards the end of a winding path with mouse and keyboard, killing monsters before they reach the goal. Simple coloured shapes on a green field, with ten waves, 50 lives, gold and levels. Pick one of two heroes, each with four abilities. Similar in style to survival maps and tower defence games." />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="stylesheet" href="/src/client/style.css" />
   </head>
@@ -25,18 +25,26 @@
         <dl id="end-facts"></dl>
         <button id="restart">Play again</button>
       </section>
+      <p id="hint" role="status" hidden></p>
     </main>
     <footer>
-      <b id="level"></b>
-      <div class="bar"><i id="health-fill"></i><b id="health-text"></b></div>
-      <div class="bar" id="experience"><i id="experience-fill"></i><b id="experience-text"></b></div>
+      <div id="bars">
+        <div class="bar"><i id="health-fill"></i><b id="health-text"></b></div>
+        <div class="bar" id="mana"><i id="mana-fill"></i><b id="mana-text"></b></div>
+        <div class="bar" id="experience"><i id="experience-fill"></i><b id="experience-text"></b></div>
+      </div>
+      <div id="abilities"></div>
       <ul>
         <li><kbd>Right-click</kbd> move or attack</li>
         <li><kbd>A</kbd> then <kbd>left-click</kbd> attack-move</li>
-        <li><kbd>S</kbd> stop</li>
-        <li><kbd>P</kbd> pause</li>
+        <li><kbd>S</kbd> stop <kbd>P</kbd> pause</li>
+        <li><kbd>Shift</kbd> + ability key to improve it</li>
       </ul>
     </footer>
+    <section id="choose">
+      <h1>Choose your hero</h1>
+      <div id="heroes"></div>
+    </section>
     <script type="module" src="/src/client/main.ts"></script>
   </body>
 </html>
