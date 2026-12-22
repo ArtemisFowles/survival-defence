@@ -25,11 +25,7 @@ export function walkTowards(world: World, unit: Unit, stats: UnitStats, place: P
     const angle = heading + (degrees * Math.PI) / 180;
     const next = { x: unit.x + Math.cos(angle) * stride, y: unit.y + Math.sin(angle) * stride };
     if (!fits(world.level, next, stats.radius)) return false;
-    // Units that already overlap may still move apart.
-    for (const o of others) {
-      const gap = distance(next, o);
-      if (gap < o.radius + stats.radius && gap < distance(unit, o)) return false;
-    }
+    if (isBlocked(unit, stats.radius, next, others)) return false;
     unit.x = next.x;
     unit.y = next.y;
     return true;
@@ -50,8 +46,48 @@ export function walkTowards(world: World, unit: Unit, stats: UnitStats, place: P
   return false; // Hemmed in.
 }
 
-function bodiesNear(world: World, unit: Unit, margin: number): (Point & { radius: number })[] {
-  const found: (Point & { radius: number })[] = [];
+/** Turns to try while steering: just enough to slip round a body. */
+const NUDGES = [25, 50, 75, 95];
+
+/** Walks one tick in a direction, sliding along walls and slipping round other units. */
+export function steer(world: World, unit: Unit, stats: UnitStats, dx: number, dy: number): void {
+  const stride = stats.speed / TICKS_PER_SECOND;
+  const heading = Math.atan2(dy, dx);
+  const others = bodiesNear(world, unit, stats.radius + stride);
+
+  const tryTurn = (degrees: number): boolean => {
+    const angle = heading + (degrees * Math.PI) / 180;
+    const wanted = { x: unit.x + Math.cos(angle) * stride, y: unit.y + Math.sin(angle) * stride };
+    const next = nearestFit(world.level, wanted, stats.radius);
+    if (isBlocked(unit, stats.radius, next, others)) return false;
+    unit.x = next.x;
+    unit.y = next.y;
+    return true;
+  };
+
+  if (tryTurn(0)) return;
+  for (const side of [unit.detourSide, -unit.detourSide]) {
+    for (const degrees of NUDGES) {
+      if (tryTurn(degrees * side)) {
+        unit.detourSide = side;
+        return;
+      }
+    }
+  }
+}
+
+type Body = Point & { radius: number };
+
+/** Whether another unit is in the way. Units that already overlap may still move apart. */
+function isBlocked(unit: Unit, radius: number, next: Point, others: Body[]): boolean {
+  return others.some((o) => {
+    const gap = distance(next, o);
+    return gap < o.radius + radius && gap < distance(unit, o);
+  });
+}
+
+function bodiesNear(world: World, unit: Unit, margin: number): Body[] {
+  const found: Body[] = [];
   const consider = (o: Unit, radius: number) => {
     if (o.id !== unit.id && o.health > 0 && distance(o, unit) < margin + radius) {
       found.push({ x: o.x, y: o.y, radius });

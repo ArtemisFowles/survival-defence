@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { ABILITIES } from '../src/data/abilities';
+import { ITEMS } from '../src/data/items';
 import { LEVEL, type Level } from '../src/data/level';
 import { experienceForNextLevel } from '../src/data/levelling';
 import { HEROES, MONSTERS, type HeroTypeId, type MonsterTypeId } from '../src/data/units';
 import { WAVE_TIMING, WAVES, type Wave } from '../src/data/waves';
 import { distance } from '../src/rules/geometry';
 import { fits, lanePoint } from '../src/rules/terrain';
+import { fullPrice, priceFor } from '../src/rules/items';
 import { step } from '../src/rules/step';
 import {
   createWorld,
@@ -24,6 +26,9 @@ const GROUND: Level = {
   ...LEVEL,
   width: 1200,
   height: 800,
+  yards: [],
+  teleports: [],
+  shop: { x: 600, y: 590, range: 200 },
   routes: [
     [
       { x: 600, y: -30 },
@@ -451,6 +456,7 @@ describe('the real map', () => {
 describe('a curved, hand-drawn path', () => {
   const CURVED: Level = {
     ...LEVEL,
+    yards: [],
     routes: [[
       [840, -30], [840, 110], [120, 110], [120, 350], [1560, 350], [1560, 400], [1560, 620],
       [1387, 685], [1257, 680], [888, 550], [780, 566], [477, 686], [368, 685], [260, 649],
@@ -807,5 +813,188 @@ describe('the ranged hero', () => {
     run(world, 0.2);
     expect(world.arrows).toHaveLength(0);
     expect(world.kills).toBe(0);
+  });
+});
+
+describe('steering', () => {
+  const steer = (dx: number, dy: number): Command => ({ type: 'steer', heroId: 1, dx, dy });
+
+  it('walks at full speed in any direction until told to stop', () => {
+    const world = quietWorld();
+    const hero = placeHero(world, 400, 350);
+    run(world, 1, [steer(1, 0)]);
+    expect(hero.x).toBeCloseTo(400 + H.speed);
+    step(world, [steer(0, 0)]);
+    expect(hero.order.type).toBe('idle');
+    placeHero(world, 400, 320);
+    run(world, 0.2, [steer(1, 1)]);
+    expect(distance(hero, { x: 400, y: 320 })).toBeCloseTo(H.speed * 0.2);
+  });
+
+  it('slides along walls and stays inside', () => {
+    const world = quietWorld();
+    const hero = placeHero(world, 400, 350);
+    run(world, 2, [steer(1, 1)]);
+    expect(fits(GROUND, hero, H.radius)).toBe(true);
+    expect(hero.y).toBeCloseTo(350 + 52, 0);
+    expect(hero.x).toBeGreaterThan(400 + H.speed);
+  });
+
+  it('slips round a single monster but not through a full row', () => {
+    const world = quietWorld();
+    const hero = placeHero(world, 400, 350);
+    addMonster(world, 480, 350).stunnedFor = Infinity;
+    run(world, 2, [steer(1, 0)]);
+    expect(hero.x).toBeGreaterThan(600);
+    placeHero(world, 400, 350);
+    for (const y of [294, 322, 350, 378, 406]) addMonster(world, 520, y).stunnedFor = Infinity;
+    run(world, 2, [steer(1, 0)]);
+    expect(hero.x).toBeLessThan(520);
+  });
+
+  it('letting go does not cancel an order given with the mouse', () => {
+    const world = quietWorld();
+    const hero = placeHero(world, 400, 350);
+    step(world, [move(700, 350), steer(0, 0)]);
+    expect(hero.order.type).toBe('move');
+  });
+});
+
+describe('the teleport', () => {
+  const [below, above] = LEVEL.teleports[0]!;
+  const use: Command = { type: 'teleport', heroId: 1 };
+
+  function pads() {
+    const world = createWorld(1);
+    world.nextSpawnIn = Infinity;
+    return world;
+  }
+
+  it('takes the hero both ways, and only when asked', () => {
+    const world = pads();
+    const hero = placeHero(world, below.x, below.y);
+    run(world, 1);
+    expect(hero).toMatchObject(below);
+    step(world, [use]);
+    expect(hero).toMatchObject(above);
+    step(world, [use]);
+    expect(hero).toMatchObject(below);
+  });
+
+  it('does nothing away from a pad', () => {
+    const world = pads();
+    const hero = placeHero(world, below.x - LEVEL.padRadius - H.radius - 1, below.y);
+    const { x } = hero;
+    step(world, [use]);
+    expect(hero.x).toBe(x);
+  });
+
+  it('joins the return point to the bottom of the shared stretch', () => {
+    const goal = LEVEL.routes[0]!.at(-1)!;
+    const fork = LEVEL.routes[0]![3]!;
+    expect(distance(below, goal)).toBeLessThan(250);
+    expect(distance(above, fork)).toBeLessThan(60);
+  });
+});
+
+describe('the shop', () => {
+  const buy = (item: keyof typeof ITEMS): Command => ({ type: 'buy', heroId: 1, item });
+  const sell = (slot: number): Command => ({ type: 'sell', heroId: 1, slot });
+  const drink = (slot: number): Command => ({ type: 'useItem', heroId: 1, slot });
+
+  function shopper(gold: number) {
+    const world = quietWorld();
+    const hero = placeHero(world, 650, 590);
+    hero.gold = gold;
+    return { world, hero };
+  }
+  const held = (hero: World['heroes'][0]) => hero.items.map((i) => i?.id ?? null);
+
+  it('sells about a dozen items, some made from others', () => {
+    expect(Object.keys(ITEMS).length).toBeGreaterThanOrEqual(12);
+    expect(fullPrice('splitter')).toBe(450);
+  });
+
+  it('takes the price and gives the bonus', () => {
+    const { world, hero } = shopper(160);
+    step(world, [buy('ironBlade')]);
+    expect(hero.gold).toBe(10);
+    const monster = addMonster(world, 690, 590, 6);
+    step(world);
+    expect(monster.health).toBe(M.health - H.damage - ITEMS.ironBlade.stats.damage);
+  });
+
+  it('refuses without the gold, away from the shop, or with full slots', () => {
+    const { world, hero } = shopper(100);
+    step(world, [buy('ironBlade')]);
+    expect(hero.items[0]).toBeNull();
+    hero.gold = 5000;
+    placeHero(world, 200, 350);
+    step(world, [buy('ironBlade')]);
+    expect(hero.items[0]).toBeNull();
+    placeHero(world, 650, 590);
+    step(world, Array<Command>(8).fill(buy('ironBlade')));
+    expect(held(hero)).toEqual(Array(6).fill('ironBlade'));
+    expect(hero.gold).toBe(5000 - 6 * 150);
+  });
+
+  it('combining uses up the parts and only charges for the rest', () => {
+    const { world, hero } = shopper(600);
+    step(world, [buy('ironBlade'), buy('thickHide')]);
+    expect(priceFor(hero, 'splitter')).toBe(300);
+    step(world, [buy('splitter')]);
+    expect(held(hero).slice(0, 3)).toEqual(['splitter', 'thickHide', null]);
+    expect(hero.gold).toBe(600 - 150 - 140 - 300);
+  });
+
+  it('combining works with every slot full', () => {
+    const { world, hero } = shopper(5000);
+    step(world, [...Array<Command>(5).fill(buy('thickHide')), buy('ironBlade'), buy('splitter')]);
+    expect(held(hero)[5]).toBe('splitter');
+  });
+
+  it('extra health arrives filled, and selling takes it away without killing', () => {
+    const { world, hero } = shopper(140);
+    hero.health = 50;
+    step(world, [buy('thickHide')]);
+    expect(hero.health).toBe(140);
+    hero.health = H.health + 90;
+    step(world, [sell(0)]);
+    expect(hero).toMatchObject({ health: H.health, gold: 70 });
+    expect(hero.items[0]).toBeNull();
+  });
+
+  it('potions share a slot, work anywhere, and are not wasted at full health', () => {
+    const { world, hero } = shopper(80);
+    step(world, [buy('healingPotion'), buy('healingPotion')]);
+    expect(hero.items[0]).toEqual({ id: 'healingPotion', count: 2 });
+    placeHero(world, 200, 350);
+    step(world, [drink(0)]);
+    expect(hero.items[0]?.count).toBe(2);
+    hero.health = 100;
+    step(world, [drink(0)]);
+    expect(hero.health).toBe(100 + ITEMS.healingPotion.potion.health);
+    expect(hero.items[0]?.count).toBe(1);
+  });
+
+  it('health comes back over time, and from attacks, only with the right item', () => {
+    const { world, hero } = shopper(1000);
+    hero.health = 100;
+    run(world, 2);
+    expect(hero.health).toBe(100);
+    step(world, [buy('warmMoss')]);
+    run(world, 2);
+    expect(hero.health).toBeCloseTo(100 + 2 * 1.5, 0);
+    step(world, [buy('thirstingBlade')]);
+    const { health } = hero;
+    addMonster(world, 690, 590, 6).stunnedFor = Infinity;
+    step(world);
+    expect(hero.health - health).toBeCloseTo((H.damage + 12) * 0.15 + 0.05, 1);
+  });
+
+  it('nonsense is ignored', () => {
+    const { world, hero } = shopper(500);
+    step(world, [buy('toString' as never), sell(9), drink(-1)]);
+    expect(hero).toMatchObject({ gold: 500, items: Array(6).fill(null) });
   });
 });

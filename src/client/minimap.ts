@@ -1,0 +1,79 @@
+import type { Level, Point } from '../data/level';
+import { goalOf, type World } from '../rules/world';
+
+/** The part of the map on screen, in map pixels. */
+export interface View extends Point {
+  width: number;
+  height: number;
+}
+
+/** The whole map in the corner: red dots for monsters, blue for heroes. */
+export class Minimap {
+  private readonly ctx: CanvasRenderingContext2D;
+  private ground: { level: Level; image: HTMLCanvasElement } | null = null;
+
+  constructor(private readonly canvas: HTMLCanvasElement) {
+    this.ctx = canvas.getContext('2d')!;
+  }
+
+  draw(world: World, view: View): void {
+    const { canvas, ctx } = this;
+    const ratio = window.devicePixelRatio || 1;
+    const w = Math.round(canvas.clientWidth * ratio);
+    const h = Math.round((canvas.clientWidth * ratio * world.level.height) / world.level.width);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      this.ground = null;
+    }
+    const scale = w / world.level.width;
+    // The ground never changes, so it is drawn once and kept.
+    if (this.ground?.level !== world.level) {
+      this.ground = { level: world.level, image: drawGround(world.level, w, h, scale) };
+    }
+    ctx.drawImage(this.ground.image, 0, 0);
+
+    const dot = (p: Point, colour: string, size: number) => {
+      ctx.beginPath();
+      ctx.arc(p.x * scale, p.y * scale, size * ratio, 0, Math.PI * 2);
+      ctx.fillStyle = colour;
+      ctx.fill();
+    };
+    for (const m of world.monsters) dot(m, '#ff3b2f', m.type === 'tough' ? 3.5 : 2.5);
+    for (const hero of world.heroes) {
+      if (hero.respawnIn > 0) continue;
+      dot(hero, '#ffffff', 5.5);
+      dot(hero, '#1f7bff', 4);
+    }
+    ctx.strokeStyle = '#fffc';
+    ctx.lineWidth = 1.5 * ratio;
+    ctx.strokeRect(view.x * scale, view.y * scale, view.width * scale, view.height * scale);
+  }
+}
+
+function drawGround(level: Level, w: number, h: number, scale: number): HTMLCanvasElement {
+  const image = document.createElement('canvas');
+  image.width = w;
+  image.height = h;
+  const ctx = image.getContext('2d')!;
+  ctx.fillStyle = '#2c4d35';
+  ctx.fillRect(0, 0, w, h);
+  ctx.scale(scale, scale);
+  ctx.lineJoin = ctx.lineCap = 'round';
+  ctx.strokeStyle = '#b39b68';
+  ctx.lineWidth = level.pathWidth;
+  for (const line of [...level.routes, ...level.yards]) {
+    ctx.beginPath();
+    for (const p of line) ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+  }
+  const spot = (p: Point, colour: string, size: number) => {
+    ctx.fillStyle = colour;
+    ctx.fillRect(p.x - size, p.y - size * 0.7, size * 2, size * 1.4);
+  };
+  for (const [spawn] of level.routes) spot(spawn!, '#35c265', 55);
+  for (const pair of level.teleports) for (const pad of pair) spot(pad, '#a56bf0', 36);
+  spot(level.shop, '#e0813c', 45);
+  spot(goalOf(level), '#f0cf3a', 58);
+  return image;
+}

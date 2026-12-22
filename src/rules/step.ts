@@ -4,7 +4,8 @@ import { WAVE_TIMING } from '../data/waves';
 import { castIfInRange, learn, updateZones } from './abilities';
 import { heroFights, inReach, monsterFights, refill, updateArrows } from './combat';
 import { distance } from './geometry';
-import { walkTowards } from './movement';
+import { buy, sell, useItem } from './items';
+import { steer, walkTowards } from './movement';
 import { nextRandom } from './random';
 import { heroStats, monsterStats } from './stats';
 import { clearLine, joinRoute, lanePoint, nearestFit, roomEachSide } from './terrain';
@@ -64,6 +65,26 @@ function applyCommand(world: World, command: Command, events: GameEvent[]): void
       hero.order = { type: 'cast', slot: command.slot, at };
       break;
     }
+    case 'steer':
+      if (!Number.isFinite(command.dx) || !Number.isFinite(command.dy)) return;
+      if (command.dx !== 0 || command.dy !== 0) {
+        hero.order = { type: 'steer', dx: command.dx, dy: command.dy };
+      } else if (hero.order.type === 'steer') {
+        goIdle(hero);
+      }
+      break;
+    case 'teleport':
+      teleport(world, hero, events);
+      return;
+    case 'buy':
+      buy(world, hero, command.item);
+      return;
+    case 'sell':
+      sell(world, hero, command.slot);
+      return;
+    case 'useItem':
+      useItem(hero, command.slot);
+      return;
     case 'learn':
       return;
   }
@@ -77,6 +98,27 @@ export function reachable(world: World, margin: number, p: Point): Point {
     y: Math.min(world.level.height - margin, Math.max(margin, p.y)),
   };
   return nearestFit(world.level, onMap, margin);
+}
+
+/** The pad a hero is touching and the one it leads to, if any. */
+export function padUnder(world: World, hero: Hero): { from: Point; to: Point } | null {
+  const touching = world.level.padRadius + heroStats(hero).radius;
+  for (const [a, b] of world.level.teleports) {
+    if (distance(hero, a) <= touching) return { from: a, to: b };
+    if (distance(hero, b) <= touching) return { from: b, to: a };
+  }
+  return null;
+}
+
+function teleport(world: World, hero: Hero, events: GameEvent[]): void {
+  const pad = padUnder(world, hero);
+  if (!pad) return;
+  hero.x = pad.to.x;
+  hero.y = pad.to.y;
+  hero.autoTargetId = null;
+  // Steering carries on; anything else was about the place it left.
+  if (hero.order.type !== 'steer') goIdle(hero);
+  events.push({ type: 'teleported', heroId: hero.id, ...pad });
 }
 
 function goIdle(hero: Hero): void {
@@ -170,12 +212,16 @@ function updateHero(world: World, hero: Hero, events: GameEvent[]): void {
   }
   if (hero.cooldown > 0) hero.cooldown--;
   hero.mana = Math.min(stats.mana, hero.mana + stats.manaPerSecond / TICKS_PER_SECOND);
+  hero.health = Math.min(stats.health, hero.health + stats.healthPerSecond / TICKS_PER_SECOND);
   if (hero.shieldFor > 0 && --hero.shieldFor === 0) hero.shield = 0;
 
   const order = hero.order;
   switch (order.type) {
     case 'move':
       if (walkTowards(world, hero, stats, order.to)) goIdle(hero);
+      break;
+    case 'steer':
+      steer(world, hero, stats, order.dx, order.dy);
       break;
     case 'attack': {
       const target = findMonster(world, order.targetId);

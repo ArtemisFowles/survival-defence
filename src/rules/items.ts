@@ -1,0 +1,112 @@
+import { ITEMS, ITEM_SLOTS, POTIONS_PER_SLOT, SELL_FRACTION, type Item, type ItemId } from '../data/items';
+import { distance } from './geometry';
+import { heroStats } from './stats';
+import type { Hero, World } from './world';
+
+export function itemOf(id: ItemId): Item {
+  return ITEMS[id];
+}
+
+export function partsOf(id: ItemId): ItemId[] {
+  return (itemOf(id).parts ?? []) as ItemId[];
+}
+
+/** The whole price, parts included. */
+export function fullPrice(id: ItemId): number {
+  return itemOf(id).gold + partsOf(id).reduce((sum, part) => sum + fullPrice(part), 0);
+}
+
+/** Slots holding parts that would go into an item. */
+function slotsUsedFor(hero: Hero, id: ItemId): number[] {
+  const used: number[] = [];
+  for (const part of partsOf(id)) {
+    const slot = hero.items.findIndex((held, i) => held?.id === part && !used.includes(i));
+    if (slot >= 0) used.push(slot);
+  }
+  return used;
+}
+
+/** What the hero would pay, given the parts it already has. */
+export function priceFor(hero: Hero, id: ItemId): number {
+  const saved = slotsUsedFor(hero, id).reduce((sum, slot) => sum + fullPrice(hero.items[slot]!.id), 0);
+  return fullPrice(id) - saved;
+}
+
+export function atShop(world: World, hero: Hero): boolean {
+  return hero.respawnIn === 0 && distance(hero, world.level.shop) <= world.level.shop.range;
+}
+
+function slotFor(hero: Hero, id: ItemId): number {
+  if (itemOf(id).potion) {
+    const stack = hero.items.findIndex((held) => held?.id === id && held.count < POTIONS_PER_SLOT);
+    if (stack >= 0) return stack;
+  }
+  const freed = slotsUsedFor(hero, id);
+  if (freed.length > 0) return Math.min(...freed);
+  return hero.items.indexOf(null);
+}
+
+/** Why an item cannot be bought now, or null if it can. */
+export function whyNotBuy(world: World, hero: Hero, id: ItemId): string | null {
+  if (!Object.hasOwn(ITEMS, id)) return 'No such item';
+  if (!atShop(world, hero)) return 'Go to the shop';
+  if (hero.gold < priceFor(hero, id)) return 'Not enough gold';
+  if (slotFor(hero, id) < 0) return 'No free slot';
+  return null;
+}
+
+export function buy(world: World, hero: Hero, id: ItemId): void {
+  if (whyNotBuy(world, hero, id)) return;
+  const slot = slotFor(hero, id);
+  const used = slotsUsedFor(hero, id);
+  hero.gold -= priceFor(hero, id);
+  changeItems(hero, () => {
+    for (const i of used) hero.items[i] = null;
+    const held = hero.items[slot];
+    hero.items[slot] = { id, count: held ? held.count + 1 : 1 };
+  });
+}
+
+/** Sells one from a slot. */
+export function sell(world: World, hero: Hero, slot: number): void {
+  const held = hero.items[slot];
+  if (!held || !atShop(world, hero)) return;
+  hero.gold += sellPrice(held.id);
+  changeItems(hero, () => takeOne(hero, slot));
+}
+
+export function sellPrice(id: ItemId): number {
+  return Math.floor(fullPrice(id) * SELL_FRACTION);
+}
+
+export function useItem(hero: Hero, slot: number): void {
+  const held = hero.items[slot];
+  const potion = held && itemOf(held.id).potion;
+  if (!potion) return;
+  const { health, mana } = heroStats(hero);
+  const wasted = (!potion.health || hero.health >= health) && (!potion.mana || hero.mana >= mana);
+  if (wasted) return;
+  hero.health = Math.min(health, hero.health + (potion.health ?? 0));
+  hero.mana = Math.min(mana, hero.mana + (potion.mana ?? 0));
+  takeOne(hero, slot);
+}
+
+function takeOne(hero: Hero, slot: number): void {
+  const held = hero.items[slot];
+  if (held) hero.items[slot] = held.count > 1 ? { ...held, count: held.count - 1 } : null;
+}
+
+/** Extra health and mana from an item arrive filled, and leave without killing. */
+function changeItems(hero: Hero, change: () => void): void {
+  const before = heroStats(hero);
+  change();
+  const after = heroStats(hero);
+  const adjust = (now: number, was: number, is: number) =>
+    Math.min(is, now + Math.max(0, is - was));
+  hero.health = adjust(hero.health, before.health, after.health);
+  hero.mana = adjust(hero.mana, before.mana, after.mana);
+}
+
+export function noItems(): null[] {
+  return Array<null>(ITEM_SLOTS).fill(null);
+}

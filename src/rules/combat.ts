@@ -50,6 +50,7 @@ export function heroFights(world: World, hero: Hero, target: Monster, events: Ga
     world.arrows.push({ id: world.nextId++, heroId: hero.id, targetId: target.id, x, y, damage });
   } else {
     hurtMonster(world, hero, target, stats.damage, events);
+    stealLife(hero, stats.damage);
   }
 }
 
@@ -69,11 +70,18 @@ export function updateArrows(world: World, events: GameEvent[]): void {
     const left = distance(arrow, target);
     if (left <= flight) {
       hurtMonster(world, hero, target, arrow.damage, events);
+      stealLife(hero, arrow.damage);
       return false;
     }
     Object.assign(arrow, pointAlong(arrow, target, flight / left));
     return true;
   });
+}
+
+function stealLife(hero: Hero, damage: number): void {
+  if (hero.respawnIn > 0) return;
+  const { health, lifeSteal } = heroStats(hero);
+  hero.health = Math.min(health, hero.health + damage * lifeSteal);
 }
 
 /** All damage to monsters comes through here: it provokes them, and pays for a kill. */

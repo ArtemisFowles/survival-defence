@@ -68,7 +68,8 @@ export function castIfInRange(
   }
   if (ability.radius === undefined) return true;
 
-  const damage = ability.damage?.[rank] ?? 0;
+  const { abilityPower } = heroStats(hero);
+  const damage = Math.round((ability.damage?.[rank] ?? 0) * (1 + abilityPower));
   if (ability.pulses) {
     world.zones.push({
       id: world.nextId++,

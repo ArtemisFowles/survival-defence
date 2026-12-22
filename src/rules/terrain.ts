@@ -2,7 +2,7 @@ import type { Level, Point } from '../data/level';
 import { distance, pointAlong, progressAlong } from './geometry';
 
 // The walkable ground is a network of walled corridors: everything within half a
-// path width of the centre line of any route. Units must fit inside it with their
+// path width of the centre line of any route or yard. Units must fit inside it with their
 // whole body.
 
 const ROUNDING = 0.01;
@@ -38,10 +38,10 @@ function groundOf(level: Level): Ground {
 
 const same = (p: Point, q: Point) => p.x === q.x && p.y === q.y;
 
-/** Every stretch of every route, with shared ones listed once. */
+/** Every stretch of every route and yard, with shared ones listed once. */
 function findStretches(level: Level): Stretch[] {
   const found: Stretch[] = [];
-  for (const route of level.routes) {
+  for (const route of [...level.routes, ...level.yards]) {
     for (let i = 1; i < route.length; i++) {
       const a = route[i - 1]!;
       const b = route[i]!;

@@ -1,99 +1,145 @@
 import type { Point } from '../data/level';
 import type { Command } from '../rules/world';
 
-export const ABILITY_KEYS = ['Q', 'W', 'E', 'R'];
+/** For the four abilities, in order. R is the ultimate. */
+export const ABILITY_KEYS = ['Q', 'E', 'F', 'R'];
+const STEER_KEYS: Record<string, [dx: number, dy: number]> = {
+  w: [0, -1],
+  a: [-1, 0],
+  s: [0, 1],
+  d: [1, 0],
+};
 
 export interface InputHooks {
   heroId: number;
   /** Turns a mouse position into a map position. */
-  toMap(event: MouseEvent): Point;
+  toMap(mouse: { clientX: number; clientY: number }): Point;
   /** The monster under a map position, as currently drawn. */
   monsterAt(p: Point): number | null;
   send(command: Command): void;
   /** Deals with an ability key. Returns true if a place must now be chosen for it. */
   useAbility(slot: number): boolean;
+  /** A left-click on the map that was not aiming anything. */
+  click(p: Point): void;
   togglePause(): void;
+  toggleShop(): void;
+  closeShop(): void;
 }
 
 /** What the next left-click is for: an attack-move, or the ability in a slot. */
 export type Aim = 'attack' | number | null;
 
-export interface Input {
-  aim: Aim;
-  /** Mouse position on the map, for highlights and aiming. */
-  pointer: Point | null;
-  pressAbility(slot: number): void;
-  cancelAim(): void;
-}
-
 /** Turns mouse and keyboard into commands. Knows nothing about the rules beyond that. */
-export function listenForInput(canvas: HTMLCanvasElement, hooks: InputHooks): Input {
-  const { heroId } = hooks;
+export class Input {
+  aim: Aim = null;
+  private mouse: { clientX: number; clientY: number } | null = null;
+  private readonly held = new Set<string>();
 
-  function setAim(aim: Aim): void {
-    input.aim = aim;
-    canvas.style.cursor = aim === null ? 'default' : 'crosshair';
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly hooks: InputHooks,
+  ) {
+    window.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('pointermove', (e) => (this.mouse = { clientX: e.clientX, clientY: e.clientY }));
+    canvas.addEventListener('pointerleave', () => (this.mouse = null));
+    canvas.addEventListener('pointerdown', (e) => this.onMouse(e));
+    window.addEventListener('keydown', (e) => this.onKey(e));
+    window.addEventListener('keyup', (e) => this.held.delete(e.key.toLowerCase()));
+    // Key releases are not reported while another window is in front.
+    window.addEventListener('blur', () => this.held.clear());
   }
 
-  const input: Input = {
-    aim: null,
-    pointer: null,
-    pressAbility(slot) {
-      // The same key again cancels.
-      if (input.aim === slot) setAim(null);
-      else setAim(hooks.useAbility(slot) ? slot : null);
-    },
-    cancelAim: () => setAim(null),
-  };
+  /** Mouse position on the map. Worked out afresh, as the map moves under the mouse. */
+  get pointer(): Point | null {
+    return this.mouse && this.hooks.toMap(this.mouse);
+  }
 
-  window.addEventListener('contextmenu', (e) => e.preventDefault());
+  /** The direction the movement keys point in. 0, 0 when none are held. */
+  get steering(): { dx: number; dy: number } {
+    let dx = 0;
+    let dy = 0;
+    for (const key of this.held) {
+      dx += STEER_KEYS[key]?.[0] ?? 0;
+      dy += STEER_KEYS[key]?.[1] ?? 0;
+    }
+    return { dx, dy };
+  }
 
-  canvas.addEventListener('pointermove', (e) => (input.pointer = hooks.toMap(e)));
-  canvas.addEventListener('pointerleave', () => (input.pointer = null));
+  pressAbility(slot: number): void {
+    // The same key again cancels.
+    if (this.aim === slot) this.setAim(null);
+    else this.setAim(this.hooks.useAbility(slot) ? slot : null);
+  }
 
-  canvas.addEventListener('pointerdown', (e) => {
+  cancelAim(): void {
+    this.setAim(null);
+  }
+
+  private setAim(aim: Aim): void {
+    this.aim = aim;
+    this.canvas.style.cursor = aim === null ? 'default' : 'crosshair';
+  }
+
+  private onMouse(e: PointerEvent): void {
     window.focus(); // Needed for the keys to work when the game is inside a frame.
+    const { hooks, aim } = this;
+    const { heroId } = hooks;
     const p = hooks.toMap(e);
     const targetId = hooks.monsterAt(p);
     // Ctrl-click is a right-click on a Mac.
     const right = e.button === 2 || (e.button === 0 && e.ctrlKey);
-    const { aim } = input;
     if (right) {
-      setAim(null);
+      this.setAim(null);
       if (targetId !== null) hooks.send({ type: 'attack', heroId, targetId });
       else hooks.send({ type: 'move', heroId, ...p });
-    } else if (e.button === 0 && aim !== null) {
-      setAim(null);
-      if (aim !== 'attack') hooks.send({ type: 'cast', heroId, slot: aim, ...p });
+    } else if (e.button === 0 && aim === null) {
+      hooks.click(p);
+    } else if (e.button === 0) {
+      this.setAim(null);
+      if (typeof aim === 'number') hooks.send({ type: 'cast', heroId, slot: aim, ...p });
       else if (targetId !== null) hooks.send({ type: 'attack', heroId, targetId });
       else hooks.send({ type: 'attackMove', heroId, ...p });
     }
-  });
+  }
 
-  window.addEventListener('keydown', (e) => {
-    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    const slot = ABILITY_KEYS.indexOf(e.key.toUpperCase());
-    if (slot >= 0) {
-      if (e.shiftKey) hooks.send({ type: 'learn', heroId, slot });
-      else input.pressAbility(slot);
+  private onKey(e: KeyboardEvent): void {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const { hooks } = this;
+    const { heroId } = hooks;
+    const key = e.key.toLowerCase();
+    if (key === ' ') e.preventDefault(); // Would press a button or scroll the page.
+    if (e.repeat) return;
+    if (key in STEER_KEYS) {
+      this.held.add(key);
       return;
     }
-    switch (e.key.toLowerCase()) {
-      case 'a':
-        setAim('attack');
+    const slot = ABILITY_KEYS.indexOf(key.toUpperCase());
+    if (slot >= 0) {
+      if (e.shiftKey) hooks.send({ type: 'learn', heroId, slot });
+      else this.pressAbility(slot);
+      return;
+    }
+    if (/^[1-6]$/.test(key)) {
+      hooks.send({ type: 'useItem', heroId, slot: Number(key) - 1 });
+      return;
+    }
+    switch (key) {
+      case 'x':
+        this.setAim('attack');
         break;
-      case 's':
-        setAim(null);
-        hooks.send({ type: 'stop', heroId });
+      case ' ':
+        hooks.send({ type: 'teleport', heroId });
+        break;
+      case 'b':
+        hooks.toggleShop();
         break;
       case 'p':
         hooks.togglePause();
         break;
       case 'escape':
-        setAim(null);
+        this.setAim(null);
+        hooks.closeShop();
         break;
     }
-  });
-
-  return input;
+  }
 }

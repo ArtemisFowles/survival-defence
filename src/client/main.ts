@@ -1,12 +1,17 @@
+import { ITEM_SLOTS } from '../data/items';
 import { experienceForNextLevel } from '../data/levelling';
 import { HEROES, type HeroTypeId } from '../data/units';
 import { abilityIn, whyNotCast } from '../rules/abilities';
-import { reachable, step } from '../rules/step';
+import { distance } from '../rules/geometry';
 import { heroStats } from '../rules/stats';
 import { createWorld, TICKS_PER_SECOND, type Command } from '../rules/world';
-import { listenForInput } from './input';
+import { atShop } from '../rules/items';
+import { padUnder, reachable, step } from '../rules/step';
+import { Input } from './input';
+import { Minimap } from './minimap';
 import { AbilityBar, buildHeroCards, setText } from './panel';
 import { Renderer, type AimPreview } from './render';
+import { ItemBar, ShopPanel } from './shop';
 
 const TICK_SECONDS = 1 / TICKS_PER_SECOND;
 /** After a stall (such as a hidden tab), skip ahead rather than catching up. */
@@ -41,17 +46,22 @@ const ui = {
 // The seed is chosen out here; inside the rules everything follows from it.
 let world = createWorld(Date.now());
 const renderer = new Renderer(canvas);
+const minimap = new Minimap(element('minimap') as HTMLCanvasElement);
+const shop = new ShopPanel(element('shop'), element('shop-gold'), element('goods'), HERO_ID, send);
+const itemBar = new ItemBar(element('items'), ITEM_SLOTS, HERO_ID, send);
 let waiting: Command[] = [];
 let paused = false;
 /** The game waits while a hero is being chosen. */
 let choosing = true;
 let hintUntil = 0;
+/** The direction last sent to the rules. */
+let steered = { dx: 0, dy: 0 };
 let unspent = 0;
 let lastFrame = performance.now();
 
 const alpha = () => unspent / TICK_SECONDS;
 
-const input = listenForInput(canvas, {
+const input = new Input(canvas, {
   heroId: HERO_ID,
   toMap: (e) => renderer.toMap(e),
   monsterAt: (p) => renderer.monsterAt(world, p, alpha()),
@@ -67,6 +77,11 @@ const input = listenForInput(canvas, {
     send({ type: 'cast', heroId: HERO_ID, slot, x: 0, y: 0 });
     return false;
   },
+  click(p) {
+    if (distance(p, world.level.shop) < 60) toggleShop();
+  },
+  toggleShop,
+  closeShop: () => shop.toggle(false),
   togglePause() {
     if (world.status === 'playing' && !choosing) paused = !paused;
   },
@@ -90,12 +105,22 @@ function startGame(type: HeroTypeId): void {
   renderer.reset();
   abilityBar.build(type);
   input.cancelAim();
+  shop.toggle(false);
+  steered = { dx: 0, dy: 0 };
   waiting = [];
   unspent = 0;
   choosing = false;
   ui.choose.hidden = true;
   ui.end.hidden = true;
 }
+
+function toggleShop(): void {
+  if (!choosing && world.status === 'playing') shop.toggle();
+}
+element('shop-button').addEventListener('click', () => {
+  element('shop-button').blur();
+  toggleShop();
+});
 
 function accepting(): boolean {
   return !paused && !choosing && world.status === 'playing';
@@ -114,6 +139,18 @@ function send(command: Command): void {
     const target = world.monsters.find((m) => m.id === command.targetId);
     if (target) renderer.mark('attackMark', target);
   }
+}
+
+/** Tells the rules when the movement keys change, or when a held key should take over again. */
+function sendSteering(): void {
+  const hero = myHero();
+  if (!accepting() || hero.respawnIn > 0) return;
+  const { dx, dy } = input.steering;
+  const changed = dx !== steered.dx || dy !== steered.dy;
+  const waitingToMove = (dx !== 0 || dy !== 0) && hero.order.type === 'idle';
+  if (!changed && !waitingToMove) return;
+  steered = { dx, dy };
+  send({ type: 'steer', heroId: HERO_ID, dx, dy });
 }
 
 function showHint(text: string): void {
@@ -140,6 +177,7 @@ function frame(now: number): void {
   unspent += dt;
   while (unspent >= TICK_SECONDS) {
     unspent -= TICK_SECONDS;
+    sendSteering();
     renderer.beforeTick(world);
     const events = step(world, waiting);
     waiting = [];
@@ -148,6 +186,7 @@ function frame(now: number): void {
   }
   const hovered = input.pointer && renderer.monsterAt(world, input.pointer, alpha());
   renderer.draw(world, alpha(), dt, hovered, aimPreview());
+  minimap.draw(world, renderer.view());
   updateText();
   requestAnimationFrame(frame);
 }
@@ -163,7 +202,7 @@ function updateText(): void {
   setText(ui.gold, String(hero.gold));
   setText(ui.time, clock());
   const shield = hero.shield > 0 ? ` + ${hero.shield} shield` : '';
-  setText(ui.healthText, `${hero.health} / ${health}${shield}`);
+  setText(ui.healthText, `${Math.ceil(hero.health)} / ${health}${shield}`);
   setText(ui.manaText, `${Math.floor(hero.mana)} / ${mana} mana`);
   ui.manaFill.style.transform = `scaleX(${hero.mana / mana})`;
   abilityBar.update(hero, typeof input.aim === 'number' ? input.aim : null);
@@ -171,6 +210,13 @@ function updateText(): void {
   ui.healthFill.style.transform = `scaleX(${hero.health / health})`;
   setText(ui.experienceText, `Level ${hero.level}, ${hero.experience} / ${needed}`);
   ui.experienceFill.style.transform = `scaleX(${hero.experience / needed})`;
+  shop.update(world, hero);
+  itemBar.update(world, hero, shop.open);
+  element('shop-button').classList.toggle('near', atShop(world, hero));
+  if (performance.now() > hintUntil && hero.respawnIn === 0 && padUnder(world, hero)) {
+    setText(ui.hint, 'Press Space to teleport');
+    ui.hint.hidden = false;
+  }
   const back = Math.ceil(hero.respawnIn / TICKS_PER_SECOND);
   const notice = paused ? 'Paused. Press P to carry on.' : back > 0 ? `Back in ${back}` : '';
   setText(ui.notice, notice);
@@ -189,6 +235,7 @@ function clock(): string {
 }
 
 function showEnd(): void {
+  shop.toggle(false);
   const hero = myHero();
   const won = world.status === 'won';
   setText(ui.endTitle, won ? 'You held out' : 'The goal has fallen');

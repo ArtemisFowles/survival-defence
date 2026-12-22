@@ -1,7 +1,9 @@
 import type { AbilityId } from '../data/abilities';
+import type { ItemId } from '../data/items';
 import { LEVEL, type Level, type Point } from '../data/level';
 import { WAVE_TIMING, WAVES, type Wave } from '../data/waves';
 import { HEROES, type HeroTypeId, type MonsterTypeId } from '../data/units';
+import { noItems } from './items';
 
 export const TICKS_PER_SECOND = 30;
 
@@ -15,6 +17,13 @@ export type Command =
   | { type: 'attack'; heroId: number; targetId: number }
   | { type: 'attackMove'; heroId: number; x: number; y: number }
   | { type: 'stop'; heroId: number }
+  /** Walk in a direction until told otherwise. 0, 0 stops. */
+  | { type: 'steer'; heroId: number; dx: number; dy: number }
+  /** Only does something while standing on a pad. */
+  | { type: 'teleport'; heroId: number }
+  | { type: 'buy'; heroId: number; item: ItemId }
+  | { type: 'sell'; heroId: number; slot: number }
+  | { type: 'useItem'; heroId: number; slot: number }
   /** `x` and `y` are only used by abilities cast at a place. */
   | { type: 'cast'; heroId: number; slot: number; x: number; y: number }
   | { type: 'learn'; heroId: number; slot: number };
@@ -31,16 +40,23 @@ export type GameEvent =
   | { type: 'levelUp'; heroId: number; level: number }
   | { type: 'gameOver'; result: 'won' | 'lost' }
   | { type: 'heroDied'; heroId: number; x: number; y: number }
-  | { type: 'heroReturned'; heroId: number };
+  | { type: 'heroReturned'; heroId: number }
+  | { type: 'teleported'; heroId: number; from: Point; to: Point };
 
 export type Order =
   /** Holds near `post`, fighting whatever comes close to it. */
   | { type: 'idle'; post: Point }
   | { type: 'move'; to: Point }
+  | { type: 'steer'; dx: number; dy: number }
   | { type: 'attack'; targetId: number }
   | { type: 'attackMove'; to: Point }
   /** Walking into range to cast. */
   | { type: 'cast'; slot: number; at: Point };
+
+export interface HeldItem {
+  id: ItemId;
+  count: number;
+}
 
 export interface AbilityState {
   /** 0 until learned. */
@@ -76,6 +92,7 @@ export interface Hero extends Unit {
   /** In the order Q, W, E, R. */
   abilities: AbilityState[];
   gold: number;
+  items: (HeldItem | null)[];
   deaths: number;
 }
 
@@ -185,6 +202,7 @@ export function createWorld(
         skillPoints: 1,
         abilities: HEROES[heroType].abilities.map(() => ({ rank: 0, cooldown: 0 })),
         gold: 0,
+        items: noItems(),
         deaths: 0,
       },
     ],

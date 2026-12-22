@@ -18,6 +18,11 @@
     </header>
     <main>
       <canvas id="game" aria-label="Game map"></canvas>
+      <canvas id="minimap" aria-label="Map of the whole level"></canvas>
+      <aside id="shop" hidden>
+        <h2>Shop <span><i class="coin"></i><b id="shop-gold"></b></span></h2>
+        <div id="goods"></div>
+      </aside>
       <p id="notice" role="status" hidden></p>
       <section id="end" hidden>
         <h1 id="end-title"></h1>
@@ -34,16 +39,24 @@
         <div class="bar" id="experience"><i id="experience-fill"></i><b id="experience-text"></b></div>
       </div>
       <div id="abilities"></div>
-      <ul>
-        <li><kbd>Right-click</kbd> move or attack</li>
-        <li><kbd>A</kbd> then <kbd>left-click</kbd> attack-move</li>
-        <li><kbd>S</kbd> stop <kbd>P</kbd> pause</li>
-        <li><kbd>Shift</kbd> + ability key to improve it</li>
-      </ul>
+      <div id="pack">
+        <div id="items"></div>
+        <button id="shop-button"><kbd>B</kbd> Shop</button>
+      </div>
     </footer>
     <section id="choose">
       <h1>Choose your hero</h1>
       <div id="heroes"></div>
+      <ul>
+        <li><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or right-click to move</li>
+        <li>Right-click a monster to attack it</li>
+        <li><kbd>Q</kbd> <kbd>E</kbd> <kbd>F</kbd> <kbd>R</kbd> abilities, with <kbd>Shift</kbd> to improve them</li>
+        <li><kbd>1</kbd> to <kbd>6</kbd> use an item</li>
+        <li><kbd>B</kbd> shop, near the goal</li>
+        <li><kbd>Space</kbd> use a teleport pad</li>
+        <li><kbd>X</kbd> then left-click to move and attack</li>
+        <li><kbd>P</kbd> pause</li>
+      </ul>
     </section>
     <script type="module" src="/src/client/main.ts"></script>
   </body>

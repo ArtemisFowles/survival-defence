@@ -1,15 +1,30 @@
+import { ITEMS, type Item, type ItemStats } from '../data/items';
 import { HEROES, MONSTERS, type HeroType, type MonsterType } from '../data/units';
 import type { Hero, Monster } from './world';
 
-/** A hero's numbers at its current level. */
-export function heroStats(hero: Hero): HeroType {
+export type HeroStats = HeroType &
+  Required<Pick<ItemStats, 'healthPerSecond' | 'lifeSteal' | 'abilityPower'>>;
+
+/** A hero's numbers at its current level, with what it carries. */
+export function heroStats(hero: Hero): HeroStats {
   const base = HEROES[hero.type];
   const gained = hero.level - 1;
+  const total = (stat: keyof ItemStats) =>
+    hero.items.reduce((sum, held) => {
+      const item: Item | null = held && ITEMS[held.id];
+      return sum + (item?.stats?.[stat] ?? 0);
+    }, 0);
   return {
     ...base,
-    health: base.health + base.healthPerLevel * gained,
-    damage: base.damage + base.damagePerLevel * gained,
-    mana: base.mana + base.manaPerLevel * gained,
+    health: base.health + base.healthPerLevel * gained + total('health'),
+    mana: base.mana + base.manaPerLevel * gained + total('mana'),
+    damage: base.damage + base.damagePerLevel * gained + total('damage'),
+    speed: base.speed + total('speed'),
+    secondsPerAttack: base.secondsPerAttack / (1 + total('attackSpeed')),
+    manaPerSecond: base.manaPerSecond + total('manaPerSecond'),
+    healthPerSecond: total('healthPerSecond'),
+    lifeSteal: total('lifeSteal'),
+    abilityPower: total('abilityPower'),
   };
 }
 

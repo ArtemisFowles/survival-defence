@@ -13,6 +13,13 @@ export interface Level {
    * the same points.
    */
   routes: Point[][];
+  /** Walkable ground that no route uses. Must meet the routes at exactly the same points. */
+  yards: Point[][];
+  /** Pairs of pads that take a hero from one to the other. Monsters ignore them. */
+  teleports: [Point, Point][];
+  padRadius: number;
+  /** Heroes can trade within `range` of it. */
+  shop: Point & { range: number };
   /** Wall to wall. No unit can cross the walls. */
   pathWidth: number;
   goalRadius: number;
@@ -54,6 +61,21 @@ export const LEVEL: Level = {
     route(LEFT, RIGHT), // Odd waves.
     route(RIGHT, LEFT), // Even waves.
   ],
+  yards: [
+    [
+      { x: MIDDLE - 230, y: GOAL },
+      { x: MIDDLE, y: GOAL },
+      { x: MIDDLE + 200, y: GOAL },
+    ],
+  ],
+  teleports: [
+    [
+      { x: MIDDLE + 200, y: GOAL },
+      { x: MIDDLE, y: FORK - 40 },
+    ],
+  ],
+  padRadius: 46,
+  shop: { x: MIDDLE - 230, y: GOAL, range: 260 },
   pathWidth: 140, // Five standard monsters side by side.
   goalRadius: 46,
   heroRespawnSeconds: 5,

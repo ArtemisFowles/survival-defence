@@ -2,7 +2,9 @@ import { ABILITIES, type Ability } from '../data/abilities';
 import type { Level, Point } from '../data/level';
 import { HEROES, MONSTERS, type HeroTypeId, type MonsterTypeId } from '../data/units';
 import { distance } from '../rules/geometry';
+import type { View } from './minimap';
 import { heroStats, monsterStats } from '../rules/stats';
+import { fits } from '../rules/terrain';
 import { routeOfWave } from '../rules/step';
 import { goalOf, type Arrow, type GameEvent, type Hero, type Monster, type Unit, type World, type Zone } from '../rules/world';
 
@@ -90,6 +92,9 @@ function nextRoute({ level, waves, wave, toSpawn }: World): number {
   return routeOfWave(level, coming);
 }
 
+/** How much of the map fits on screen at most. Everyone sees about the same amount. */
+const VIEW = { width: 1350, height: 800 };
+
 /** Draws the world. Reads game state, never changes it. */
 export class Renderer {
   private readonly ctx: CanvasRenderingContext2D;
@@ -107,7 +112,7 @@ export class Renderer {
     this.ctx = canvas.getContext('2d')!;
   }
 
-  toMap(event: MouseEvent): Point {
+  toMap(event: { clientX: number; clientY: number }): Point {
     const box = this.canvas.getBoundingClientRect();
     return {
       x: (event.clientX - box.left - this.offset.x) / this.scale,
@@ -191,6 +196,9 @@ export class Renderer {
           if (hero) this.addEffect('levelUp', hero, { text: `Level ${e.level}` });
           break;
         }
+        case 'teleported':
+          for (const at of [e.from, e.to]) this.addEffect('cast', at, { colour: '#c79bff', radius: 70 });
+          break;
         case 'heroReturned':
           this.addEffect('moveMark', goalOf(world.level));
           break;
@@ -209,7 +217,7 @@ export class Renderer {
     hoveredId: number | null,
     aim: AimPreview | null,
   ): void {
-    this.fitToWindow(world.level);
+    this.pointCamera(world, alpha);
     for (const times of [this.swung, this.struck]) {
       for (const [id, t] of times) times.set(id, t + dt);
     }
@@ -235,7 +243,7 @@ export class Renderer {
       this.drawBar(this.drawnAt(h, alpha), stats.radius + 6, h.health / stats.health, COLOURS.good);
     }
     for (const e of this.effects) this.drawEffect(e);
-    ctx.restore(); // Matches the save in fitToWindow.
+    ctx.restore(); // Matches the save in pointCamera.
   }
 
   private addEffect(
@@ -257,8 +265,20 @@ export class Renderer {
     return { x: was.x + (u.x - was.x) * alpha, y: was.y + (u.y - was.y) * alpha };
   }
 
-  private fitToWindow(level: Level): void {
+  /** The part of the map now on screen. */
+  view(): View {
+    return {
+      x: -this.offset.x / this.scale,
+      y: -this.offset.y / this.scale,
+      width: this.canvas.clientWidth / this.scale,
+      height: this.canvas.clientHeight / this.scale,
+    };
+  }
+
+  /** Sets the zoom, and centres on the hero without showing anything beyond the map. */
+  private pointCamera(world: World, alpha: number): void {
     const { canvas, ctx } = this;
+    const { level } = world;
     const ratio = window.devicePixelRatio || 1;
     const { clientWidth: w, clientHeight: h } = canvas;
     const pixelW = Math.round(w * ratio);
@@ -267,8 +287,14 @@ export class Renderer {
       canvas.width = pixelW;
       canvas.height = pixelH;
     }
-    this.scale = Math.min(w / level.width, h / level.height);
-    this.offset = { x: (w - level.width * this.scale) / 2, y: (h - level.height * this.scale) / 2 };
+    this.scale = Math.max(w / VIEW.width, h / VIEW.height);
+    const hero = world.heroes[0]!;
+    const centre = this.drawnAt(hero, alpha);
+    const place = (size: number, across: number, at: number) => {
+      const spare = size - across * this.scale;
+      return spare >= 0 ? spare / 2 : Math.min(0, Math.max(spare, size / 2 - at * this.scale));
+    };
+    this.offset = { x: place(w, level.width, centre.x), y: place(h, level.height, centre.y) };
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.fillStyle = COLOURS.outside;
     ctx.fillRect(0, 0, w, h);
@@ -284,12 +310,27 @@ export class Renderer {
     const { ctx } = this;
     ctx.fillStyle = COLOURS.grass;
     ctx.fillRect(0, 0, level.width, level.height);
-    ctx.fillStyle = COLOURS.tuft;
-    for (let i = 0; i < 300; i++) {
-      // Scattered by a fixed formula, so the grass looks the same every frame.
-      this.circle((i * 397) % level.width, (i * 211 + 40) % level.height, 5 + (i % 4) * 3);
+    this.scatterOver(level, 70, 1, (x, y, n) => {
+      ctx.fillStyle = COLOURS.tuft;
+      this.circle(x, y, 8 + n * 16);
       ctx.fill();
-    }
+    });
+    ctx.lineWidth = 2.5;
+    this.scatterOver(level, 48, 2, (x, y, n) => {
+      if (n > 0.93) {
+        ctx.fillStyle = n > 0.965 ? '#f2e58a' : '#e9d3ea';
+        this.circle(x, y, 3.5);
+        ctx.fill();
+        return;
+      }
+      ctx.strokeStyle = n > 0.5 ? '#5a9163' : '#31593c';
+      ctx.beginPath();
+      for (const lean of [-5, 0, 5]) {
+        ctx.moveTo(x + lean * 0.5, y);
+        ctx.lineTo(x + lean, y - 7 - n * 5);
+      }
+      ctx.stroke();
+    });
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     for (const [colour, width] of [
@@ -300,12 +341,22 @@ export class Renderer {
     ] as const) {
       ctx.strokeStyle = colour;
       ctx.lineWidth = width;
-      for (const route of level.routes) {
+      for (const route of [...level.routes, ...level.yards]) {
         ctx.beginPath();
         for (const p of route) ctx.lineTo(p.x, p.y);
         ctx.stroke();
       }
     }
+    // Pebbles and worn patches, kept clear of the walls.
+    this.scatterOver(level, 42, 3, (x, y, n) => {
+      if (!fits(level, { x, y }, 16)) return;
+      ctx.fillStyle = n > 0.6 ? '#b0955f' : '#d0b983';
+      ctx.beginPath();
+      ctx.ellipse(x, y, 3 + n * 6, 2 + n * 3, n * 3, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    for (const pair of level.teleports) for (const pad of pair) this.drawPad(pad, level.padRadius);
+    this.drawShop(level.shop);
     // The spawn in use, or about to be, is bright. The others are dim.
     level.routes.forEach((route, i) => {
       const spawn = route[0]!;
@@ -326,6 +377,66 @@ export class Renderer {
     ctx.roundRect(goal.x - w / 2, goal.y - h / 2, w, h, 8);
     ctx.fill();
     ctx.stroke();
+  }
+
+  /** Calls `draw` at places scattered evenly over the visible map, the same ones every time. */
+  private scatterOver(
+    level: Level,
+    gap: number,
+    seed: number,
+    draw: (x: number, y: number, n: number) => void,
+  ): void {
+    const v = this.view();
+    const lastX = Math.min(level.width, v.x + v.width) / gap + 1;
+    const lastY = Math.min(level.height, v.y + v.height) / gap + 1;
+    for (let i = Math.max(0, Math.floor(v.x / gap) - 1); i < lastX; i++) {
+      for (let j = Math.max(0, Math.floor(v.y / gap) - 1); j < lastY; j++) {
+        const n = i * 131 + j * 17 + seed * 1000;
+        draw((i + scatter(n)) * gap, (j + scatter(n + 0.3)) * gap, scatter(n + 0.6));
+      }
+    }
+  }
+
+  private drawPad(pad: Point, radius: number): void {
+    const { ctx } = this;
+    const turn = performance.now() / 900;
+    this.circle(pad.x, pad.y, radius);
+    ctx.fillStyle = '#3a2563';
+    ctx.fill();
+    ctx.strokeStyle = '#a56bf0';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#d9bcff';
+    for (let i = 0; i < 3; i++) {
+      const start = turn + (i * Math.PI * 2) / 3;
+      ctx.beginPath();
+      ctx.arc(pad.x, pad.y, radius * 0.6, start, start + 1.2);
+      ctx.stroke();
+    }
+  }
+
+  private drawShop({ x, y }: Point): void {
+    const { ctx } = this;
+    ctx.fillStyle = '#0003';
+    ctx.fillRect(x - 42, y - 22, 96, 62);
+    ctx.fillStyle = '#7a4f2a';
+    ctx.fillRect(x - 46, y - 20, 92, 52);
+    ctx.fillStyle = '#a8713d';
+    ctx.fillRect(x - 46, y + 14, 92, 18);
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = i % 2 ? '#f3ead2' : '#cf5b32';
+      ctx.beginPath();
+      ctx.moveTo(x - 40 + i * 13.3, y - 48);
+      ctx.lineTo(x - 26.7 + i * 13.3, y - 48);
+      ctx.lineTo(x - 36 + i * 18, y - 8);
+      ctx.arc(x - 45 + i * 18, y - 8, 9, 0, Math.PI);
+      ctx.fill();
+    }
+    ctx.fillStyle = COLOURS.text;
+    ctx.font = 'bold 16px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Shop', x, y + 28);
   }
 
   private drawHero(hero: Hero, alpha: number): void {
@@ -591,13 +702,13 @@ export class Renderer {
         this.circle(e.x, e.y, 20 + 50 * t);
         ctx.stroke();
         ctx.fillStyle = COLOURS.gold;
-        ctx.font = 'bold 40px "Trebuchet MS", sans-serif';
+        ctx.font = 'bold 30px "Trebuchet MS", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(e.text ?? '', e.x, e.y - 44 - 20 * t);
         break;
       case 'number':
         ctx.fillStyle = COLOURS.text;
-        ctx.font = 'bold 26px "Trebuchet MS", sans-serif';
+        ctx.font = 'bold 20px "Trebuchet MS", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(e.text ?? '', e.x, e.y - 22 * t);
         break;
