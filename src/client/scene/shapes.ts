@@ -12,8 +12,8 @@ import {
   Vector3,
   type BufferGeometry,
 } from 'three';
-import { scatter } from './scatter';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { noise, scatter } from './scatter';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Every model is made of plain solids like these, coloured and joined into one piece.
 // x is forward, y is up and z is to the right.
@@ -49,8 +49,10 @@ function coverFaces(g: BufferGeometry, offset: number): void {
   g.setAttribute('uv', new BufferAttribute(uv, 2));
 }
 
-function finish(shape: BufferGeometry, colour: string, at: Triple, turn: Triple, stretch: Triple, flat = false): BufferGeometry {
+/** Gives any shape a colour and texture, and puts it in its place. */
+export function finish(shape: BufferGeometry, colour: string, at: Triple, turn: Triple, stretch: Triple, flat = false): BufferGeometry {
   const g = shape.index ? shape.toNonIndexed() : shape;
+  g.deleteAttribute('shade');
   coverFaces(g, scatter(at[0] * 1.3 + at[1] * 2.7 + at[2] * 5.1));
   g.applyMatrix4(
     new Matrix4().compose(
@@ -89,20 +91,38 @@ export const cone = (radius: number, height: number, colour: string, at: Triple 
 export const hoop = (radius: number, thickness: number, colour: string, at: Triple = NONE, turn: Triple = NONE, arc = Math.PI * 2) =>
   finish(new TorusGeometry(radius, thickness, 5, 18, arc), colour, at, turn, SAME);
 
-/** A block or plank with every corner knocked a little out of true. */
+/** Joins points that share a place, so that light runs smoothly over them. */
+function smoothed(g: BufferGeometry): BufferGeometry {
+  g.deleteAttribute('normal');
+  g.deleteAttribute('uv');
+  const merged = mergeVertices(g, 1e-3);
+  merged.computeVertexNormals();
+  return merged.toNonIndexed();
+}
+
+/** A block or plank with worn edges, and nothing quite true. */
 export function hewn(size: Triple, colour: string, at: Triple = NONE, turn: Triple = NONE, rough = 1.2): BufferGeometry {
-  const g = new BoxGeometry(...size).toNonIndexed();
-  const corners = g.getAttribute('position');
-  for (let i = 0; i < corners.count; i++) {
-    const [x, y, z] = [corners.getX(i), corners.getY(i), corners.getZ(i)];
-    const n = x * 3.1 + y * 7.7 + z * 13.3 + at[0] * 1.9 + at[1] * 4.3 + at[2] * 2.3;
-    corners.setXYZ(i, x + (scatter(n) - 0.5) * 2 * rough, y + (scatter(n + 1) - 0.5) * 2 * rough, z + (scatter(n + 2) - 0.5) * 2 * rough);
+  const g = new BoxGeometry(2, 2, 2, 3, 3, 3);
+  const p = g.getAttribute('position');
+  const seed = at[0] * 1.9 + at[1] * 4.3 + at[2] * 2.3 + size[0];
+  const worn = Math.min(1.5, Math.min(...size) * 0.24);
+  for (let i = 0; i < p.count; i++) {
+    const unit = [p.getX(i), p.getY(i), p.getZ(i)];
+    const outer = unit.filter((u) => Math.abs(u) > 0.9).length;
+    // Edges are drawn in and corners more so.
+    const pull = worn * [0, 0, 0.42, 0.75][outer]!;
+    const place = unit.map((u, k) => {
+      const half = size[k]! / 2;
+      return Math.abs(u) > 0.9 ? Math.sign(u) * (half - pull) : Math.sign(u) * (half - Math.min(worn * 1.5, half * 0.6));
+    });
+    const n = Math.round(place[0]! * 10) * 0.31 + Math.round(place[1]! * 10) * 0.77 + Math.round(place[2]! * 10) * 1.33 + seed;
+    p.setXYZ(i, place[0]! + (scatter(n) - 0.5) * 1.5 * rough, place[1]! + (scatter(n + 1) - 0.5) * 1.5 * rough, place[2]! + (scatter(n + 2) - 0.5) * 1.5 * rough);
   }
-  return finish(g, colour, at, turn, SAME, true);
+  return finish(smoothed(g), colour, at, turn, SAME);
 }
 
 /** A boulder: a ball dented at random and flattened underneath. */
-export function boulder(radius: number, colour: string, seed: number, detail = 2): BufferGeometry {
+export function boulder(radius: number, colour: string, seed: number, detail = 6): BufferGeometry {
   const g = new IcosahedronGeometry(radius, detail);
   const at = g.getAttribute('position');
   const v = new Vector3();
@@ -117,11 +137,28 @@ export function boulder(radius: number, colour: string, seed: number, detail = 2
       const over = v.dot(cut.way) - cut.at;
       if (over > 0) v.addScaledVector(cut.way, -over);
     }
-    at.setXYZ(i, v.x, v.y * 0.75, v.z);
+    const dent = 1 + (noise(v.x / radius * 2 + seed, v.y / radius * 2, v.z / radius * 2) - 0.5) * 0.22 + (noise(v.x / radius * 6, v.y / radius * 6, v.z / radius * 6 + seed) - 0.5) * 0.08;
+    at.setXYZ(i, v.x * dent, v.y * 0.75 * dent, v.z * dent);
   }
-  return finish(g, colour, NONE, NONE, SAME, true);
+  return finish(smoothed(g), colour, NONE, NONE, SAME);
 }
 
 export function join(...pieces: BufferGeometry[]): BufferGeometry {
   return mergeGeometries(pieces);
+}
+
+/** Leaves out the faces of stacked stones that can never be seen: those below, and those turned to the middle. */
+export function outside(g: BufferGeometry, along: 'wall' | 'pillar'): BufferGeometry {
+  const at = g.getAttribute('position');
+  const keep: number[] = [];
+  const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+  for (let i = 0; i < at.count; i += 3) {
+    [a, b, c].forEach((v, k) => v.fromBufferAttribute(at, i + k));
+    const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+    const middle = a.add(b).add(c).divideScalar(3);
+    const inward = along === 'wall' ? n.z * Math.sign(middle.z) : (n.x * middle.x + n.z * middle.z) / Math.max(1, Math.hypot(middle.x, middle.z));
+    if (n.y > -0.7 && inward > -0.7) keep.push(i, i + 1, i + 2);
+  }
+  g.setIndex(keep);
+  return g.toNonIndexed();
 }

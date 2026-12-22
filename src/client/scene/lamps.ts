@@ -120,13 +120,13 @@ const flameMaterial = new ShaderMaterial({
       vSeed = fract(base.x * 0.013 + base.z * 0.037);
       vec4 eye;
       if (kind < 0.5) {
-        eye = modelViewMatrix * vec4(base.xyz + vec3(0.0, 13.0, 0.0), 1.0);
-        eye.xy += position.xy * vec2(25.0, 46.0);
+        eye = modelViewMatrix * vec4(base.xyz + vec3(0.0, 7.0, 0.0), 1.0);
+        eye.xy += position.xy * vec2(17.0, 30.0);
       } else {
         float t = fract(clock * (0.35 + fract(kind * 7.0) * 0.4) + kind * 5.0);
         vSeed = t;
         float turn = kind * 40.0 + clock;
-        vec3 up = vec3(sin(turn) * (4.0 + t * 16.0) - t * 14.0, 8.0 + t * 75.0, cos(turn) * (4.0 + t * 10.0));
+        vec3 up = vec3(sin(turn) * (4.0 + t * 16.0) - t * 14.0, 4.0 + t * 60.0, cos(turn) * (4.0 + t * 10.0));
         eye = modelViewMatrix * vec4(base.xyz + up, 1.0);
         eye.xy += position.xy * 2.6 * (1.0 - t * 0.6);
       }

@@ -15,7 +15,7 @@ export interface Copy extends Point {
 }
 
 /** Copies are drawn in batches by neighbourhood, so those out of sight cost nothing. */
-const NEIGHBOURHOOD = 640;
+const NEIGHBOURHOOD = 480;
 
 export function addCopies(group: Group, shape: BufferGeometry, material: Material, copies: readonly Copy[], shadows: boolean): void {
   const batches = new Map<string, Copy[]>();

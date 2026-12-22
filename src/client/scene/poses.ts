@@ -1,6 +1,6 @@
 import type { Object3D } from 'three';
 import type { Beast, Puppet, Upright } from './models';
-import { HIP, SPIDER_HEIGHT, type BeastJoint, type SpiderJoint, type UprightJoint } from './skeletons';
+import { BEAST_HEIGHT, SPIDER_HEIGHT, spiderSpread, type BeastJoint, type SpiderJoint, type UprightJoint } from './skeletons';
 
 /** Everything that decides how a figure is standing at one moment. Times are in seconds. */
 export interface Motion {
@@ -74,7 +74,7 @@ function poseBeast(j: Record<BeastJoint, Object3D>, { gait }: Beast, m: Motion):
     lower.rotation.z = (front ? -bend * 1.1 - 0.08 : bend * 0.5 + 0.3) - (front ? 0 : bend * 0.9);
   }
   const { raised, through } = swing(m);
-  j.body.position.set(raised * -4 + through * 8, HIP + Math.sin(m.stride * (bounding ? 1 : 2)) * (bounding ? 2.6 : 1) * m.walking, 0);
+  j.body.position.set(raised * -4 + through * 8, BEAST_HEIGHT + Math.sin(m.stride * (bounding ? 1 : 2)) * (bounding ? 2.6 : 1) * m.walking, 0);
   j.body.rotation.z = (bounding ? Math.cos(m.stride) * 0.11 * m.walking : 0) + raised * 0.1 - through * 0.08;
   j.head.rotation.z = -0.12 + Math.sin(m.time * 2) * 0.04 - Math.cos(m.stride) * 0.1 * m.walking;
   // A hound snaps downwards; a boar tosses its head up.
@@ -84,7 +84,7 @@ function poseBeast(j: Record<BeastJoint, Object3D>, { gait }: Beast, m: Motion):
   if (m.sinceDeath !== null) {
     const fall = ease(m.sinceDeath / 0.4);
     j.body.rotation.x = fall * 1.5;
-    j.body.position.y = HIP + (8 - HIP) * fall;
+    j.body.position.y = BEAST_HEIGHT + (8 - BEAST_HEIGHT) * fall;
     for (const { upper } of legs) upper.rotation.z += fall * 0.35;
     j.head.rotation.z -= fall * 0.3;
   }
@@ -100,7 +100,7 @@ function poseSpider(j: Record<SpiderJoint, Object3D>, m: Motion): void {
     const phase = m.stride + ((row + (side > 0 ? 1 : 0)) % 2) * Math.PI;
     const lift = Math.max(0, Math.cos(phase)) * m.walking * 0.3 + (row === 0 ? raised * 0.5 : 0);
     // Spread like a fan, the front legs forward and the back legs behind.
-    const spread = 0.85 - row * 0.55;
+    const spread = side * spiderSpread(i);
     j[`leg${i}` as SpiderJoint].rotation.set(-side * (lift + curl * 1.1), side * (spread + Math.sin(phase) * 0.28 * m.walking), 0, 'YXZ');
   }
   j.body.position.set(through * 5, SPIDER_HEIGHT + Math.abs(Math.sin(m.stride)) * m.walking + Math.sin(m.time * 2.4) * 0.5, 0);
@@ -124,11 +124,14 @@ function poseUpright(j: Record<UprightJoint, Object3D>, model: Upright, m: Motio
   j.legR.rotation.z = -step * 0.75;
   j.shinL.rotation.z = -Math.max(0, lift) * 0.95;
   j.shinR.rotation.z = -Math.max(0, -lift) * 0.95;
-  j.body.position.y = HIP + Math.abs(lift) * 2.2 - m.walking * 1.4;
+  j.body.position.y = model.build.hip + Math.abs(lift) * 2.2 - m.walking * 1.4;
   j.torso.rotation.z = -model.stoop - m.walking * 0.1;
   j.torso.rotation.y = step * 0.14;
   j.head.rotation.z = model.stoop * 0.8 + breath;
-  j.cape.rotation.z = -0.1 - m.walking * (0.45 + Math.sin(m.stride * 2) * 0.09) - breath;
+  j.cape.rotation.z = -0.1 - m.walking * (0.27 + Math.sin(m.stride * 2) * 0.09) - breath;
+
+  j.hem.rotation.z = m.walking * (0.16 + Math.sin(m.stride * 2 - 1.2) * 0.14) - Math.sin(m.time * 1.3) * 0.05;
+  j.hem.rotation.x = Math.sin(m.time * 0.9) * 0.05;
 
   // Arms: opposite to the legs.
   j.armL.rotation.set(0.12, 0, -step * 0.6 + breath);

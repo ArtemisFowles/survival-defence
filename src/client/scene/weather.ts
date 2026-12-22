@@ -31,7 +31,7 @@ export function mist(ways: Texture, origin: Vector2, extent: Vector2, size: Vect
           float b = texture2D(cloud, (vAt * 1.7 - drift * 0.6) / 980.0 + layer * 0.17).g;
           float inside = (texture2D(ways, (vAt - waysAt) / waysSize).r - 0.5) * 200.0;
           float thick = smoothstep(0.4, 0.7, a * 0.6 + b * 0.4) * mix(1.0, 0.3, smoothstep(-70.0, 0.0, inside));
-          gl_FragColor = vec4(0.115, 0.15, 0.185, thick * 0.3);
+          gl_FragColor = vec4(0.115, 0.135, 0.145, thick * 0.32);
         }`,
     });
     const sheet = new Mesh(new PlaneGeometry(size.x, size.y).rotateX(-Math.PI / 2), material);

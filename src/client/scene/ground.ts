@@ -1,5 +1,6 @@
 import {
   AdditiveBlending,
+  BoxGeometry,
   CircleGeometry,
   Color,
   CylinderGeometry,
@@ -20,7 +21,9 @@ import { goalOf } from '../../rules/world';
 import { BEYOND, buildForest } from './forest';
 import type { Lamp } from './lamps';
 import { landMaterial, stoneMaterial } from './materials';
-import { ball, boulder, box, hewn, join, METALS, tube } from './shapes';
+import { noise } from './scatter';
+import { cloth } from './sculpt';
+import { ball, boulder, cone, finish, hewn, hoop, join, METALS, tube, type Triple } from './shapes';
 import { field, runes } from './textures';
 import { buildWalls, FIRE_HEIGHT, WALL } from './walls';
 import { mist } from './weather';
@@ -84,7 +87,7 @@ export function buildGround(level: Level): Ground {
     const inside = half - toPath(p);
     // Dark at the foot of the walls, on both sides, and under trees and rocks.
     const wall = Math.max(0, 1 - Math.abs(inside + WALL / 2) / 30);
-    let light = 1 - wall * 0.75;
+    let light = 1 - wall * 0.6;
     if (inside < -WALL) {
       for (const s of shaded) {
         const away = distance(p, s);
@@ -122,23 +125,26 @@ export function buildGround(level: Level): Ground {
     return mesh;
   };
   const turning: Mesh[] = [];
-  const lamps: Lamp[] = fires.map((p) => ({ ...p, height: FIRE_HEIGHT + 4, colour: '#ff8a3a', power: 1.5, fire: true }));
+  const lamps: Lamp[] = fires.map((p) => ({ ...p, height: FIRE_HEIGHT + 14, colour: '#ff8436', power: 1.05, fire: true }));
   const slab = (p: Point, radius: number, height: number) =>
     stand(join(tube(radius, radius + 5, height, '#5c6064', [0, height / 2, 0], [0, 0, 0], 20)), p, 0, stone);
 
   const { goalRadius } = level;
   slab(goal, goalRadius + 12, 1.6);
-  circle(goal, goalRadius + 8, '#ffc23d', 6, 2.2);
+  circle(goal, goalRadius + 8, '#d99a3c', 6, 2.2, 0.62);
   beam(goal, goalRadius + 6, 80, '#ffcf60');
   lamps.push({ ...goal, height: 40, colour: '#ffc04a', power: 0.8 });
+  // Torn banners on iron poles.
   for (const side of [-1, 1]) {
+    const flag = (from: number, wide: number, long: number, colour: string, out: number) =>
+      finish(cloth({ top: wide / 2, bottom: wide / 2 - 1, long, folds: 2, deep: 2.6, torn: 0.35, seed: side + 3 }), colour, [side * 13, from, out], [0, -Math.PI / 2, 0], [1, 1, 1]);
     stand(
       join(
-        tube(2.4, 3, 92, '#4a3626', [0, 46, 0]),
-        ball(4.6, METALS.gold, [0, 94, 0]),
-        box([26, 46, 1.6], '#741c1c', [side * 14, 62, 0]),
-        box([26, 6, 2], METALS.gold, [side * 14, 42, 0]),
-        ball(6, METALS.gold, [side * 14, 64, 1], [1, 1, 0.3]),
+        tube(1.2, 1.8, 94, '#3b3d40', [0, 47, 0], [0, 0, side * 0.03]),
+        tube(0.9, 0.9, 30, '#3b3d40', [side * 13, 88, 0], [0, 0, Math.PI / 2]),
+        cone(2, 8, '#3b3d40', [side * -1.4, 97, 0]),
+        flag(88, 24, 54, '#4d1513', 0),
+        flag(87, 6, 40, '#6a5330', 1.8),
       ),
       { x: goal.x + side * 74, y: goal.y - half - WALL - 6 },
     );
@@ -162,26 +168,40 @@ export function buildGround(level: Level): Ground {
 
   for (const pad of level.teleports.flat()) {
     slab(pad, level.padRadius, 1.6);
-    circle(pad, level.padRadius, '#9a58ff', 5, 2.2);
+    circle(pad, level.padRadius, '#8a52e0', 5, 2.2, 0.7);
     beam(pad, level.padRadius * 0.85, 60, '#a56bf0');
     lamps.push({ ...pad, height: 34, colour: '#9a5cff', power: 0.9 });
   }
 
-  const stripe = (i: number) => (i % 2 ? '#6f6858' : '#5e2018');
+  // The stall: rough boards under a sagging, patched canvas.
   lamps.push({ x: stall.x + 46, y: stall.y + 6, height: 62, colour: '#ffb35c', power: 0.9 });
+  const board = (size: Triple, n: number, at: Triple, turn: Triple = [0, 0, 0]) => hewn(size, ['#4b3828', '#594330', '#3c2d21', '#63503b'][n % 4]!, at, turn, 0.8);
+  const canvas = new BoxGeometry(80, 1.4, 104, 16, 1, 22);
+  const sheet = canvas.getAttribute('position');
+  for (let i = 0; i < sheet.count; i++) {
+    const [x, y, z] = [sheet.getX(i), sheet.getY(i), sheet.getZ(i)];
+    // Tight over the poles, hanging between them and at the front edge.
+    const sag = 7 * (1 - (z / 52) ** 2) * (0.4 + 0.6 * (1 - Math.abs(x) / 40)) + Math.max(0, x - 30) * 0.7;
+    sheet.setY(i, y - x * 0.24 - sag + (noise(x / 11, z / 11, 1) - 0.5) * 4);
+  }
+  canvas.computeVertexNormals();
+  const glass = (z: number, colour: string) => [ball(3.6, colour, [24, 35, z]), tube(1, 1.4, 5, '#6d7672', [24, 40, z]), tube(1.1, 1.1, 1.6, '#4b3828', [24, 43, z])];
   stand(
     join(
-      box([20, 28, 92], '#5a3f29', [22, 14, 0]),
-      box([26, 4, 98], '#79583a', [22, 29, 0]),
-      box([5, 70, 92], '#5f3d22', [-26, 35, 0]),
-      ...[-43, 43].map((z) => tube(2.6, 2.6, 78, '#5f3d22', [30, 39, z])),
-      ...[-3, -2, -1, 0, 1, 2, 3].map((i) => box([76, 3, 14.4], stripe(i + 4), [6, 84, i * 14.4], [0, 0, -0.24])),
-      ...[-3, -2, -1, 0, 1, 2, 3].map((i) => box([3, 10, 14.4], stripe(i + 4), [43, 71, i * 14.4])),
-      ...['#e2413b', '#3f86f0', '#e2413b', '#6fc25a'].map((c, i) => join(ball(4.6, c, [24, 36, -34 + i * 12]), tube(1.4, 1.4, 5, '#e6eef2', [24, 42, -34 + i * 12]))),
-      ball(4.5, '#ffd48a', [40, 62, 0]),
-      box([22, 2, 5], METALS.brightSteel, [22, 33, 24], [0, 0.5, 0]),
-      box([26, 24, 26], '#624530', [14, 12, 66]),
-      ball(9, '#e0b84e', [14, 26, 66], [1, 0.6, 1]),
+      ...Array.from({ length: 6 }, (_, i) => board([3, 27, 14.6], i, [31, 14, -37.5 + i * 15])),
+      ...[0, 1, 2].map((i) => board([8.6, 3, 98], i + 1, [13.4 + i * 9, 29.5, 0])),
+      ...Array.from({ length: 6 }, (_, i) => board([3, 68 + (i % 3) * 3, 14.6], i + 2, [-26, 34, -37.5 + i * 15])),
+      ...[-46, 46].map((z) => tube(2.2, 2.8, 80, '#4b3828', [32, 38, z], [0, 0, z * 0.0006], 9)),
+      ...[-46, 46].map((z) => tube(2.2, 2.8, 98, '#4b3828', [-28, 47, z], [0, 0, 0], 9)),
+      finish(canvas, '#57301f', [4, 87, 0], [0, 0, 0], [1, 1, 1]),
+      ...glass(-34, '#7a1d19'), ...glass(-26, '#27487d'), ...glass(-17, '#7a1d19'), ...glass(-9, '#3c6a35'),
+      ball(3.6, '#ffd48a', [38, 60, 0], [1, 1.3, 1]),
+      hoop(3.8, 0.5, '#33363a', [38, 56, 0], [Math.PI / 2, 0, 0]),
+      hoop(3.8, 0.5, '#33363a', [38, 64, 0], [Math.PI / 2, 0, 0]),
+      hewn([24, 1.2, 4], METALS.brightSteel, [22, 32, 22], [0, 0.5, 0], 0.4),
+      hewn([22, 1.2, 3.4], METALS.darkSteel, [22, 32, 34], [0, -0.3, 0], 0.4),
+      ...[0, 1, 2, 3].map((i) => board([26, 5.6, 26], i, [14, 3 + i * 6, 66], [0, 0.02 * i, 0])),
+      ...Array.from({ length: 7 }, (_, i) => hewn([9, 5, 8], '#8b7a58', [8 + (i % 3) * 6, 26 + (i > 4 ? 4 : 0), 60 + (i % 2) * 11], [0, i, 0], 2)),
     ),
     stall,
     -0.42,
@@ -200,7 +220,7 @@ export function buildGround(level: Level): Ground {
     const at = { x: spot.x + Math.cos(angle) * 74, y: spot.y + Math.sin(angle) * 74 };
     stand(join(hewn([18, tall, 11], '#565b60', [0, tall / 2 - 2, 0], [0.09, 0, i % 2 ? 0.12 : -0.07], 3), boulder(11, '#5b6064', i + 50).translate(12, 2, 8)), at, -angle + Math.PI / 2, stone);
   });
-  circle(spot, 48, '#a45cff', 7, 10.6);
+  circle(spot, 48, '#9a58f0', 7, 10.6, 0.75);
   lamps.push({ ...spot, height: 46, colour: '#a060ff', power: 1.3 });
 
   return {

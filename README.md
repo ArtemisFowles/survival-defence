@@ -100,8 +100,11 @@ walled and units block each other.
   `combat.ts` the fighting, `abilities.ts` the casting, `items.ts` the shop, `helper.ts` the helper and `summons.ts` those it or a hero calls.
 - `src/client/`: drawing, mouse and keyboard. Reads the world and sends
   commands; never changes the world directly. `render.ts` draws each frame in 3D
-  with [three.js](https://threejs.org). In `scene/`, `models.ts` builds every
-  figure out of simple solids, `skeletons.ts` has the joints they hang on (upright, four legs, eight legs),
+  with [three.js](https://threejs.org). In `scene/`, `people.ts` and `monsters.ts`
+  describe every figure as muscles, plates and cloth, `bodies.ts` has the parts they share, `sculpt.ts` turns that into one
+  smooth skin, and `models.ts` hangs it on the joints in `skeletons.ts` (upright, four legs, eight legs). `CELL` in `models.ts`
+  sets how finely figures are made.
+ 
   `poses.ts` moves them (walking, swinging, shooting, falling), `ground.ts` lays out the land and its places,
   `walls.ts` and `forest.ts` build on it, `lamps.ts` and `weather.ts` have the fires, mist and rain, `textures.ts` and
   `materials.ts` make every surface in code (there are no picture files), and `effects.ts` has the sparks, flashes and stains.

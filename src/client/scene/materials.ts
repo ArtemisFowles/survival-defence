@@ -96,38 +96,92 @@ export function leafMaterial(kind: 'bough' | 'fern' | 'grass'): MeshStandardMate
   return material;
 }
 
-/** The living: a little mottled, with true metal where the model says so, and edged with light. */
+/** Skin, cloth, leather, metal and so on, each point of a figure saying which it is and how it shines. */
 export function figureMaterial(): MeshStandardMaterial {
-  const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, envMapIntensity: 1.1 });
+  const material = new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, envMapIntensity: 2.1 });
   patchy();
-  material.onBeforeCompile = livingShader;
+  material.onBeforeCompile = figureShader;
   return material;
 }
 
 // One function for all, so they share one compiled shader.
-function livingShader(shader: Shader): void {
+function figureShader(shader: Shader): void {
   Object.assign(shader.uniforms, { patchMap: noise });
-  addWorld(shader);
-  shader.vertexShader = swap(shader.vertexShader, 'common', '#include <common>\nattribute float metal;\nvarying float vMetal;\nvarying vec3 vOwn;');
-  shader.vertexShader = swap(shader.vertexShader, 'begin_vertex', '#include <begin_vertex>\nvMetal = metal;\nvOwn = position;');
-  let code = shader.fragmentShader;
-  code = swap(code, 'common', '#include <common>\nuniform sampler2D patchMap;\nvarying float vMetal;\nvarying vec3 vOwn;');
+  let code = shader.vertexShader;
+  code = swap(
+    code,
+    'common',
+    `#include <common>
+    attribute vec4 feel;
+    attribute float grain;
+    varying vec4 vFeel;
+    varying float vGrain;
+    varying vec3 vOwn, vWorldAt, vWorldUp;`,
+  );
+  code = swap(
+    code,
+    'skinning_vertex',
+    `#include <skinning_vertex>
+    vFeel = feel;
+    vGrain = grain;
+    vOwn = position;
+    vWorldAt = (modelMatrix * vec4(transformed, 1.0)).xyz;
+    vWorldUp = normalize(mat3(modelMatrix) * objectNormal);`,
+  );
+  shader.vertexShader = code;
+  code = shader.fragmentShader;
+  code = swap(
+    code,
+    'common',
+    `#include <common>
+    uniform sampler2D patchMap;
+    varying vec4 vFeel;
+    varying float vGrain;
+    varying vec3 vOwn, vWorldAt, vWorldUp;
+    // Fine roughness too small for the skin itself: pores, weave, scratches, hair.
+    float fineness(vec3 p) {
+      int g = int(vGrain + 0.5);
+      if (g == 1) return 0.4 + (texture2D(patchMap, (p.xy + p.z) / 16.0).r - 0.5) * 0.5;
+      if (g == 2) return texture2D(patchMap, (p.xy + p.z * 0.7) / 9.0).g * 0.9;
+      if (g == 3) return texture2D(patchMap, vec2(p.x + p.z, p.y * 0.25) / 7.0).b * 0.28;
+      if (g == 5) return 0.4 + (texture2D(patchMap, vec2((p.x + p.z) / 11.0, p.y / 40.0)).a - 0.5) * 1.1;
+      if (g == 7) return texture2D(patchMap, vec2((p.x + p.z) / 8.0, p.y / 36.0)).a * 1.6;
+      if (g == 4) return texture2D(patchMap, (p.xy + p.z * 0.8) / 14.0).r * 1.3;
+      return texture2D(patchMap, (p.xy + p.z * 0.6) / 8.0).g * 0.55;
+    }`,
+  );
   code = swap(
     code,
     'color_fragment',
     `#include <color_fragment>
-    float mottle = texture2D(patchMap, vOwn.xy / 34.0 + vOwn.z / 41.0).r + texture2D(patchMap, vOwn.zy / 13.0).g - 1.0;
-    diffuseColor.rgb *= (0.86 + mottle * 1.1) * mix(0.5, 1.0, smoothstep(0.0, 26.0, vWorldAt.y));`,
+    float fine = fineness(vOwn);
+    diffuseColor.rgb *= 1.05 + fine * 0.75;
+    // Mud and shadow climb a little way up from the ground.
+    diffuseColor.rgb *= mix(0.5, 1.0, smoothstep(0.0, 20.0, vWorldAt.y));`,
   );
-  code = swap(code, 'roughnessmap_fragment', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.34, vMetal) - mottle * 0.5;');
-  code = swap(code, 'metalnessmap_fragment', 'float metalnessFactor = vMetal * 0.85;');
+  code = swap(code, 'roughnessmap_fragment', 'float roughnessFactor = clamp(vFeel.y + (fine - 0.4) * 0.22, 0.12, 1.0);');
+  code = swap(code, 'metalnessmap_fragment', 'float metalnessFactor = vFeel.x;');
+  code = swap(
+    code,
+    'normal_fragment_maps',
+    `{
+      vec3 dpx = dFdx(vViewPosition), dpy = dFdy(vViewPosition);
+      vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx);
+      float det = dot(dpx, r1);
+      vec3 slope = sign(det) * (dFdx(fine) * r1 + dFdy(fine) * r2);
+      normal = normalize(abs(det) * normal + slope * 0.5);
+    }`,
+  );
   code = swap(
     code,
     'emissivemap_fragment',
     `#include <emissivemap_fragment>
-    float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
-    totalEmissiveRadiance += (vec3(0.16, 0.24, 0.38) + diffuseColor.rgb * 0.7) * rim * smoothstep(-0.4, 0.6, vWorldUp.y);`,
+    totalEmissiveRadiance += vColor.rgb * vFeel.w;
+    // The moon catches the edges.
+    float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.5);
+    totalEmissiveRadiance += (vec3(0.1, 0.13, 0.18) + diffuseColor.rgb * 0.8) * rim * smoothstep(-0.3, 0.7, vWorldUp.y) * vFeel.z;`,
   );
+  code = swap(code, 'aomap_fragment', 'reflectedLight.indirectDiffuse *= vFeel.z;\nreflectedLight.indirectSpecular *= vFeel.z * vFeel.z;');
   shader.fragmentShader = code;
 }
 
@@ -140,7 +194,7 @@ export const iron = () => new MeshStandardMaterial({ color: '#33363b', roughness
  */
 export function landMaterial(ways: Texture, origin: Vector2, extent: Vector2): MeshStandardMaterial {
   const [stone, earth] = [paving(), soil()];
-  const material = new MeshStandardMaterial({ color: new Color('#ffffff'), roughness: 1, envMapIntensity: 1.7 });
+  const material = new MeshStandardMaterial({ color: new Color('#ffffff'), roughness: 1, envMapIntensity: 1.5 });
   patchy();
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
@@ -194,19 +248,21 @@ export function landMaterial(ways: Texture, origin: Vector2, extent: Vector2): M
 
       // Paving, broken by mud that fills the low places first.
       float mud = smoothstep(0.5, 0.64, big.g * 0.6 + mid.g * 0.4 - (sc.a - 0.5) * 0.16);
-      mud = max(mud, smoothstep(26.0, 2.0, inside + (mid.r - 0.5) * 60.0 - sc.a * 12.0));
-      float paved = smoothstep(-8.0, 2.0, inside) * (1.0 - mud);
-      vec3 muddy = vec3(0.052, 0.041, 0.031) * (0.55 + ec.a * 1.1);
-      vec3 bare = mix(ec.rgb * (0.75 + mid.a * 0.5), muddy, smoothstep(-30.0, 0.0, inside));
+      mud = max(mud, smoothstep(30.0, 20.0, inside + (mid.r - 0.5) * 26.0 - sc.a * 6.0));
+      float paved = smoothstep(21.0, 23.0, inside) * (1.0 - mud);
+      vec3 muddy = vec3(0.05, 0.043, 0.033) * (0.55 + ec.a * 1.1);
+      vec3 bare = mix(ec.rgb * (0.75 + mid.a * 0.5), muddy, smoothstep(20.0, 24.0, inside));
+      // Rough grass between the kerbs and the walls.
+      bare *= mix(vec3(1.0), vec3(1.25, 1.3, 0.75), smoothstep(-24.0, -4.0, inside) * smoothstep(26.0, 18.0, inside));
       vec3 land = mix(bare, sc.rgb * (0.72 + big.b * 0.6), paved);
       float height = mix(ec.a * 0.7, sc.a, paved);
       vec2 slope = mix(er.xy, sr.xy, paved) * 2.0 - 1.0;
-      landRough = mix(mix(er.z, 0.5, smoothstep(-30.0, 0.0, inside)), sr.z * 0.95, paved);
+      landRough = mix(mix(er.z, 0.42, smoothstep(20.0, 24.0, inside)), sr.z * 0.95, paved);
 
       // Standing water, deepest away from the walls.
-      float basin = smoothstep(0.45, 0.56, big.r * 0.55 + mid.b * 0.45) * smoothstep(2.0, 24.0, inside);
+      float basin = smoothstep(0.49, 0.6, big.r * 0.5 + mid.b * 0.5) * smoothstep(26.0, 42.0, inside);
       landWater = smoothstep(0.31, 0.47, basin * 1.15 - height * 0.62);
-      land = mix(land, vec3(0.085, 0.095, 0.105), landWater * 0.9);
+      land = mix(land, vec3(0.035, 0.038, 0.04), landWater * 0.8);
       landRough = mix(landRough, 0.07, landWater);
       vec2 rings = (ripple(at, 34.0) + ripple(at + 19.0, 47.0)) * 0.3;
       slope = mix(slope, rings, landWater);
@@ -216,7 +272,7 @@ export function landMaterial(ways: Texture, origin: Vector2, extent: Vector2): M
     );
     code = swap(code, 'roughnessmap_fragment', 'float roughnessFactor = clamp(landRough, 0.05, 1.0);');
     // Not true to life, but it gives water the mirror look that a still photograph has.
-    code = swap(code, 'metalnessmap_fragment', 'float metalnessFactor = landWater * 0.3;');
+    code = swap(code, 'metalnessmap_fragment', 'float metalnessFactor = landWater * 0.25;');
     code = swap(code, 'normal_fragment_maps', 'normal = normalize((viewMatrix * vec4(landUp, 0.0)).xyz);');
     code = swap(code, 'aomap_fragment', 'reflectedLight.indirectDiffuse *= landShade;\nreflectedLight.indirectSpecular *= landShade;');
     shader.fragmentShader = code;

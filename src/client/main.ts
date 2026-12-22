@@ -13,6 +13,7 @@ import { Input, type Caster } from './input';
 import { Minimap } from './minimap';
 import { AbilityBar, AttributePanel, buildHeroChoice, setText } from './panel';
 import { Renderer, type AimPreview } from './render';
+import { MODEL_IDS, prepare } from './scene/models';
 import { ItemBar, ShopPanel } from './shop';
 
 const TICK_SECONDS = 1 / TICKS_PER_SECOND;
@@ -66,7 +67,6 @@ let waiting: Command[] = [];
 let paused = false;
 /** The game waits while a hero is being chosen. */
 let choosing = true;
-let drawn = false;
 let hintUntil = 0;
 /** The direction last sent to the rules. */
 let steered = { dx: 0, dy: 0 };
@@ -130,7 +130,17 @@ element('minimap').addEventListener('pointerdown', (e) => {
   if (e.button === 0 && input.aim !== null) input.aimAt(minimap.toMap(e, world.level));
 });
 
-buildHeroChoice(element('heroes'), (canvas, type) => renderer.portrait(canvas, type), startGame);
+// Shaping the figures takes a few seconds in all, so it is done one at a time while the player reads.
+const gettingReady: (() => void)[] = [];
+function getReady(): void {
+  gettingReady.shift()?.();
+  if (gettingReady.length > 0) setTimeout(getReady, 30);
+}
+
+buildHeroChoice(element('heroes'), (canvas, type) => gettingReady.push(() => renderer.portrait(canvas, type)), startGame);
+// Drawn once behind the choice screen, which gets everything else ready.
+gettingReady.push(() => draw(0), ...MODEL_IDS.filter((id) => !(id in HEROES) && id !== 'helper').map((id) => () => prepare(id, 'plain')));
+setTimeout(getReady, 60);
 abilityBar.build(myHero().type);
 
 ui.restart.addEventListener('click', () => {
@@ -237,14 +247,15 @@ function frame(now: number): void {
     if (events.some((e) => e.type === 'noTarget')) showHint('No monster there');
     if (events.some((e) => e.type === 'gameOver')) showEnd();
   }
-  // Nothing shows behind the choice screen after the first drawing, which gets everything ready.
-  if (!choosing || !drawn) {
-    drawn = true;
-    renderer.draw(world, alpha(), dt, input.hovered, aimPreview());
-    minimap.draw(world, renderer.view());
-    updateText();
-  }
+  // Nothing shows behind the choice screen.
+  if (!choosing) draw(dt);
   requestAnimationFrame(frame);
+}
+
+function draw(dt: number): void {
+  renderer.draw(world, alpha(), dt, input.hovered, aimPreview());
+  minimap.draw(world, renderer.view());
+  updateText();
 }
 
 function updateText(): void {

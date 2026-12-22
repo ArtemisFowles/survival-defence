@@ -83,7 +83,7 @@ const COLOURS = {
 };
 
 /** About how much of the map fits on screen, at the hero's distance. Everyone sees much the same. */
-const VIEW = { width: 1000, height: 540 };
+const VIEW = { width: 860, height: 465 };
 const LENS = 34;
 /** Degrees the camera looks down. 90 would be straight down. */
 const TILT = 54;
@@ -249,7 +249,7 @@ export class Renderer {
   private readonly pen: CanvasRenderingContext2D;
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(LENS, 1, 100, 5000);
-  private readonly sun = new DirectionalLight('#b4c8ea', 3.4);
+  private readonly sun = new DirectionalLight('#c4cdd2', 3.9);
   private readonly lamps = new Lamps(8);
   private readonly effects = new Effects(this.lamps);
   private readonly rain = new Rain();
@@ -298,9 +298,9 @@ export class Renderer {
     scene.background = new Color(COLOURS.sky);
     scene.fog = new Fog(COLOURS.sky, 900, 1900);
     this.gl.toneMapping = ACESFilmicToneMapping;
-    this.gl.toneMappingExposure = 1.1;
+    this.gl.toneMappingExposure = 1.5;
     scene.environment = nightSky(this.gl);
-    scene.add(new HemisphereLight('#8aa0bd', '#3a3630', 1.15), sun, sun.target, this.effects.group, this.lamps.group, this.rain.lines);
+    scene.add(new HemisphereLight('#98a39f', '#4a4030', 1.45), sun, sun.target, this.effects.group, this.lamps.group, this.rain.lines);
     // More than one sample smooths edges, which drawing to a texture would otherwise lose.
     this.composer = new EffectComposer(this.gl, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }));
     this.composer.addPass(new RenderPass(scene, this.camera));
@@ -411,7 +411,7 @@ export class Renderer {
           if (figure && e.damage > 0) figure.sinceStruck = 0;
           const at = this.previous.get(e.targetId);
           if (at && figure && ![...world.heroes, ...world.guards].some((u) => u.id === e.targetId)) {
-            this.say(at, String(e.damage), figure.puppet.height, 20, COLOURS.text, 0.6);
+            this.say(at, String(e.damage), figure.puppet.height, 26, COLOURS.text, 0.7);
             effects.burst(at, '#5a0a10', 5, 30, 0, figure.puppet.height * 0.6);
             effects.stain('blood', at, 13 + Math.min(22, e.damage / 9));
           }
@@ -665,7 +665,8 @@ export class Renderer {
   }
 
   private makeFigure(id: ModelId, at: Point, facing: number): Figure {
-    const puppet = makePuppet(id);
+    // Heroes are few and watched closely. Everything else comes in crowds.
+    const puppet = makePuppet(id, id in HEROES || id === 'helper' ? 'fine' : 'plain');
     const shadow = new Mesh(SHEET, this.underfoot);
     shadow.position.y = 0.9 / puppet.model.scale;
     const wide = { upright: [17, 17], beast: [32, 17], spider: [30, 26] }[puppet.model.body];
@@ -701,8 +702,7 @@ export class Renderer {
   }
 
   private discard(puppet: Puppet): void {
-    puppet.root.removeFromParent();
-    puppet.material.dispose();
+    puppet.dispose();
   }
 
   private figureFor(unit: Unit, model: ModelId, facing: number): Figure {
@@ -764,7 +764,7 @@ export class Renderer {
       const chasing = monster.mood.type === 'chase';
       const hovered = monster.id === hoveredId;
       const { radius } = MONSTERS[monster.type];
-      this.ringUnder(figure, hovered ? '#ffffff' : chasing ? COLOURS.chasing : COLOURS.foe, radius + 7, hovered ? 0.95 : 0.6);
+      this.ringUnder(figure, hovered ? '#ffffff' : chasing ? COLOURS.chasing : COLOURS.foe, radius + 7, hovered ? 0.95 : 0.5);
       this.tint(figure, monster.slowedFor > 0 ? '#1f6f9c' : hovered ? '#5a2018' : null);
       this.showStars(figure, monster);
     }
@@ -831,13 +831,13 @@ export class Renderer {
       figure.ring.scale.set(size, 1, size);
     }
     figure.ring.visible = opacity > 0;
-    figure.ring.material.color.set(colour).multiplyScalar(colour === COLOURS.foe ? 0.7 : GLOW);
+    figure.ring.material.color.set(colour).multiplyScalar(colour === COLOURS.foe ? 0.45 : colour === COLOURS.chasing ? 0.7 : GLOW);
     figure.ring.material.opacity = opacity;
   }
 
   private tint(figure: Figure, colour: string | null): void {
     const { emissive } = figure.puppet.material;
-    if (figure.sinceStruck < 0.08) emissive.set('#54423a');
+    if (figure.sinceStruck < 0.08) emissive.set('#2e1712');
     else emissive.set(colour ?? '#000000');
   }
 
@@ -1091,8 +1091,8 @@ export class Renderer {
     floor.scale.set(34, 1, 34);
     scene.add(new HemisphereLight('#a9bdd8', '#33302b', 0.9), light, back, figure.puppet.root, floor);
     const camera = new PerspectiveCamera(27, w / h, 10, 1000);
-    camera.position.set(0, 80, 200);
-    camera.lookAt(0, 36, 0);
+    camera.position.set(0, 88, 226);
+    camera.lookAt(0, 43, 0);
     this.gl.setPixelRatio(1);
     this.gl.setSize(w, h, false);
     this.gl.setClearColor(0, 0);
@@ -1148,22 +1148,22 @@ function placePieces(pieces: InstancedMesh, motion: 'fall' | 'circle' | 'grow', 
 }
 
 /** What wet stone and metal reflect: cloud lit from behind by the moon, above black trees. */
-function nightSky(gl: WebGLRenderer): Texture {
+export function nightSky(gl: WebGLRenderer): Texture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 256;
   const pen = canvas.getContext('2d')!;
   const sky = pen.createLinearGradient(0, 0, 0, 256);
-  sky.addColorStop(0, '#33425a');
-  sky.addColorStop(0.35, '#3d4e66');
-  sky.addColorStop(0.5, '#1a232c');
+  sky.addColorStop(0, '#38424c');
+  sky.addColorStop(0.35, '#46525d');
+  sky.addColorStop(0.5, '#1c2327');
   sky.addColorStop(0.55, '#07090b');
   pen.fillStyle = sky;
   pen.fillRect(0, 0, 512, 256);
   for (let i = 0; i < 46; i++) {
     const [x, y, r] = [scatter(i) * 512, 10 + scatter(i + 50) * 95, 16 + scatter(i + 99) * 34];
     const cloud = pen.createRadialGradient(x, y, 0, x, y, r);
-    cloud.addColorStop(0, i % 3 ? '#8ea6c638' : '#0a101866');
+    cloud.addColorStop(0, i % 3 ? '#9fb0bd40' : '#0a101866');
     cloud.addColorStop(1, '#00000000');
     pen.fillStyle = cloud;
     pen.fillRect(0, 0, 512, 256);

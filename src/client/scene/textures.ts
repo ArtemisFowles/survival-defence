@@ -112,11 +112,11 @@ export function paving(): Surface {
   const grain = clouds(size, 32, 32, 4, 3);
   const stain = clouds(size, 4, 4, 4, 4);
   const crack = clouds(size, 7, 7, 4, 5);
-  const courses = 8;
+  const courses = 12;
   const deep = size / courses;
   // Where the joints fall in each course.
   const joints = Array.from({ length: courses }, (_, row) => {
-    const widths = Array.from({ length: 6 + (row % 2) }, (_, i) => 0.6 + scatter(row * 31 + i) * 0.9);
+    const widths = Array.from({ length: 9 + (row % 2) }, (_, i) => 0.6 + scatter(row * 31 + i) * 0.9);
     const total = widths.reduce((a, b) => a + b, 0);
     let x = scatter(row + 0.5) * size * 0.2;
     return widths.map((w) => {
@@ -126,10 +126,10 @@ export function paving(): Surface {
     });
   });
   return surface(size, 5, (x, y, i) => {
-    const v = (y + (warpY[i]! - 0.5) * 30 + size) % size;
+    const v = (y + (warpY[i]! - 0.5) * 17 + size) % size;
     const row = Math.floor(v / deep) % courses;
     const starts = joints[row]!;
-    const u = (x + (warpX[i]! - 0.5) * 30 - starts[0]! + size * 2) % size;
+    const u = (x + (warpX[i]! - 0.5) * 17 - starts[0]! + size * 2) % size;
     let stone = starts.length - 1;
     while (stone > 0 && starts[stone]! - starts[0]! > u) stone--;
     const from = starts[stone]! - starts[0]!;
@@ -137,19 +137,19 @@ export function paving(): Surface {
     const dx = Math.min(u - from, to - u);
     const dy = Math.min(v % deep, deep - (v % deep));
     // Rounded corners: two near edges together count as nearer.
-    const edge = Math.min(dx, dy, Math.hypot(Math.min(dx, 26), Math.min(dy, 26)) - 7);
+    const edge = Math.min(dx, dy, Math.hypot(Math.min(dx, 18), Math.min(dy, 18)) - 6);
     const own = scatter(row * 17.3 + stone * 5.1);
     const sunk = own < 0.06 ? 0.72 : 1;
     const split = own > 0.6 ? step(0.018, 0, Math.abs(crack[i]! - 0.5)) : 0;
     const top = step(0, 9, edge) * sunk * (1 - split * 0.6);
     const height = top * (0.62 + own * 0.2) + grain[i]! * 0.2;
-    const tone = mix(0.16, 0.34 + own * 0.13, top) + (grain[i]! - 0.5) * 0.2 + (stain[i]! - 0.5) * 0.12;
-    const warm = (scatter(own * 77) - 0.5) * 0.03;
+    const tone = mix(0.1, 0.21 + own * 0.13, top) + (grain[i]! - 0.5) * 0.2 + (stain[i]! - 0.5) * 0.12;
+    const warm = 0.008 + (scatter(own * 77) - 0.5) * 0.035;
     const mossy = step(0.55, 0.75, stain[i]! + (1 - top) * 0.16) * 0.5;
     return {
-      colour: [tone + warm - mossy * 0.07, tone + 0.008 + mossy * 0.01, tone + 0.012 - warm - mossy * 0.09],
+      colour: [tone + warm - mossy * 0.07, tone + 0.008 + mossy * 0.01, tone - 0.004 - warm - mossy * 0.09],
       height,
-      roughness: mix(0.8, 0.36, top) + (grain[i]! - 0.5) * 0.3,
+      roughness: mix(0.85, 0.34, top) + (grain[i]! - 0.5) * 0.3,
     };
   });
 }
@@ -279,8 +279,8 @@ export const fern = () =>
       const y = 124 - i * 4;
       const long = 40 * Math.sin((Math.PI * (i + 3)) / 36) ** 0.8;
       for (const side of [-1, 1]) {
-        pen.strokeStyle = ['#7d9c5c', '#688752', '#93ad66'][i % 3]!;
-        pen.lineWidth = 3.6;
+        pen.strokeStyle = ['#6d8450', '#566e42', '#7f945a'][i % 3]!;
+        pen.lineWidth = 2.6;
         pen.beginPath();
         pen.moveTo(64, y);
         pen.quadraticCurveTo(64 + side * long * 0.6, y - 8, 64 + side * long, y - 2);
@@ -321,10 +321,10 @@ export const halo = () =>
     const fade = pen.createRadialGradient(128, 128, 70, 128, 128, 128);
     fade.addColorStop(0, '#ffffff00');
     fade.addColorStop(0.5, '#ffffff2a');
-    fade.addColorStop(0.68, '#ffffff66');
-    fade.addColorStop(0.74, '#ffffff');
+    fade.addColorStop(0.7, '#ffffff40');
+    fade.addColorStop(0.765, '#ffffff');
     fade.addColorStop(0.8, '#ffffff');
-    fade.addColorStop(0.86, '#ffffff66');
+    fade.addColorStop(0.83, '#ffffff40');
     fade.addColorStop(1, '#ffffff00');
     pen.fillStyle = fade;
     pen.fillRect(0, 0, 256, 256);
