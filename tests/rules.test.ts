@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { ABILITIES } from '../src/data/abilities';
 import { GUARD, HELPER } from '../src/data/helper';
-import { ITEMS } from '../src/data/items';
+import { ITEMS, type ItemId } from '../src/data/items';
 import { LEVEL, type Level } from '../src/data/level';
 import { experienceForNextLevel } from '../src/data/levelling';
+import { heroStats } from '../src/rules/stats';
 import { HEROES, MONSTERS, type HeroTypeId, type MonsterTypeId } from '../src/data/units';
 import { WAVE_TIMING, WAVES, type Wave } from '../src/data/waves';
 import { distance } from '../src/rules/geometry';
@@ -19,7 +20,9 @@ import {
   type World,
 } from '../src/rules/world';
 
-const H = HEROES.bulwark;
+const H = heroStats({ type: 'bulwark', level: 1, items: [] });
+const H2 = heroStats({ type: 'bulwark', level: 2, items: [] });
+const ARCHER = heroStats({ type: 'longshot', level: 1, items: [] });
 const M = MONSTERS.standard;
 
 /** Fixed ground for tests, so redrawing the real map does not break them. */
@@ -605,13 +608,13 @@ describe('gold and experience', () => {
     expect(killOne(world, 'standard')).toContainEqual({ type: 'levelUp', heroId: 1, level: 2 });
     expect(hero).toMatchObject({
       level: 2,
-      health: H.health + H.healthPerLevel,
+      health: H2.health,
       experience: M.experience - 3,
     });
     const monster = addMonster(world, 640, 350);
     hero.cooldown = 0;
     step(world);
-    expect(monster.health).toBe(M.health - H.damage - H.damagePerLevel);
+    expect(monster.health).toBe(M.health - H2.damage);
   });
 
   it('a hero comes back from death with the health of its level', () => {
@@ -619,7 +622,7 @@ describe('gold and experience', () => {
     const hero = world.heroes[0]!;
     Object.assign(hero, { level: 3, health: 0, respawnIn: 1 });
     step(world);
-    expect(hero.health).toBe(H.health + 2 * H.healthPerLevel);
+    expect(hero.health).toBe(heroStats({ type: 'bulwark', level: 3, items: [] }).health);
   });
 });
 
@@ -726,10 +729,10 @@ describe('abilities', () => {
     hero.health = 50;
     step(world, [cast(E)]);
     expect(hero.health).toBe(50 + ABILITIES.mend.heal[0]!);
-    hero.health = HEROES.longshot.health - 5;
+    hero.health = ARCHER.health - 5;
     hero.abilities[E]!.cooldown = 0;
     step(world, [cast(E)]);
-    expect(hero.health).toBe(HEROES.longshot.health);
+    expect(hero.health).toBe(ARCHER.health);
   });
 
   it('casting in range does not interrupt a move; out of range, the hero walks closer first', () => {
@@ -792,7 +795,7 @@ describe('the ranged hero', () => {
     expect(monster.health).toBe(M.health);
     expect(monster.mood.type).toBe('walk');
     run(world, 0.5);
-    expect(monster.health).toBe(M.health - HEROES.longshot.damage);
+    expect(monster.health).toBe(M.health - ARCHER.damage);
     expect(monster.mood.type).toBe('chase');
     expect(world.arrows).toHaveLength(0);
   });
@@ -803,7 +806,7 @@ describe('the ranged hero', () => {
     addMonster(world, 700, 400);
     step(world);
     expect(world.arrows).toHaveLength(0);
-    expect(hero.health).toBe(HEROES.longshot.health);
+    expect(hero.health).toBe(ARCHER.health);
   });
 
   it('arrows vanish if the target dies first', () => {
@@ -1100,5 +1103,48 @@ describe('the helper', () => {
     run(world, 1);
     expect(world.guards).toHaveLength(0);
     expect(monster.mood.type).toBe('walk');
+  });
+});
+
+describe('attributes', () => {
+  const at = (type: HeroTypeId, level: number, ...ids: ItemId[]) =>
+    heroStats({ type, level, items: ids.map((id) => ({ id, count: 1 })) });
+
+  it('start each hero where it was before attributes existed', () => {
+    expect(H).toMatchObject({ health: 300, damage: 25, mana: 120, manaPerSecond: 1 });
+    expect(H.secondsPerAttack).toBeCloseTo(1);
+    expect(ARCHER).toMatchObject({ health: 170, damage: 19, mana: 150 });
+    expect(ARCHER.manaPerSecond).toBeCloseTo(1.2);
+    expect(ARCHER.secondsPerAttack).toBeCloseTo(0.9, 2);
+  });
+
+  it('grow with each level, by different amounts for each hero', () => {
+    expect(at('bulwark', 3).attributes).toEqual({ strength: 28, agility: 13, intellect: 14 });
+    expect(at('longshot', 3).attributes).toEqual({ strength: 16, agility: 24, intellect: 19 });
+  });
+
+  it('strength adds health, agility attack speed, intellect mana and its return', () => {
+    const strong = at('longshot', 1, 'oxBelt');
+    expect(strong).toMatchObject({ health: ARCHER.health + 70, damage: ARCHER.damage, mana: ARCHER.mana });
+    const quick = at('bulwark', 1, 'hunterBand');
+    expect(quick.secondsPerAttack).toBeCloseTo(1.1 / 1.17);
+    expect(quick).toMatchObject({ health: H.health, damage: H.damage });
+    const wise = at('bulwark', 1, 'glassCharm');
+    expect(wise).toMatchObject({ mana: H.mana + 64, damage: H.damage });
+    expect(wise.manaPerSecond).toBeCloseTo(H.manaPerSecond + 0.4);
+  });
+
+  it('only the primary attribute adds damage', () => {
+    expect(at('bulwark', 1, 'oxBelt').damage).toBe(H.damage + 7);
+    expect(at('longshot', 1, 'hunterBand').damage).toBe(ARCHER.damage + 7);
+  });
+
+  it('health and mana are whole numbers at every level', () => {
+    for (const type of Object.keys(HEROES) as HeroTypeId[]) {
+      for (let level = 1; level <= 20; level++) {
+        const { health, mana, damage } = at(type, level);
+        for (const n of [health, mana, damage]) expect(Number.isInteger(n)).toBe(true);
+      }
+    }
   });
 });

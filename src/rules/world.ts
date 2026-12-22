@@ -5,6 +5,7 @@ import { LEVEL, type Level, type Point } from '../data/level';
 import { WAVE_TIMING, WAVES, type Wave } from '../data/waves';
 import { HEROES, type HeroTypeId, type MonsterTypeId } from '../data/units';
 import { noItems } from './items';
+import { heroStats } from './stats';
 
 export const TICKS_PER_SECOND = 30;
 
@@ -195,6 +196,7 @@ export function createWorld(
   heroType: HeroTypeId = 'bulwark',
 ): World {
   const goal = goalOf(level);
+  const { health, mana } = heroStats({ type: heroType, level: 1, items: [] });
   return {
     level,
     waves,
@@ -211,7 +213,7 @@ export function createWorld(
         type: heroType,
         x: goal.x,
         y: goal.y,
-        health: HEROES[heroType].health,
+        health,
         cooldown: 0,
         detourSide: 1,
         order: { type: 'idle', post: { ...goal } },
@@ -219,7 +221,7 @@ export function createWorld(
         respawnIn: 0,
         level: 1,
         experience: 0,
-        mana: HEROES[heroType].mana,
+        mana,
         shield: 0,
         shieldFor: 0,
         skillPoints: 1,

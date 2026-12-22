@@ -1,7 +1,9 @@
+import type { Attributes } from './attributes';
+
 // Everything the shop sells. A combined item is bought for the price of its parts
 // plus its own fee, less any parts the hero already carries.
 
-export interface ItemStats {
+export interface ItemStats extends Partial<Attributes> {
   health?: number;
   mana?: number;
   damage?: number;
@@ -40,7 +42,9 @@ export const ITEMS = {
   thickHide: { name: 'Thick hide', gold: 140, stats: { health: 90 } },
   quickGloves: { name: 'Quick gloves', gold: 150, stats: { attackSpeed: 0.15 } },
   lightBoots: { name: 'Light boots', gold: 120, stats: { speed: 25 } },
-  glassCharm: { name: 'Glass charm', gold: 150, stats: { mana: 60, manaPerSecond: 0.8 } },
+  oxBelt: { name: 'Ox belt', gold: 150, stats: { strength: 7 } },
+  hunterBand: { name: 'Hunter band', gold: 150, stats: { agility: 7 } },
+  glassCharm: { name: 'Glass charm', gold: 150, stats: { intellect: 8 } },
   warmMoss: { name: 'Warm moss', gold: 160, stats: { healthPerSecond: 1.5 } },
 
   splitter: {
@@ -59,19 +63,37 @@ export const ITEMS = {
     name: 'Stone heart',
     gold: 180,
     parts: ['thickHide', 'warmMoss'],
-    stats: { health: 200, healthPerSecond: 4 },
+    stats: { strength: 8, health: 120, healthPerSecond: 4 },
   },
   deepRobe: {
     name: 'Deep robe',
     gold: 160,
     parts: ['glassCharm', 'thickHide'],
-    stats: { health: 110, mana: 130, manaPerSecond: 1.8, abilityPower: 0.2 },
+    stats: { intellect: 16, health: 110, manaPerSecond: 1, abilityPower: 0.2 },
   },
   galeStriders: {
     name: 'Gale striders',
     gold: 110,
     parts: ['lightBoots', 'quickGloves'],
     stats: { speed: 45, attackSpeed: 0.25 },
+  },
+  giantHammer: {
+    name: 'Giant hammer',
+    gold: 150,
+    parts: ['ironBlade', 'oxBelt'],
+    stats: { strength: 12, damage: 12 },
+  },
+  hawkCloak: {
+    name: 'Hawk cloak',
+    gold: 150,
+    parts: ['hunterBand', 'quickGloves'],
+    stats: { agility: 14, attackSpeed: 0.2 },
+  },
+  threefoldRing: {
+    name: 'Threefold ring',
+    gold: 120,
+    parts: ['oxBelt', 'hunterBand', 'glassCharm'],
+    stats: { strength: 11, agility: 11, intellect: 11 },
   },
 } satisfies Record<string, Item>;
 

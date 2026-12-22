@@ -1,3 +1,4 @@
+import { PER_POINT, type AttributeId } from '../data/attributes';
 import { GUARD } from '../data/helper';
 import { ITEMS, type Item, type ItemStats } from '../data/items';
 import { HEROES, MONSTERS, type HeroType, type MonsterType, type UnitStats } from '../data/units';
@@ -7,25 +8,40 @@ export type HeroStats = HeroType &
   Required<Pick<ItemStats, 'healthPerSecond' | 'lifeSteal' | 'abilityPower'>>;
 
 /** A hero's numbers at its current level, with what it carries. */
-export function heroStats(hero: Hero): HeroStats {
-  const base = HEROES[hero.type];
-  const gained = hero.level - 1;
-  const total = (stat: keyof ItemStats) =>
-    hero.items.reduce((sum, held) => {
+export function heroStats({ type, level, items }: Pick<Hero, 'type' | 'level' | 'items'>): HeroStats {
+  const base: HeroType = HEROES[type];
+  const fromItems = (stat: keyof ItemStats) =>
+    items.reduce((sum, held) => {
       const item: Item | null = held && ITEMS[held.id];
       return sum + (item?.stats?.[stat] ?? 0);
     }, 0);
+  const attribute = (id: AttributeId) =>
+    base.attributes[id] + base.attributesPerLevel[id] * (level - 1) + fromItems(id);
+  const attributes = {
+    strength: attribute('strength'),
+    agility: attribute('agility'),
+    intellect: attribute('intellect'),
+  };
+  const { strength, agility, intellect, primary } = PER_POINT;
+  const attackSpeed = 1 + agility.attackSpeed * attributes.agility + fromItems('attackSpeed');
   return {
     ...base,
-    health: base.health + base.healthPerLevel * gained + total('health'),
-    mana: base.mana + base.manaPerLevel * gained + total('mana'),
-    damage: base.damage + base.damagePerLevel * gained + total('damage'),
-    speed: base.speed + total('speed'),
-    secondsPerAttack: base.secondsPerAttack / (1 + total('attackSpeed')),
-    manaPerSecond: base.manaPerSecond + total('manaPerSecond'),
-    healthPerSecond: total('healthPerSecond'),
-    lifeSteal: total('lifeSteal'),
-    abilityPower: total('abilityPower'),
+    attributes,
+    // Whole numbers, as attributes can have halves.
+    health: Math.round(base.health + strength.health * attributes.strength + fromItems('health')),
+    mana: Math.round(base.mana + intellect.mana * attributes.intellect + fromItems('mana')),
+    damage: Math.round(
+      base.damage + primary.damage * attributes[base.primary] + fromItems('damage'),
+    ),
+    speed: base.speed + fromItems('speed'),
+    secondsPerAttack: base.secondsPerAttack / attackSpeed,
+    manaPerSecond:
+      base.manaPerSecond +
+      intellect.manaPerSecond * attributes.intellect +
+      fromItems('manaPerSecond'),
+    healthPerSecond: fromItems('healthPerSecond'),
+    lifeSteal: fromItems('lifeSteal'),
+    abilityPower: fromItems('abilityPower'),
   };
 }
 

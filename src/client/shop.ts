@@ -6,6 +6,9 @@ import { make, setText } from './panel';
 
 const percent = (n: number) => `+${Math.round(n * 100)}%`;
 const DESCRIBE: { [K in keyof Required<ItemStats>]: (n: number) => string } = {
+  strength: (n) => `+${n} strength`,
+  agility: (n) => `+${n} agility`,
+  intellect: (n) => `+${n} intellect`,
   health: (n) => `+${n} health`,
   mana: (n) => `+${n} mana`,
   damage: (n) => `+${n} damage`,

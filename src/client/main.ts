@@ -12,7 +12,7 @@ import { padUnder, reachable, step } from '../rules/step';
 import { HelperBar } from './helperbar';
 import { Input, type Caster } from './input';
 import { Minimap } from './minimap';
-import { AbilityBar, buildHeroCards, setText } from './panel';
+import { AbilityBar, AttributePanel, buildHeroCards, setText } from './panel';
 import { Renderer, type AimPreview } from './render';
 import { ItemBar, ShopPanel } from './shop';
 
@@ -111,6 +111,7 @@ const abilityBar = new AbilityBar(
   (slot) => input.pressAbility('hero', slot),
   (slot) => send({ type: 'learn', heroId: HERO_ID, slot }),
 );
+const attributePanel = new AttributePanel(element('attributes'));
 const helperBar = new HelperBar(element('helper'), (slot) => input.pressAbility('helper', slot));
 
 element('minimap').addEventListener('pointerdown', (e) => {
@@ -251,6 +252,7 @@ function updateText(): void {
   ui.healthFill.style.transform = `scaleX(${hero.health / health})`;
   setText(ui.experienceText, `Level ${hero.level}, ${hero.experience} / ${needed}`);
   ui.experienceFill.style.transform = `scaleX(${hero.experience / needed})`;
+  attributePanel.update(hero);
   shop.update(world, hero);
   itemBar.update(world, hero, shop.open);
   element('shop-button').classList.toggle('near', atShop(world, hero));

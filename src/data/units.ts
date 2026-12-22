@@ -1,4 +1,5 @@
 import type { AbilityId } from './abilities';
+import type { AttributeId, Attributes } from './attributes';
 
 // Balance numbers for every unit. Distances are map pixels, times are seconds.
 
@@ -15,19 +16,25 @@ export interface UnitStats {
   attackRange: number;
 }
 
+/**
+ * A hero's health, damage, attack speed and mana here are what it has before its
+ * attributes are added. See attributes.ts for what each point adds.
+ */
 export interface HeroType extends UnitStats {
+  /** Each point of this one also adds damage. */
+  primary: AttributeId;
+  /** At level 1. */
+  attributes: Attributes;
+  attributesPerLevel: Attributes;
   /** An idle or attack-moving hero picks fights within this distance. */
   noticeRange: number;
-  healthPerLevel: number;
-  damagePerLevel: number;
   mana: number;
-  manaPerLevel: number;
   manaPerSecond: number;
   /** Pixels per second of its arrows. Without it, attacks land at once. */
   arrowSpeed?: number;
   /** One line for the choice screen. */
   text: string;
-  /** On Q, W, E and R. */
+  /** On Q, E, F and R. */
   abilities: [AbilityId, AbilityId, AbilityId, AbilityId];
 }
 
@@ -45,35 +52,35 @@ export const HEROES = {
   bulwark: {
     name: 'Bulwark',
     text: 'Tough and close-up. Wades into a crowd and holds it there.',
-    health: 300,
-    damage: 25,
-    secondsPerAttack: 1.0,
+    primary: 'strength',
+    attributes: { strength: 20, agility: 10, intellect: 10 },
+    attributesPerLevel: { strength: 4, agility: 1.5, intellect: 2 },
+    health: 100,
+    damage: 5,
+    secondsPerAttack: 1.1,
     speed: 180,
     radius: 18,
     attackRange: 14,
     noticeRange: 130,
-    healthPerLevel: 40,
-    damagePerLevel: 5,
-    mana: 120,
-    manaPerLevel: 15,
-    manaPerSecond: 1,
+    mana: 40,
+    manaPerSecond: 0.5,
     abilities: ['sweep', 'stomp', 'guard', 'quake'],
   },
   longshot: {
     name: 'Longshot',
     text: 'Fragile and far-reaching. Thins a crowd out before it arrives.',
-    health: 170,
-    damage: 19,
-    secondsPerAttack: 0.9,
+    primary: 'agility',
+    attributes: { strength: 12, agility: 18, intellect: 14 },
+    attributesPerLevel: { strength: 2, agility: 3, intellect: 2.5 },
+    health: 50,
+    damage: 1,
+    secondsPerAttack: 1.06,
     speed: 185,
     radius: 16,
     attackRange: 230,
     noticeRange: 280,
-    healthPerLevel: 22,
-    damagePerLevel: 4,
-    mana: 150,
-    manaPerLevel: 20,
-    manaPerSecond: 1.2,
+    mana: 38,
+    manaPerSecond: 0.5,
     arrowSpeed: 620,
     abilities: ['blast', 'frost', 'mend', 'storm'],
   },

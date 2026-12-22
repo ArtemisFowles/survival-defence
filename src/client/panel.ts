@@ -1,6 +1,8 @@
 import { ABILITIES, type Ability } from '../data/abilities';
+import { ATTRIBUTE_IDS, ATTRIBUTES, PER_POINT, type AttributeId } from '../data/attributes';
 import { HEROES, type HeroTypeId } from '../data/units';
 import { abilityIn, whyNotCast, whyNotLearn } from '../rules/abilities';
+import { heroStats } from '../rules/stats';
 import { TICKS_PER_SECOND, type Hero } from '../rules/world';
 import { ABILITY_KEYS } from './input';
 
@@ -113,6 +115,45 @@ export class AbilityBar {
   }
 }
 
+/** The three attributes, with the primary one picked out, and what the hero hits for. */
+export class AttributePanel {
+  private readonly rows: { id: AttributeId; row: HTMLElement; value: HTMLElement; tip: HTMLElement }[];
+  private readonly attack: HTMLElement;
+
+  constructor(root: HTMLElement) {
+    this.rows = ATTRIBUTE_IDS.map((id) => {
+      const row = make('div', `attribute ${id}`, root);
+      make('span', '', row, ATTRIBUTES[id].short);
+      const value = make('b', '', row);
+      const tip = make('div', 'tip', row);
+      make('b', '', tip, ATTRIBUTES[id].name);
+      return { id, row, value, tip: make('p', '', tip) };
+    });
+    this.attack = make('div', 'attack', root);
+  }
+
+  update(hero: Hero): void {
+    const stats = heroStats(hero);
+    for (const { id, row, value, tip } of this.rows) {
+      const points = stats.attributes[id];
+      const isPrimary = stats.primary === id;
+      setText(value, String(Math.floor(points)));
+      row.classList.toggle('primary', isPrimary);
+      const damage = isPrimary ? ` Primary: also ${Math.round(points * PER_POINT.primary.damage)} damage.` : '';
+      setText(tip, `${worth(id, points)}.${damage} Grows by ${stats.attributesPerLevel[id]} a level.`);
+    }
+    setText(this.attack, `${stats.damage} damage, ${(1 / stats.secondsPerAttack).toFixed(2)} a second`);
+  }
+}
+
+/** What so many points of an attribute add up to. */
+function worth(id: AttributeId, points: number): string {
+  if (id === 'strength') return `${Math.round(points * PER_POINT.strength.health)} health`;
+  if (id === 'agility') return `${Math.round(points * PER_POINT.agility.attackSpeed * 100)}% attack speed`;
+  const { mana, manaPerSecond } = PER_POINT.intellect;
+  return `${Math.round(points * mana)} mana and ${(points * manaPerSecond).toFixed(1)} mana a second`;
+}
+
 /** Fills the choice screen with one card for each hero. */
 export function buildHeroCards(
   root: HTMLElement,
@@ -127,7 +168,16 @@ export function buildHeroCards(
     make('strong', '', card, hero.name);
     make('span', '', card, hero.text);
     const reach = hero.attackRange > 50 ? 'attacks from afar' : 'attacks close up';
-    make('span', 'dim', card, `${hero.health} health, ${hero.damage} damage, ${reach}`);
+    const { health, damage } = heroStats({ type, level: 1, items: [] });
+    make('span', 'dim', card, `${health} health, ${damage} damage, ${reach}`);
+    const attributes = make('span', 'attributes', card);
+    for (const id of ATTRIBUTE_IDS) {
+      const chosen = hero.primary === id;
+      const box = make('span', `attribute ${id}${chosen ? ' primary' : ''}`, attributes);
+      make('span', '', box, ATTRIBUTES[id].name);
+      make('b', '', box, String(hero.attributes[id]));
+      make('small', '', box, `+${hero.attributesPerLevel[id]} a level`);
+    }
     const list = make('span', 'list', card);
     hero.abilities.forEach((id, slot) => {
       const ability = ABILITIES[id];

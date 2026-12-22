@@ -1,7 +1,8 @@
 # Survival defence (working title)
 
 A browser game: control one hero, seen from above, and stop waves of monsters
-reaching your goal. Built one stage at a time. **Current stage: 5.**
+reaching your goal. Built one stage at a time. **Stages 1 to 5 are done.** The
+rival team (stage 6) waits until there is multiplayer.
 
 ## Play a saved build
 
@@ -32,6 +33,17 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 | Tab | Switch Q, E, F and R between the hero and its helper. Movement stays with the hero |
 | P | Pause |
 
+### Attributes
+
+| Attribute | Each point adds |
+| --- | --- |
+| Strength | 10 health |
+| Agility | 1% attack speed |
+| Intellect | 8 mana, and 0.05 mana a second |
+
+Each hero has one primary attribute, which also adds 1 damage a point. All three
+grow with every level, by amounts set for each hero, and items can add more.
+
 ### The helper
 
 Each hero has a helper standing beside the goal, out of reach, with its own mana. It
@@ -45,7 +57,7 @@ Ten waves, 50 lives, one life lost per monster that gets through. A new wave
 starts 20 seconds after the last monster of the one before has appeared,
 whether or not it has been dealt with. Odd waves come from the left and go round
 the right of the loop; even waves come from the right and go round the left. Kills give gold, to spend at the shop beside the goal, and
-experience. A new level adds health, damage and mana, refills both bars and gives
+experience. A new level adds to all three attributes, refills both bars and gives
 a skill point. Otherwise only abilities and items that say so will heal. Time away after
 death grows by a second with each level.
 
@@ -58,7 +70,7 @@ walled and units block each other.
 
 ## Where things are
 
-- `src/data/`: every balance number. `units.ts` has heroes and monsters,
+- `src/data/`: every balance number. `units.ts` has heroes and monsters, `attributes.ts` what each attribute is worth,
   `abilities.ts` what each ability does, `items.ts` what the shop sells, `helper.ts` the helper's spells and its guard,
   `waves.ts` the waves and their timing, `level.ts` the map, path and lives,
   `levelling.ts` the experience needed for each level.
