@@ -1,4 +1,4 @@
-import type { Point } from '../data/level';
+import type { Level, Point } from '../data/level';
 import { experienceForNextLevel } from '../data/levelling';
 import { MONSTERS, type MonsterTypeId, type UnitStats } from '../data/units';
 import { WAVE_TIMING } from '../data/waves';
@@ -6,7 +6,7 @@ import { distance } from './geometry';
 import { walkTowards } from './movement';
 import { nextRandom } from './random';
 import { heroStats, monsterStats } from './stats';
-import { clearLine, laneOf, lanePoint, nearestFit, nearestStretch, roomEachSide } from './terrain';
+import { clearLine, joinRoute, lanePoint, nearestFit, roomEachSide } from './terrain';
 import {
   goalOf,
   toTicks,
@@ -88,6 +88,11 @@ function runWaves(world: World, events: GameEvent[]): void {
   );
 }
 
+/** Waves take the routes in turn. */
+export function routeOfWave(level: Level, wave: number): number {
+  return (wave - 1) % level.routes.length;
+}
+
 /** The monsters of a wave in random order. */
 function shuffled(world: World, counts: Partial<Record<MonsterTypeId, number>>): MonsterTypeId[] {
   const list = (Object.keys(MONSTERS) as MonsterTypeId[]).flatMap((type) =>
@@ -103,14 +108,16 @@ function shuffled(world: World, counts: Partial<Record<MonsterTypeId, number>>):
 function spawnMonster(world: World, type: MonsterTypeId, strength: number): void {
   const stats = monsterStats({ type, strength });
   const lane = (nextRandom(world) * 2 - 1) * roomEachSide(world.level, stats.radius);
+  const route = routeOfWave(world.level, world.wave);
   world.monsters.push({
     id: world.nextId++,
     type,
     strength,
-    ...lanePoint(world.level, 0, lane),
+    ...lanePoint(world.level.routes[route]!, 0, lane),
     health: stats.health,
     cooldown: 0,
     detourSide: 1,
+    route,
     lane,
     nextPoint: 1,
     mood: { type: 'walk' },
@@ -276,10 +283,11 @@ function updateMonster(world: World, monster: Monster, events: GameEvent[]): voi
     resumePath(world, monster, stats.radius);
   }
 
-  const { path, goalRadius } = world.level;
-  const last = path.length - 1;
+  const { goalRadius } = world.level;
+  const route = world.level.routes[monster.route]!;
+  const last = route.length - 1;
   const lane = monster.nextPoint === last ? 0 : monster.lane; // All lanes meet at the goal.
-  const arrived = walkTowards(world, monster, stats, lanePoint(world.level, monster.nextPoint, lane));
+  const arrived = walkTowards(world, monster, stats, lanePoint(route, monster.nextPoint, lane));
   const atGoal =
     distance(monster, goalOf(world.level)) <= goalRadius || (arrived && monster.nextPoint === last);
   if (!atGoal) {
@@ -294,11 +302,12 @@ function updateMonster(world: World, monster: Monster, events: GameEvent[]): voi
 
 /** Carries on towards the goal from wherever the chase ended. */
 function resumePath(world: World, monster: Monster, radius: number): void {
-  const { index } = nearestStretch(world.level, monster);
+  const { route, nextPoint, lane } = joinRoute(world.level, monster.route, monster);
   const room = roomEachSide(world.level, radius);
   monster.mood = { type: 'walk' };
-  monster.nextPoint = index + 1;
-  monster.lane = Math.min(room, Math.max(-room, laneOf(world.level, index, monster)));
+  monster.route = route;
+  monster.nextPoint = nextPoint;
+  monster.lane = Math.min(room, Math.max(-room, lane));
 }
 
 function monsterFights(world: World, monster: Monster, hero: Hero, events: GameEvent[]): void {

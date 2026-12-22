@@ -65,7 +65,9 @@ export interface Monster extends Unit {
   type: MonsterTypeId;
   /** Multiplier on health and damage, from its wave. */
   strength: number;
-  /** Index of the path point it is walking towards. */
+  /** Which of the level's routes it follows. */
+  route: number;
+  /** Index of the route point it is walking towards. */
   nextPoint: number;
   /** Pixels to one side of the path's centre line that it walks along. */
   lane: number;
@@ -94,7 +96,7 @@ export interface World {
 }
 
 export function goalOf(level: Level): Point {
-  return level.path[level.path.length - 1]!;
+  return level.routes[0]!.at(-1)!;
 }
 
 export function createWorld(seed: number, level: Level = LEVEL, waves: Wave[] = WAVES): World {

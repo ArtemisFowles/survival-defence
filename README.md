@@ -31,7 +31,8 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 
 Ten waves, 50 lives, one life lost per monster that gets through. A new wave
 starts 20 seconds after the last monster of the one before has appeared,
-whether or not it has been dealt with. Kills give gold (nothing to buy yet) and
+whether or not it has been dealt with. Odd waves come from the left and go round
+the right of the loop; even waves come from the right and go round the left. Kills give gold (nothing to buy yet) and
 experience. A new level adds health and damage and heals fully; nothing else
 heals, apart from returning after death.
 
@@ -39,7 +40,7 @@ heals, apart from returning after death.
 
 A monster follows the path until a hero comes within its notice range, then
 chases that hero, round bends too. It carries on along the path from wherever
-it is once the hero has been out of range for 30 seconds, or dies. The path is
+it is (joining the other route if it was lured there) once the hero has been out of range for 30 seconds, or dies. The path is
 walled and units block each other.
 
 ## Where things are
@@ -53,4 +54,3 @@ walled and units block each other.
 - `src/client/`: drawing, mouse and keyboard. Reads the world and sends
   commands; never changes the world directly.
 - `tests/`: tests for the rules.
-- `tools/path-drawer.html`: open it in a browser to draw a new path.

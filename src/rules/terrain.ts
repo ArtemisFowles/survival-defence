@@ -1,36 +1,85 @@
 import type { Level, Point } from '../data/level';
 import { distance, pointAlong, progressAlong } from './geometry';
 
-// The walkable ground is a walled corridor: everything within half a path width
-// of the path's centre line. Units must fit inside it with their whole body.
+// The walkable ground is a network of walled corridors: everything within half a
+// path width of the centre line of any route. Units must fit inside it with their
+// whole body.
 
 const ROUNDING = 0.01;
+
+interface Stretch {
+  a: Point;
+  b: Point;
+}
+
+/** The insides of the bends, and the shortest walk between each two of them. */
+interface Corners {
+  points: Point[];
+  walk: number[][];
+}
+
+interface Ground {
+  stretches: Stretch[];
+  /** Worked out once for each size of unit. */
+  corners: Map<number, Corners>;
+}
+
+// Worked out from the level when first needed. Never part of the game state.
+const grounds = new WeakMap<Level, Ground>();
+
+function groundOf(level: Level): Ground {
+  let ground = grounds.get(level);
+  if (!ground) {
+    ground = { stretches: findStretches(level), corners: new Map() };
+    grounds.set(level, ground);
+  }
+  return ground;
+}
+
+const same = (p: Point, q: Point) => p.x === q.x && p.y === q.y;
+
+/** Every stretch of every route, with shared ones listed once. */
+function findStretches(level: Level): Stretch[] {
+  const found: Stretch[] = [];
+  for (const route of level.routes) {
+    for (let i = 1; i < route.length; i++) {
+      const a = route[i - 1]!;
+      const b = route[i]!;
+      const known = found.some((s) => (same(s.a, a) && same(s.b, b)) || (same(s.a, b) && same(s.b, a)));
+      if (!known) found.push({ a, b });
+    }
+  }
+  return found;
+}
+
+// --- Walls ---
 
 /** How far a unit's centre can be from the centre line without touching a wall. */
 export function roomEachSide(level: Level, radius: number): number {
   return level.pathWidth / 2 - radius;
 }
 
-/** The nearest stretch of path, numbered by the point it starts at. */
-export function nearestStretch(level: Level, p: Point): { index: number; point: Point; gap: number } {
-  let best = { index: 0, point: level.path[0]!, gap: Infinity };
-  for (let index = 0; index < level.path.length - 1; index++) {
-    const a = level.path[index]!;
-    const b = level.path[index + 1]!;
-    const point = pointAlong(a, b, progressAlong(p, a, b));
-    const gap = distance(p, point);
-    if (gap < best.gap) best = { index, point, gap };
-  }
-  return best;
+function nearestOn({ a, b }: Stretch, p: Point): Point {
+  return pointAlong(a, b, progressAlong(p, a, b));
 }
 
 export function fits(level: Level, p: Point, radius: number): boolean {
-  return nearestStretch(level, p).gap <= roomEachSide(level, radius) + ROUNDING;
+  const room = roomEachSide(level, radius) + ROUNDING;
+  return groundOf(level).stretches.some((s) => distance(p, nearestOn(s, p)) <= room);
 }
 
 /** The nearest place to `p` where a unit fits. */
 export function nearestFit(level: Level, p: Point, radius: number): Point {
-  const { point, gap } = nearestStretch(level, p);
+  let point = p;
+  let gap = Infinity;
+  for (const s of groundOf(level).stretches) {
+    const candidate = nearestOn(s, p);
+    const d = distance(p, candidate);
+    if (d < gap) {
+      gap = d;
+      point = candidate;
+    }
+  }
   const room = roomEachSide(level, radius);
   return gap <= room ? { x: p.x, y: p.y } : pointAlong(point, p, room / gap);
 }
@@ -39,8 +88,8 @@ export function nearestFit(level: Level, p: Point, radius: number): Point {
 export function clearLine(level: Level, a: Point, b: Point, radius: number): boolean {
   // Nothing can be in the way between two places on the same straight stretch.
   const room = roomEachSide(level, radius) + ROUNDING;
-  for (let i = 0; i < level.path.length - 1; i++) {
-    if (gapTo(level, i, a) <= room && gapTo(level, i, b) <= room) return true;
+  for (const s of groundOf(level).stretches) {
+    if (distance(a, nearestOn(s, a)) <= room && distance(b, nearestOn(s, b)) <= room) return true;
   }
   const checks = Math.ceil(distance(a, b) / 8);
   for (let i = 1; i <= checks; i++) {
@@ -49,55 +98,125 @@ export function clearLine(level: Level, a: Point, b: Point, radius: number): boo
   return true;
 }
 
-function gapTo(level: Level, stretch: number, p: Point): number {
-  const a = level.path[stretch]!;
-  const b = level.path[stretch + 1]!;
-  return distance(p, pointAlong(a, b, progressAlong(p, a, b)));
+// --- Finding the way ---
+
+/** Where to head right now to get from one place to another by the shortest walk. */
+export function nextWaypoint(level: Level, from: Point, to: Point, radius: number): Point {
+  if (clearLine(level, from, to, radius)) return to;
+  const { points, walk } = cornersFor(level, radius);
+  const ends = points.flatMap((p, i) =>
+    clearLine(level, p, to, radius) ? [{ i, left: distance(p, to) }] : [],
+  );
+  let best: Point = to;
+  let shortest = Infinity;
+  points.forEach((p, i) => {
+    const first = distance(from, p);
+    if (first < 0.5) return; // Already there; look to the next corner.
+    let total = Infinity;
+    for (const end of ends) total = Math.min(total, first + walk[i]![end.i]! + end.left);
+    if (total < shortest && clearLine(level, from, p, radius)) {
+      shortest = total;
+      best = p;
+    }
+  });
+  return best;
 }
 
-/** A point beside path point `index`, `lane` pixels to one side of the centre line. */
-export function lanePoint(level: Level, index: number, lane: number): Point {
-  const p = level.path[index]!;
-  const before = sideways(level, Math.max(0, index - 1));
-  const after = sideways(level, Math.min(level.path.length - 2, index));
+function cornersFor(level: Level, radius: number): Corners {
+  const { corners } = groundOf(level);
+  let found = corners.get(radius);
+  if (!found) {
+    found = findCorners(level, radius);
+    corners.set(radius, found);
+  }
+  return found;
+}
+
+function findCorners(level: Level, radius: number): Corners {
+  const { stretches } = groundOf(level);
+  // Slightly off the wall, so rounding never makes a corner unreachable.
+  const inset = roomEachSide(level, radius) * 0.9;
+  const points: Point[] = [];
+  const joints: Point[] = [];
+  for (const p of stretches.flatMap((s) => [s.a, s.b])) {
+    if (!joints.some((j) => same(j, p))) joints.push(p);
+  }
+  for (const joint of joints) {
+    const ways = stretches
+      .flatMap((s) => (same(s.a, joint) ? [s.b] : same(s.b, joint) ? [s.a] : []))
+      .map((end) => Math.atan2(end.y - joint.y, end.x - joint.x))
+      .sort((p, q) => p - q);
+    if (ways.length < 2) continue;
+    ways.forEach((angle, i) => {
+      const next = ways[i + 1] ?? ways[0]! + Math.PI * 2;
+      const between = next - angle;
+      if (between > Math.PI - 0.001) return; // Straight on, or the outside of a bend.
+      const reach = inset / Math.sin(between / 2);
+      const middle = angle + between / 2;
+      const corner = { x: joint.x + Math.cos(middle) * reach, y: joint.y + Math.sin(middle) * reach };
+      if (fits(level, corner, radius)) points.push(corner);
+    });
+  }
+
+  const walk = points.map((p) =>
+    points.map((q) => (clearLine(level, p, q, radius) ? distance(p, q) : Infinity)),
+  );
+  for (let via = 0; via < points.length; via++) {
+    for (const row of walk) {
+      for (let to = 0; to < points.length; to++) {
+        row[to] = Math.min(row[to]!, row[via]! + walk[via]![to]!);
+      }
+    }
+  }
+  return { points, walk };
+}
+
+// --- Following a route ---
+
+/** A point beside route point `index`, `lane` pixels to one side of the centre line. */
+export function lanePoint(route: readonly Point[], index: number, lane: number): Point {
+  const p = route[index]!;
+  const before = sideways(route, Math.max(0, index - 1));
+  const after = sideways(route, Math.min(route.length - 2, index));
   const k = lane / (1 + before.x * after.x + before.y * after.y);
   return { x: p.x + (before.x + after.x) * k, y: p.y + (before.y + after.y) * k };
 }
 
-/** Which lane a point is in, on a given stretch. */
-export function laneOf(level: Level, stretch: number, p: Point): number {
-  const a = level.path[stretch]!;
-  const side = sideways(level, stretch);
-  return (p.x - a.x) * side.x + (p.y - a.y) * side.y;
-}
-
-function sideways(level: Level, stretch: number): Point {
-  const a = level.path[stretch]!;
-  const b = level.path[stretch + 1]!;
+function sideways(route: readonly Point[], stretch: number): Point {
+  const a = route[stretch]!;
+  const b = route[stretch + 1]!;
   const d = distance(a, b);
   return { x: -(b.y - a.y) / d, y: (b.x - a.x) / d };
 }
 
-/** Where to head right now to get from one place to another, cutting the inside of each bend. */
-export function nextWaypoint(level: Level, from: Point, to: Point, radius: number): Point {
-  if (clearLine(level, from, to, radius)) return to;
-  const here = nearestStretch(level, from).index;
-  const there = nearestStretch(level, to).index;
-  if (here === there) return to;
-  const direction = there > here ? 1 : -1;
-  const first = there > here ? here + 1 : here;
-  const last = there > here ? there : there + 1;
-  for (let bend = last; bend !== first; bend -= direction) {
-    const corner = insideOfBend(level, bend, radius);
-    if (clearLine(level, from, corner, radius)) return corner;
+/**
+ * Where a unit standing at `p` can pick up a route again. Keeps to its own route
+ * if it is standing on it, otherwise takes the route it has ended up on.
+ */
+export function joinRoute(
+  level: Level,
+  own: number,
+  p: Point,
+): { route: number; nextPoint: number; lane: number } {
+  const nearest = level.routes.map((points, route) => {
+    let best = { route, stretch: 0, gap: Infinity };
+    for (let stretch = 0; stretch < points.length - 1; stretch++) {
+      const s = { a: points[stretch]!, b: points[stretch + 1]! };
+      const gap = distance(p, nearestOn(s, p));
+      if (gap < best.gap) best = { route, stretch, gap };
+    }
+    return best;
+  });
+  let choice = nearest[own]!;
+  if (choice.gap > level.pathWidth / 2) {
+    for (const n of nearest) if (n.gap < choice.gap) choice = n;
   }
-  return insideOfBend(level, first, radius);
-}
-
-function insideOfBend(level: Level, index: number, radius: number): Point {
-  const a = sideways(level, index - 1);
-  const b = sideways(level, index);
-  const turn = Math.sign(a.x * b.y - a.y * b.x);
-  // Slightly off the wall, so rounding never makes the corner itself unreachable.
-  return lanePoint(level, index, turn * roomEachSide(level, radius) * 0.9);
+  const points = level.routes[choice.route]!;
+  const a = points[choice.stretch]!;
+  const side = sideways(points, choice.stretch);
+  return {
+    route: choice.route,
+    nextPoint: choice.stretch + 1,
+    lane: (p.x - a.x) * side.x + (p.y - a.y) * side.y,
+  };
 }

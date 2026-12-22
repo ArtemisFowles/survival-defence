@@ -23,15 +23,17 @@ const GROUND: Level = {
   ...LEVEL,
   width: 1200,
   height: 800,
-  path: [
-    { x: 600, y: -30 },
-    { x: 600, y: 110 },
-    { x: 150, y: 110 },
-    { x: 150, y: 350 },
-    { x: 1050, y: 350 },
-    { x: 1050, y: 590 },
-    { x: 600, y: 590 },
-    { x: 600, y: 710 },
+  routes: [
+    [
+      { x: 600, y: -30 },
+      { x: 600, y: 110 },
+      { x: 150, y: 110 },
+      { x: 150, y: 350 },
+      { x: 1050, y: 350 },
+      { x: 1050, y: 590 },
+      { x: 600, y: 590 },
+      { x: 600, y: 710 },
+    ],
   ],
 };
 
@@ -50,6 +52,7 @@ function addMonster(world: World, x: number, y: number, nextPoint = 4): Monster 
     y,
     health: M.health,
     cooldown: 0,
+    route: 0,
     nextPoint,
     lane: 0,
     detourSide: 1,
@@ -258,7 +261,7 @@ describe('monsters', () => {
     for (const lane of [-56, 0, 56]) {
       const world = quietWorld();
       world.heroes[0]!.respawnIn = 99999; // Out of the way.
-      const start = GROUND.path[0]!;
+      const start = GROUND.routes[0]![0]!;
       addMonster(world, start.x - lane, start.y, 1).lane = lane;
       const events = run(world, 45);
       expect(world).toMatchObject({ leaks: 1, kills: 0, monsters: [] });
@@ -345,7 +348,7 @@ describe('hero death', () => {
     run(world, LEVEL.heroRespawnSeconds - 0.1);
     expect(hero.health).toBe(0);
     run(world, 0.1);
-    expect(hero).toMatchObject({ ...GROUND.path.at(-1), health: H.health, respawnIn: 0 });
+    expect(hero).toMatchObject({ ...GROUND.routes[0]!.at(-1), health: H.health, respawnIn: 0 });
   });
 
   it('ignores commands while dead, and monsters go back to walking', () => {
@@ -360,36 +363,94 @@ describe('hero death', () => {
 });
 
 describe('the real map', () => {
-  it.each(['standard', 'fast', 'tough'] as const)('%s monsters reach the goal in every lane', (type) => {
-    for (const lane of [-1, 0, 1]) {
-      const world = createWorld(1);
-      world.nextSpawnIn = Infinity;
-      world.heroes[0]!.respawnIn = Infinity;
-      const side = lane * (LEVEL.pathWidth / 2 - MONSTERS[type].radius);
-      const start = lanePoint(LEVEL, 0, side);
-      Object.assign(addMonster(world, start.x, start.y, 1), { type, lane: side });
-      const length = LEVEL.path.slice(1).reduce((sum, p, i) => sum + distance(p, LEVEL.path[i]!), 0);
-      run(world, (length / MONSTERS[type].speed) * 1.2);
-      expect(world.leaks).toBe(1);
+  function emptyMap(): World {
+    const world = createWorld(1);
+    world.nextSpawnIn = Infinity;
+    return world;
+  }
+  const ends = LEVEL.routes[0]!;
+  const fork = ends[3]!;
+  const meeting = ends[6]!;
+
+  it('both routes are about twice the length of the first path and equally long', () => {
+    const [odd, even] = LEVEL.routes.map((route) =>
+      route.slice(1).reduce((sum, p, i) => sum + distance(p, route[i]!), 0),
+    );
+    expect(odd).toBe(even);
+    expect(odd! / 2540).toBeCloseTo(2, 1);
+  });
+
+  it.each(['standard', 'fast', 'tough'] as const)('%s monsters reach the goal by either route', (type) => {
+    LEVEL.routes.forEach((points, route) => {
+      for (const lane of [-1, 0, 1]) {
+        const world = emptyMap();
+        world.heroes[0]!.respawnIn = Infinity;
+        const side = lane * (LEVEL.pathWidth / 2 - MONSTERS[type].radius);
+        const start = lanePoint(points, 0, side);
+        Object.assign(addMonster(world, start.x, start.y, 1), { type, route, lane: side });
+        run(world, (5100 / MONSTERS[type].speed) * 1.2);
+        expect(world.leaks).toBe(1);
+      }
+    });
+  });
+
+  it('odd waves take the first route and even waves the second', () => {
+    const one: Wave = { monsters: { standard: 1 }, secondsBetween: 1, strength: 1 };
+    const world = createWorld(1, LEVEL, [one, one, one]);
+    const fromTheRight = () => world.monsters.at(-1)!.x > LEVEL.width / 2;
+    run(world, 11);
+    expect(fromTheRight()).toBe(false);
+    run(world, 20);
+    expect(fromTheRight()).toBe(true);
+    run(world, 20);
+    expect(fromTheRight()).toBe(false);
+    expect(world.monsters.map((m) => m.route)).toEqual([0, 1, 0]);
+  });
+
+  it('the hero goes round the loop by the shorter side', () => {
+    for (const side of [-1, 1]) {
+      const world = emptyMap();
+      const hero = placeHero(world, meeting.x + side * 200, meeting.y);
+      let turned = 0;
+      step(world, [move(fork.x, fork.y)]);
+      for (let i = 0; i < toTicks(25); i++) {
+        step(world);
+        expect(fits(LEVEL, hero, H.radius)).toBe(true);
+        if (Math.abs(hero.x - fork.x) > 900) turned = Math.sign(hero.x - fork.x);
+      }
+      expect(hero).toMatchObject(fork);
+      expect(turned).toBe(side);
     }
   });
 
-  it('the hero can walk from the goal to the start', () => {
-    const world = createWorld(1);
-    world.nextSpawnIn = Infinity;
-    const start = LEVEL.path[0]!;
-    run(world, 60, [move(start.x, start.y)]);
-    expect(distance(world.heroes[0]!, start)).toBeLessThan(60);
+  it('the hero can walk from the goal to both spawns', () => {
+    for (const route of LEVEL.routes) {
+      const world = emptyMap();
+      run(world, 40, [move(route[0]!.x, route[0]!.y)]);
+      expect(world.heroes[0]).toMatchObject(route[0]!);
+    }
+  });
+
+  it('a monster lured onto the other route follows that one to the goal', () => {
+    const world = emptyMap();
+    world.heroes[0]!.respawnIn = Infinity;
+    const left = LEVEL.routes[1]![4]!;
+    const monster = addMonster(world, left.x + 20, left.y + 300, 4); // Belongs to the right side.
+    monster.mood = { type: 'chase', heroId: 1, lostFor: 0 };
+    step(world);
+    expect(monster).toMatchObject({ mood: { type: 'walk' }, route: 1, nextPoint: 5 });
+    run(world, 45);
+    expect(world.leaks).toBe(1);
   });
 });
 
 describe('a curved, hand-drawn path', () => {
   const CURVED: Level = {
     ...LEVEL,
-    path: [
+    routes: [[
       [840, -30], [840, 110], [120, 110], [120, 350], [1560, 350], [1560, 400], [1560, 620],
       [1387, 685], [1257, 680], [888, 550], [780, 566], [477, 686], [368, 685], [260, 649],
-    ].map(([x, y]) => ({ x: x!, y: y! })),
+    ].map(([x, y]) => ({ x: x!, y: y! }))],
   };
 
   it('every monster in a mixed crowd stays inside and gets to the goal', () => {
@@ -457,7 +518,7 @@ describe('waves', () => {
   it('play out identically from the same seed and commands', () => {
     const play = (seed: number) => {
       const world = createWorld(seed);
-      run(world, 60, [{ type: 'attackMove', heroId: 1, ...LEVEL.path[1]! }]);
+      run(world, 60, [{ type: 'attackMove', heroId: 1, ...LEVEL.routes[0]![3]! }]);
       return world;
     };
     expect(play(5)).toEqual(play(5));

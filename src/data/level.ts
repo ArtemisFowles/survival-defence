@@ -6,8 +6,13 @@ export interface Point {
 export interface Level {
   width: number;
   height: number;
-  /** Monsters appear at the first point and leak at the last one. */
-  path: Point[];
+  /**
+   * The ways from a spawn to the goal. Each starts where its monsters appear and
+   * all end at the goal. Waves take them in turn: wave 1 the first, wave 2 the
+   * second, and so on. Routes may share stretches, which must then use exactly
+   * the same points.
+   */
+  routes: Point[][];
   /** Wall to wall. No unit can cross the walls. */
   pathWidth: number;
   goalRadius: number;
@@ -16,20 +21,36 @@ export interface Level {
   lives: number;
 }
 
+// The two routes mirror each other: down from a corner, together through the
+// middle, apart round either side of the loop, then together up to the goal.
+const MIDDLE = 1200;
+const LEFT = 110;
+const RIGHT = 2290;
+const SPAWN = 100;
+const UPPER = 320;
+const FORK = 640;
+const BOTTOM = 1350;
+const GOAL = 840;
+
+function route(from: number, round: number): Point[] {
+  return [
+    { x: from, y: SPAWN },
+    { x: from, y: UPPER },
+    { x: MIDDLE, y: UPPER },
+    { x: MIDDLE, y: FORK },
+    { x: round, y: FORK },
+    { x: round, y: BOTTOM },
+    { x: MIDDLE, y: BOTTOM },
+    { x: MIDDLE, y: GOAL },
+  ];
+}
+
 export const LEVEL: Level = {
-  width: 1680,
-  height: 1120,
-  // A placeholder until the drawn path arrives. Draw one with tools/path-drawer.html.
-  path: [
-    { x: 840, y: -30 },
-    { x: 840, y: 110 },
-    { x: 120, y: 110 },
-    { x: 120, y: 350 },
-    { x: 1560, y: 350 },
-    { x: 1560, y: 590 },
-    { x: 400, y: 590 },
-    { x: 400, y: 1000 },
-    { x: 1130, y: 1000 },
+  width: 2400,
+  height: 1450,
+  routes: [
+    route(LEFT, RIGHT), // Odd waves.
+    route(RIGHT, LEFT), // Even waves.
   ],
   pathWidth: 140, // Five standard monsters side by side.
   goalRadius: 46,

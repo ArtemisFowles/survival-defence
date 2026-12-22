@@ -22,7 +22,7 @@ export const WAVES: Wave[] = [
   { monsters: { standard: 12, tough: 3 }, secondsBetween: 2.6, strength: 1.15 },
   { monsters: { standard: 10, fast: 8, tough: 3 }, secondsBetween: 1.9, strength: 1.2 },
   { monsters: { standard: 6, fast: 30 }, secondsBetween: 1.1, strength: 1.3 },
-  { monsters: { standard: 14, tough: 7 }, secondsBetween: 1.9, strength: 1.35 },
-  { monsters: { standard: 14, fast: 12, tough: 5 }, secondsBetween: 1.3, strength: 1.45 },
-  { monsters: { standard: 14, fast: 12, tough: 9 }, secondsBetween: 1.2, strength: 1.6 },
+  { monsters: { standard: 14, tough: 7 }, secondsBetween: 1.9, strength: 1.2 },
+  { monsters: { standard: 14, fast: 12, tough: 5 }, secondsBetween: 1.4, strength: 1.25 },
+  { monsters: { standard: 14, fast: 12, tough: 9 }, secondsBetween: 1.3, strength: 1.3 },
 ];

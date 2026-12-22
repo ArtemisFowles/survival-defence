@@ -2,6 +2,7 @@ import type { Level, Point } from '../data/level';
 import { MONSTERS, type MonsterTypeId } from '../data/units';
 import { distance } from '../rules/geometry';
 import { heroStats, monsterStats } from '../rules/stats';
+import { routeOfWave } from '../rules/step';
 import { goalOf, type GameEvent, type Hero, type Monster, type Unit, type World } from '../rules/world';
 
 const COLOURS = {
@@ -11,8 +12,12 @@ const COLOURS = {
   wall: '#5d5a55',
   wallTop: '#8b877d',
   path: '#c2a872',
-  goal: '#f1efe2',
-  goalRing: '#4a4238',
+  text: '#f1efe2',
+  goal: '#f0cf3a',
+  goalEdge: '#8a6d12',
+  spawn: '#35c265',
+  spawnIdle: '#5d8261',
+  spawnEdge: '#1d5a34',
   hero: '#3f8fd0',
   heroDark: '#1f4f7a',
   steel: '#eef2f2',
@@ -45,6 +50,12 @@ const MONSTER_COLOURS: Record<MonsterTypeId, string> = {
   fast: '#c98a2b',
   tough: '#5b4a86',
 };
+
+/** The route in use, or during a break the one the next wave will take. */
+function nextRoute({ level, waves, wave, toSpawn }: World): number {
+  const coming = toSpawn.length > 0 ? wave : Math.min(wave + 1, waves.length);
+  return routeOfWave(level, coming);
+}
 
 /** Draws the world. Reads game state, never changes it. */
 export class Renderer {
@@ -156,7 +167,7 @@ export class Renderer {
     this.effects = this.effects.filter((e) => e.age < e.life);
 
     const { ctx } = this;
-    this.drawMap(world.level);
+    this.drawMap(world.level, nextRoute(world));
     for (const m of world.monsters) this.drawMonster(m, alpha, m.id === hoveredId);
     for (const h of world.heroes) if (h.respawnIn === 0) this.drawHero(h, alpha);
     for (const m of world.monsters) {
@@ -212,12 +223,12 @@ export class Renderer {
     ctx.clip();
   }
 
-  private drawMap(level: Level): void {
+  private drawMap(level: Level, active: number): void {
     const { ctx } = this;
     ctx.fillStyle = COLOURS.grass;
     ctx.fillRect(0, 0, level.width, level.height);
     ctx.fillStyle = COLOURS.tuft;
-    for (let i = 0; i < 170; i++) {
+    for (let i = 0; i < 300; i++) {
       // Scattered by a fixed formula, so the grass looks the same every frame.
       this.circle((i * 397) % level.width, (i * 211 + 40) % level.height, 5 + (i % 4) * 3);
       ctx.fill();
@@ -232,21 +243,32 @@ export class Renderer {
     ] as const) {
       ctx.strokeStyle = colour;
       ctx.lineWidth = width;
-      ctx.beginPath();
-      for (const p of level.path) ctx.lineTo(p.x, p.y);
-      ctx.stroke();
+      for (const route of level.routes) {
+        ctx.beginPath();
+        for (const p of route) ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+      }
     }
+    // The spawn in use, or about to be, is bright. The others are dim.
+    level.routes.forEach((route, i) => {
+      const spawn = route[0]!;
+      this.circle(spawn.x, spawn.y, 56);
+      ctx.fillStyle = i === active ? COLOURS.spawn : COLOURS.spawnIdle;
+      ctx.fill();
+      ctx.strokeStyle = COLOURS.spawnEdge;
+      ctx.lineWidth = 6;
+      ctx.stroke();
+    });
     const goal = goalOf(level);
-    this.circle(goal.x, goal.y, level.goalRadius);
-    ctx.fillStyle = COLOURS.goalRing;
+    const w = level.goalRadius * 2.6;
+    const h = level.goalRadius * 1.6;
+    ctx.fillStyle = COLOURS.goal;
+    ctx.strokeStyle = COLOURS.goalEdge;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.roundRect(goal.x - w / 2, goal.y - h / 2, w, h, 8);
     ctx.fill();
-    ctx.strokeStyle = COLOURS.goal;
-    ctx.lineWidth = 5;
     ctx.stroke();
-    ctx.fillStyle = COLOURS.goalRing;
-    ctx.font = 'bold 17px "Trebuchet MS", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('Goal', goal.x, goal.y + level.goalRadius + 19);
   }
 
   private drawHero(hero: Hero, alpha: number): void {
@@ -375,13 +397,13 @@ export class Renderer {
         this.circle(e.x, e.y, 20 + 50 * t);
         ctx.stroke();
         ctx.fillStyle = COLOURS.gold;
-        ctx.font = 'bold 28px "Trebuchet MS", sans-serif';
+        ctx.font = 'bold 40px "Trebuchet MS", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(e.text ?? '', e.x, e.y - 44 - 20 * t);
         break;
       case 'number':
-        ctx.fillStyle = COLOURS.goal;
-        ctx.font = 'bold 18px "Trebuchet MS", sans-serif';
+        ctx.fillStyle = COLOURS.text;
+        ctx.font = 'bold 26px "Trebuchet MS", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(e.text ?? '', e.x, e.y - 22 * t);
         break;
