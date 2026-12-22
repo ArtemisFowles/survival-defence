@@ -62,7 +62,15 @@ canvas {
   text-align: center;
   pointer-events: none;
 }
-#health {
+#next {
+  min-width: 150px;
+  color: #f0c75e;
+  text-align: center;
+}
+#level {
+  font-size: 20px;
+}
+.bar {
   position: relative;
   width: 260px;
   height: 26px;
@@ -71,16 +79,77 @@ canvas {
   background: #0b130f;
   text-align: center;
 }
-#health-fill {
+.bar i {
   position: absolute;
   inset: 0;
   background: #2f7d46;
   transform-origin: left;
 }
-#health-text {
+#experience {
+  width: 190px;
+}
+#experience-fill {
+  background: #7a5aa8;
+}
+.bar b {
   position: relative;
   line-height: 26px;
   font-size: 15px;
+}
+#end {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 16px;
+  background: #101a16e0;
+  text-align: center;
+}
+#end[hidden] {
+  display: none;
+}
+#end h1,
+#end p,
+#end dl {
+  margin: 0;
+}
+#end h1 {
+  font-size: 48px;
+  line-height: 1.05;
+}
+#end dl {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 32px;
+}
+#end dt {
+  color: var(--dim);
+}
+#end dd {
+  margin: 0;
+  font-size: 28px;
+  font-weight: bold;
+}
+#restart {
+  min-height: 48px;
+  margin-top: 8px;
+  padding: 0 28px;
+  border: 0;
+  border-radius: 6px;
+  background: #d8a72f;
+  color: #1d1705;
+  font: bold 18px 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+  cursor: pointer;
+}
+#restart:hover {
+  background: #ebbd48;
+}
+#restart:focus-visible {
+  outline: 3px solid #8fc7ee;
+  outline-offset: 3px;
 }
 ul {
   display: flex;

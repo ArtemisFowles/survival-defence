@@ -1,5 +1,3 @@
-import type { MonsterTypeId } from './units';
-
 export interface Point {
   x: number;
   y: number;
@@ -14,35 +12,27 @@ export interface Level {
   pathWidth: number;
   goalRadius: number;
   heroRespawnSeconds: number;
-  trickle: {
-    monster: MonsterTypeId;
-    firstAfterSeconds: number;
-    /** The gap between monsters is random between these two. */
-    minGapSeconds: number;
-    maxGapSeconds: number;
-  };
+  /** Each leak costs one. At 0 the game is lost. */
+  lives: number;
 }
 
 export const LEVEL: Level = {
-  width: 1200,
-  height: 800,
+  width: 1680,
+  height: 1120,
+  // A placeholder until the drawn path arrives. Draw one with tools/path-drawer.html.
   path: [
-    { x: 600, y: -30 },
-    { x: 600, y: 110 },
-    { x: 150, y: 110 },
-    { x: 150, y: 350 },
-    { x: 1050, y: 350 },
-    { x: 1050, y: 590 },
-    { x: 600, y: 590 },
-    { x: 600, y: 710 },
+    { x: 840, y: -30 },
+    { x: 840, y: 110 },
+    { x: 120, y: 110 },
+    { x: 120, y: 350 },
+    { x: 1560, y: 350 },
+    { x: 1560, y: 590 },
+    { x: 400, y: 590 },
+    { x: 400, y: 1000 },
+    { x: 1130, y: 1000 },
   ],
   pathWidth: 140, // Five standard monsters side by side.
   goalRadius: 46,
   heroRespawnSeconds: 5,
-  trickle: {
-    monster: 'standard',
-    firstAfterSeconds: 2,
-    minGapSeconds: 3,
-    maxGapSeconds: 5,
-  },
+  lives: 50,
 };

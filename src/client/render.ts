@@ -1,7 +1,8 @@
 import type { Level, Point } from '../data/level';
-import { HEROES, MONSTERS } from '../data/units';
+import { MONSTERS, type MonsterTypeId } from '../data/units';
 import { distance } from '../rules/geometry';
-import { goalOf, type GameEvent, type Monster, type Unit, type World } from '../rules/world';
+import { heroStats, monsterStats } from '../rules/stats';
+import { goalOf, type GameEvent, type Hero, type Monster, type Unit, type World } from '../rules/world';
 
 const COLOURS = {
   outside: '#17251f',
@@ -15,15 +16,15 @@ const COLOURS = {
   hero: '#3f8fd0',
   heroDark: '#1f4f7a',
   steel: '#eef2f2',
-  monster: '#8d4a5e',
   chasing: '#d8432f',
   monsterDark: '#6e211d',
   good: '#74d680',
   bad: '#ff6b57',
+  gold: '#ffd766',
   flash: '#ffffff',
 };
 
-type EffectKind = 'moveMark' | 'attackMark' | 'death' | 'leak' | 'number';
+type EffectKind = 'moveMark' | 'attackMark' | 'death' | 'leak' | 'number' | 'levelUp';
 interface Effect extends Point {
   kind: EffectKind;
   age: number;
@@ -36,6 +37,13 @@ const LIFE: Record<EffectKind, number> = {
   death: 0.35,
   leak: 0.6,
   number: 0.6,
+  levelUp: 0.9,
+};
+
+const MONSTER_COLOURS: Record<MonsterTypeId, string> = {
+  standard: '#8d4a5e',
+  fast: '#c98a2b',
+  tough: '#5b4a86',
 };
 
 /** Draws the world. Reads game state, never changes it. */
@@ -75,6 +83,12 @@ export class Renderer {
       }
     }
     return best;
+  }
+
+  /** Forgets everything on screen, for a new game. */
+  reset(): void {
+    this.effects = [];
+    for (const map of [this.previous, this.facing, this.swung, this.struck]) map.clear();
   }
 
   mark(kind: 'moveMark' | 'attackMark', p: Point): void {
@@ -117,6 +131,11 @@ export class Renderer {
           this.addEffect('leak', goalOf(world.level));
           this.forget(e.monsterId);
           break;
+        case 'levelUp': {
+          const hero = world.heroes.find((h) => h.id === e.heroId);
+          if (hero) this.addEffect('levelUp', hero, `Level ${e.level}`);
+          break;
+        }
         case 'heroReturned':
           this.addEffect('moveMark', goalOf(world.level));
           break;
@@ -138,17 +157,17 @@ export class Renderer {
 
     const { ctx } = this;
     this.drawMap(world.level);
-    for (const m of world.monsters) this.drawMonster(m, MONSTERS[m.type], alpha, m.id === hoveredId);
+    for (const m of world.monsters) this.drawMonster(m, alpha, m.id === hoveredId);
     for (const h of world.heroes) if (h.respawnIn === 0) this.drawHero(h, alpha);
     for (const m of world.monsters) {
-      const stats = MONSTERS[m.type];
+      const stats = monsterStats(m);
       if (m.health < stats.health) {
         this.drawBar(this.drawnAt(m, alpha), stats.radius, m.health / stats.health, COLOURS.bad);
       }
     }
     for (const h of world.heroes) {
       if (h.respawnIn > 0) continue;
-      const stats = HEROES[h.type];
+      const stats = heroStats(h);
       this.drawBar(this.drawnAt(h, alpha), stats.radius + 6, h.health / stats.health, COLOURS.good);
     }
     for (const e of this.effects) this.drawEffect(e);
@@ -198,7 +217,7 @@ export class Renderer {
     ctx.fillStyle = COLOURS.grass;
     ctx.fillRect(0, 0, level.width, level.height);
     ctx.fillStyle = COLOURS.tuft;
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 170; i++) {
       // Scattered by a fixed formula, so the grass looks the same every frame.
       this.circle((i * 397) % level.width, (i * 211 + 40) % level.height, 5 + (i % 4) * 3);
       ctx.fill();
@@ -230,10 +249,10 @@ export class Renderer {
     ctx.fillText('Goal', goal.x, goal.y + level.goalRadius + 19);
   }
 
-  private drawHero(hero: Unit, alpha: number): void {
+  private drawHero(hero: Hero, alpha: number): void {
     const { ctx } = this;
-    const { radius } = HEROES.melee;
-    this.withUnit(hero, alpha, -Math.PI / 2, (swing) => {
+    const { radius } = heroStats(hero);
+    this.withUnit(hero, radius, alpha, -Math.PI / 2, (swing) => {
       // The sword sweeps across the front during a swing.
       ctx.save();
       ctx.rotate(0.9 - swing * 1.5);
@@ -251,10 +270,10 @@ export class Renderer {
     });
   }
 
-  private drawMonster(m: Monster, stats: { radius: number }, alpha: number, hovered: boolean): void {
+  private drawMonster(m: Monster, alpha: number, hovered: boolean): void {
     const { ctx } = this;
-    const { radius } = stats;
-    this.withUnit(m, alpha, Math.PI / 2, () => {
+    const { radius } = MONSTERS[m.type];
+    this.withUnit(m, radius, alpha, Math.PI / 2, () => {
       if (hovered) {
         this.circle(0, 0, radius + 6);
         ctx.strokeStyle = COLOURS.bad;
@@ -269,9 +288,9 @@ export class Renderer {
         ctx.lineTo(radius * 0.8, side * radius * 0.3);
         ctx.fill();
       }
-      // Brighter while chasing, so you can see who is after you.
-      const colour = m.mood.type === 'chase' ? COLOURS.chasing : COLOURS.monster;
-      this.body(radius, this.flashing(m.id) ? COLOURS.flash : colour, COLOURS.monsterDark);
+      // A bright red outline shows who is after you.
+      const edge = m.mood.type === 'chase' ? COLOURS.chasing : COLOURS.monsterDark;
+      this.body(radius, this.flashing(m.id) ? COLOURS.flash : MONSTER_COLOURS[m.type], edge);
       ctx.fillStyle = '#ffe9a8';
       for (const side of [-1, 1]) {
         this.circle(radius * 0.45, side * radius * 0.38, 3);
@@ -281,7 +300,13 @@ export class Renderer {
   }
 
   /** Places the pen at a unit, facing its way, lunging forward if it has just swung. */
-  private withUnit(u: Unit, alpha: number, defaultFacing: number, draw: (swing: number) => void): void {
+  private withUnit(
+    u: Unit,
+    radius: number,
+    alpha: number,
+    defaultFacing: number,
+    draw: (swing: number) => void,
+  ): void {
     const { ctx } = this;
     const at = this.drawnAt(u, alpha);
     const swing = Math.max(0, 1 - (this.swung.get(u.id) ?? 1) / 0.2);
@@ -289,7 +314,7 @@ export class Renderer {
     ctx.translate(at.x, at.y);
     ctx.fillStyle = '#0003';
     ctx.beginPath();
-    ctx.ellipse(3, 6, 18, 14, 0, 0, Math.PI * 2);
+    ctx.ellipse(3, 6, radius * 1.1, radius * 0.9, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.rotate(this.facing.get(u.id) ?? defaultFacing);
     ctx.translate(swing * 6, 0);
@@ -344,6 +369,15 @@ export class Renderer {
         ctx.lineWidth = 10;
         this.circle(e.x, e.y, 46 + 34 * t);
         ctx.stroke();
+        break;
+      case 'levelUp':
+        ctx.strokeStyle = COLOURS.gold;
+        this.circle(e.x, e.y, 20 + 50 * t);
+        ctx.stroke();
+        ctx.fillStyle = COLOURS.gold;
+        ctx.font = 'bold 28px "Trebuchet MS", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(e.text ?? '', e.x, e.y - 44 - 20 * t);
         break;
       case 'number':
         ctx.fillStyle = COLOURS.goal;

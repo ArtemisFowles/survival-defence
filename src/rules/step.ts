@@ -1,8 +1,11 @@
 import type { Point } from '../data/level';
-import { HEROES, MONSTERS, type UnitStats } from '../data/units';
+import { experienceForNextLevel } from '../data/levelling';
+import { MONSTERS, type MonsterTypeId, type UnitStats } from '../data/units';
+import { WAVE_TIMING } from '../data/waves';
 import { distance } from './geometry';
 import { walkTowards } from './movement';
 import { nextRandom } from './random';
+import { heroStats, monsterStats } from './stats';
 import { clearLine, laneOf, lanePoint, nearestFit, nearestStretch, roomEachSide } from './terrain';
 import {
   goalOf,
@@ -18,12 +21,14 @@ import {
 /** Advances the game by one tick (1/30 second). */
 export function step(world: World, commands: readonly Command[] = []): GameEvent[] {
   const events: GameEvent[] = [];
+  if (world.status !== 'playing') return events;
   world.tick++;
   for (const command of commands) applyCommand(world, command);
-  spawnMonsters(world);
+  runWaves(world, events);
   for (const hero of world.heroes) updateHero(world, hero, events);
   for (const monster of world.monsters) updateMonster(world, monster, events);
   world.monsters = world.monsters.filter((m) => m.health > 0);
+  checkForEnd(world, events);
   return events;
 }
 
@@ -36,7 +41,7 @@ function applyCommand(world: World, command: Command): void {
     case 'move':
     case 'attackMove': {
       if (!Number.isFinite(command.x) || !Number.isFinite(command.y)) return;
-      hero.order = { type: command.type, to: reachable(world, HEROES[hero.type].radius, command) };
+      hero.order = { type: command.type, to: reachable(world, heroStats(hero).radius, command) };
       break;
     }
     case 'attack':
@@ -63,16 +68,45 @@ function goIdle(hero: Hero): void {
   hero.order = { type: 'idle', post: { x: hero.x, y: hero.y } };
 }
 
-// --- Spawning ---
+// --- Waves ---
 
-function spawnMonsters(world: World): void {
-  if (--world.nextSpawnIn > 0) return;
-  const { trickle } = world.level;
-  const stats = MONSTERS[trickle.monster];
+function runWaves(world: World, events: GameEvent[]): void {
+  const finished = world.wave === world.waves.length && world.toSpawn.length === 0;
+  if (finished || --world.nextSpawnIn > 0) return;
+
+  if (world.toSpawn.length === 0) {
+    const wave = world.waves[world.wave]!;
+    world.wave++;
+    world.toSpawn = shuffled(world, wave.monsters);
+    events.push({ type: 'waveStarted', wave: world.wave });
+  }
+  const wave = world.waves[world.wave - 1]!;
+  const type = world.toSpawn.shift();
+  if (type) spawnMonster(world, type, wave.strength);
+  world.nextSpawnIn = toTicks(
+    world.toSpawn.length > 0 ? wave.secondsBetween : WAVE_TIMING.breakSeconds,
+  );
+}
+
+/** The monsters of a wave in random order. */
+function shuffled(world: World, counts: Partial<Record<MonsterTypeId, number>>): MonsterTypeId[] {
+  const list = (Object.keys(MONSTERS) as MonsterTypeId[]).flatMap((type) =>
+    Array<MonsterTypeId>(counts[type] ?? 0).fill(type),
+  );
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(nextRandom(world) * (i + 1));
+    [list[i], list[j]] = [list[j]!, list[i]!];
+  }
+  return list;
+}
+
+function spawnMonster(world: World, type: MonsterTypeId, strength: number): void {
+  const stats = monsterStats({ type, strength });
   const lane = (nextRandom(world) * 2 - 1) * roomEachSide(world.level, stats.radius);
   world.monsters.push({
     id: world.nextId++,
-    type: trickle.monster,
+    type,
+    strength,
     ...lanePoint(world.level, 0, lane),
     health: stats.health,
     cooldown: 0,
@@ -81,8 +115,19 @@ function spawnMonsters(world: World): void {
     nextPoint: 1,
     mood: { type: 'walk' },
   });
-  const gap = trickle.maxGapSeconds - trickle.minGapSeconds;
-  world.nextSpawnIn = toTicks(trickle.minGapSeconds + nextRandom(world) * gap);
+}
+
+/** Lost when lives run out. Won when every wave has come and nothing is left alive. */
+function checkForEnd(world: World, events: GameEvent[]): void {
+  if (world.lives === 0) world.status = 'lost';
+  else if (
+    world.wave === world.waves.length &&
+    world.toSpawn.length === 0 &&
+    world.monsters.length === 0
+  ) {
+    world.status = 'won';
+  }
+  if (world.status !== 'playing') events.push({ type: 'gameOver', result: world.status });
 }
 
 // --- Fighting ---
@@ -113,7 +158,7 @@ function fight(
 // --- Heroes ---
 
 function updateHero(world: World, hero: Hero, events: GameEvent[]): void {
-  const stats = HEROES[hero.type];
+  const stats = heroStats(hero);
   if (hero.respawnIn > 0) {
     if (--hero.respawnIn > 0) return;
     Object.assign(hero, goalOf(world.level));
@@ -150,10 +195,23 @@ function updateHero(world: World, hero: Hero, events: GameEvent[]): void {
 }
 
 function heroFights(world: World, hero: Hero, target: Monster, events: GameEvent[]): void {
-  fight(world, hero, HEROES[hero.type], target, MONSTERS[target.type], events);
+  fight(world, hero, heroStats(hero), target, monsterStats(target), events);
   if (target.health > 0) return;
   world.kills++;
   events.push({ type: 'monsterKilled', monsterId: target.id, x: target.x, y: target.y });
+  const reward = MONSTERS[target.type];
+  hero.gold += reward.gold;
+  gainExperience(hero, reward.experience, events);
+}
+
+function gainExperience(hero: Hero, amount: number, events: GameEvent[]): void {
+  hero.experience += amount;
+  while (hero.experience >= experienceForNextLevel(hero.level)) {
+    hero.experience -= experienceForNextLevel(hero.level);
+    hero.level++;
+    hero.health = heroStats(hero).health; // Levelling up heals fully.
+    events.push({ type: 'levelUp', heroId: hero.id, level: hero.level });
+  }
 }
 
 /**
@@ -161,11 +219,11 @@ function heroFights(world: World, hero: Hero, target: Monster, events: GameEvent
  * If the current target is out of reach but another is not, hits that one instead.
  */
 function chooseTarget(world: World, hero: Hero, centre: Point): Monster | undefined {
-  const stats = HEROES[hero.type];
+  const stats = heroStats(hero);
   const near = world.monsters.filter(
     (m) => m.health > 0 && canNotice(world, centre, m, stats.noticeRange),
   );
-  const handy = near.filter((m) => inReach(hero, stats, m, MONSTERS[m.type]));
+  const handy = near.filter((m) => inReach(hero, stats, m, monsterStats(m)));
   const isCurrent = (m: Monster) => m.id === hero.autoTargetId;
   const target =
     handy.find(isCurrent) ?? nearest(hero, handy) ?? near.find(isCurrent) ?? nearest(hero, near);
@@ -194,7 +252,7 @@ function nearest<T extends Point>(from: Point, candidates: readonly T[]): T | un
 
 function updateMonster(world: World, monster: Monster, events: GameEvent[]): void {
   if (monster.health <= 0) return;
-  const stats = MONSTERS[monster.type];
+  const stats = monsterStats(monster);
   if (monster.cooldown > 0) monster.cooldown--;
 
   if (monster.mood.type === 'walk') {
@@ -221,12 +279,16 @@ function updateMonster(world: World, monster: Monster, events: GameEvent[]): voi
   const { path, goalRadius } = world.level;
   const last = path.length - 1;
   const lane = monster.nextPoint === last ? 0 : monster.lane; // All lanes meet at the goal.
-  if (walkTowards(world, monster, stats, lanePoint(world.level, monster.nextPoint, lane))) {
-    monster.nextPoint = Math.min(monster.nextPoint + 1, last);
+  const arrived = walkTowards(world, monster, stats, lanePoint(world.level, monster.nextPoint, lane));
+  const atGoal =
+    distance(monster, goalOf(world.level)) <= goalRadius || (arrived && monster.nextPoint === last);
+  if (!atGoal) {
+    if (arrived) monster.nextPoint++;
+    return;
   }
-  if (distance(monster, goalOf(world.level)) > goalRadius) return;
   monster.health = 0; // Removed at the end of the tick. Not a kill.
   world.leaks++;
+  world.lives = Math.max(0, world.lives - 1);
   events.push({ type: 'leak', monsterId: monster.id });
 }
 
@@ -240,9 +302,10 @@ function resumePath(world: World, monster: Monster, radius: number): void {
 }
 
 function monsterFights(world: World, monster: Monster, hero: Hero, events: GameEvent[]): void {
-  fight(world, monster, MONSTERS[monster.type], hero, HEROES[hero.type], events);
+  fight(world, monster, monsterStats(monster), hero, heroStats(hero), events);
   if (hero.health > 0) return;
   hero.respawnIn = toTicks(world.level.heroRespawnSeconds);
   hero.autoTargetId = null;
+  hero.deaths++;
   events.push({ type: 'heroDied', heroId: hero.id, x: hero.x, y: hero.y });
 }

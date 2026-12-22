@@ -16,6 +16,8 @@ export interface UnitStats {
 export interface HeroType extends UnitStats {
   /** An idle or attack-moving hero picks fights within this distance. */
   noticeRange: number;
+  healthPerLevel: number;
+  damagePerLevel: number;
 }
 
 export interface MonsterType extends UnitStats {
@@ -23,6 +25,9 @@ export interface MonsterType extends UnitStats {
   noticeRange: number;
   /** Stops chasing once the hero has been out of notice range for this long without a break. */
   giveUpSeconds: number;
+  /** Rewards for killing it. */
+  gold: number;
+  experience: number;
 }
 
 export const HEROES = {
@@ -35,6 +40,8 @@ export const HEROES = {
     radius: 18,
     attackRange: 14,
     noticeRange: 130,
+    healthPerLevel: 40,
+    damagePerLevel: 5,
   },
 } satisfies Record<string, HeroType>;
 
@@ -49,6 +56,34 @@ export const MONSTERS = {
     attackRange: 10,
     noticeRange: 110,
     giveUpSeconds: 30,
+    gold: 10,
+    experience: 10,
+  },
+  fast: {
+    name: 'Fast monster',
+    health: 45,
+    damage: 5,
+    secondsPerAttack: 0.9,
+    speed: 120,
+    radius: 11,
+    attackRange: 10,
+    noticeRange: 110,
+    giveUpSeconds: 30,
+    gold: 8,
+    experience: 8,
+  },
+  tough: {
+    name: 'Tough monster',
+    health: 240,
+    damage: 18,
+    secondsPerAttack: 1.8,
+    speed: 45,
+    radius: 21,
+    attackRange: 12,
+    noticeRange: 110,
+    giveUpSeconds: 30,
+    gold: 25,
+    experience: 25,
   },
 } satisfies Record<string, MonsterType>;
 

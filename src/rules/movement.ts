@@ -57,7 +57,7 @@ function bodiesNear(world: World, unit: Unit, margin: number): (Point & { radius
       found.push({ x: o.x, y: o.y, radius });
     }
   };
-  for (const h of world.heroes) consider(h, HEROES[h.type].radius);
+  for (const h of world.heroes) if (h.respawnIn === 0) consider(h, HEROES[h.type].radius);
   for (const m of world.monsters) consider(m, MONSTERS[m.type].radius);
   return found;
 }

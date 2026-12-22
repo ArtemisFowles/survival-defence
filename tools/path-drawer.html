@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Path drawer</title>
+<meta name="claude:search" content="A drawing tool for the monster path in a top-down hero defence game. Click corners or drag freehand on a green map, adjust points, and see the length, walking times and any spots where the walls would collide. Copies the path as text. Also a map editor or level editor.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:#17251f;color:#f1efe2;font:16px/1.4 'Trebuchet MS','Segoe UI',system-ui,sans-serif}
+header,footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 16px}
+h1{font-size:22px;margin:0 12px 0 0}
+main{flex:1;min-height:260px;padding:0 16px}
+svg{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
+button{min-height:44px;padding:0 16px;border:0;border-radius:6px;background:#31463b;color:inherit;font:inherit;cursor:pointer}
+button:hover:enabled{background:#3f5a4c}
+button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true]{background:#f1efe2;color:#17251f}
+#copy{background:#d8a72f;color:#1d1705;font-weight:bold}
+:focus-visible{outline:3px solid #8fc7ee;outline-offset:2px}
+#facts{flex:1 1 320px;margin:0}
+#facts b{font-size:20px}
+#problem{flex:1 1 100%;margin:0;color:#ffb4a4}
+#problem:empty{display:none}
+label{flex:1 1 100%;font-size:14px;color:#b4c0b3}
+input{display:block;width:100%;min-height:44px;margin-top:4px;padding:0 10px;border:0;border-radius:6px;background:#0b130f;color:#f1efe2;font:16px ui-monospace,monospace}
+.dot{cursor:grab}
+</style>
+</head>
+<body>
+<header>
+  <h1>Path drawer</h1>
+  <button id="draw" aria-pressed="true">Draw</button>
+  <button id="adjust" aria-pressed="false">Adjust</button>
+  <button id="undo">Undo</button>
+  <button id="clear">Start again</button>
+</header>
+<main><svg id="map" viewBox="0 0 1680 1120" aria-label="Map to draw on"></svg></main>
+<footer>
+  <p id="facts"></p>
+  <button id="copy">Copy path</button>
+  <p id="problem" role="status"></p>
+  <label for="out">Paste this into the chat with Claude<input id="out" readonly></label>
+</footer>
+<script>
+{
+const W=1680,H=1120,WIDTH=140,WALLS=36,TARGET=5080,KEY='path-drawer-1';
+const $=id=>document.getElementById(id),map=$('map');
+let pts=[],past=[],mode='draw',stroke=null,held=-1,cursor=null;
+try{pts=JSON.parse(localStorage.getItem(KEY))||[]}catch{}
+if(!Array.isArray(pts)||!pts.every(p=>Array.isArray(p)&&p.every(Number.isFinite)))pts=[];
+
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const length=p=>p.slice(1).reduce((s,q,i)=>s+dist(q,p[i]),0);
+const remember=()=>{past.push(JSON.stringify(pts));if(past.length>100)past.shift()};
+
+// Monsters walk in from off the map, so the start sits just outside the nearest edge.
+function toEdge([x,y]){
+  const d=[x,W-x,y,H-y],i=d.indexOf(Math.min(...d));
+  return[[-30,y],[W+30,y],[x,-30],[x,H+30]][i];
+}
+function inMap([x,y]){const m=WIDTH/2+18;return[Math.min(W-m,Math.max(m,x)),Math.min(H-m,Math.max(m,y))]}
+
+// Freehand wobble is reduced to the fewest straight pieces within `slack` pixels.
+function simplify(p,slack){
+  if(p.length<3)return p;
+  const a=p[0],b=p.at(-1),L=dist(a,b)||1;let far=0,at=0;
+  p.forEach((q,i)=>{const d=dist(a,b)<1?dist(a,q):Math.abs((b[0]-a[0])*(a[1]-q[1])-(a[0]-q[0])*(b[1]-a[1]))/L;if(d>far){far=d;at=i}});
+  return far<=slack?[a,b]:[...simplify(p.slice(0,at+1),slack).slice(0,-1),...simplify(p.slice(at),slack)];
+}
+
+// Places where two parts of the path come so close that their walls would run into each other.
+function clashes(p){
+  const s=[];let run=0;
+  for(let i=1;i<p.length;i++){const L=dist(p[i-1],p[i]),n=Math.max(1,Math.ceil(L/20));
+    for(let k=i>1?1:0;k<=n;k++)s.push([p[i-1][0]+(p[i][0]-p[i-1][0])*k/n,p[i-1][1]+(p[i][1]-p[i-1][1])*k/n,run+L*k/n]);run+=L}
+  const bad=new Set;
+  for(let i=0;i<s.length;i++)for(let j=i+1;j<s.length;j++)
+    if(s[j][2]-s[i][2]>280&&dist(s[i],s[j])<WIDTH+WALLS-8){bad.add(i);bad.add(j)}
+  return[...bad].map(i=>s[i]);
+}
+
+const line=(p,c,w,x='')=>`<polyline points="${p.map(q=>q.map(Math.round).join()).join(' ')}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" ${x}/>`;
+const text=(x,y,t,s=30,c='#f1efe2')=>`<text x="${x}" y="${y}" text-anchor="middle" font-size="${s}" font-weight="bold" fill="${c}">${t}</text>`;
+
+function show(){
+  const live=stroke?[...pts,...stroke]:pts;
+  let h=`<rect width="${W}" height="${H}" fill="#3d6b48"/>`;
+  if(live.length>1){
+    h+=line(live,'#5d5a55',WIDTH+36)+line(live,'#8b877d',WIDTH+24)+line(live,'#c2a872',WIDTH);
+    const g=live.at(-1);
+    h+=`<circle cx="${g[0]}" cy="${g[1]}" r="46" fill="#4a4238" stroke="#f1efe2" stroke-width="5"/>`+text(g[0],g[1]+9,'Goal',26);
+  }
+  const bad=stroke||live.length<2?[]:clashes(live);
+  h+=bad.map(b=>`<circle cx="${b[0]}" cy="${b[1]}" r="16" fill="#e2412b" opacity=".75"/>`).join('');
+  if(live.length>1)h+=line(live,'#7a6335',4,'stroke-dasharray="4 16"');
+  if(mode==='draw'&&!stroke&&pts.length&&cursor)h+=line([pts.at(-1),inMap(cursor)],'#fff',5,'opacity=".55" stroke-dasharray="14 14"');
+  if(mode==='adjust'){
+    pts.forEach((p,i)=>{if(i)h+=`<circle class="dot" data-mid="${i}" cx="${(p[0]+pts[i-1][0])/2}" cy="${(p[1]+pts[i-1][1])/2}" r="15" fill="#fff" opacity=".45"/>`});
+    pts.forEach((p,i)=>{const[x,y]=i?p:[Math.min(W-16,Math.max(16,p[0])),Math.min(H-16,Math.max(16,p[1]))];h+=`<circle class="dot" data-i="${i}" cx="${x}" cy="${y}" r="21" fill="#3f8fd0" stroke="#fff" stroke-width="5"/>`});
+  }
+  if(!live.length)h+=text(W/2,H/2-30,'Start at an edge, where monsters come in',46)+text(W/2,H/2+30,'Click corner by corner, or hold and drag. The last point is the goal.',32);
+  else if(live.length===1){const p=toEdge(live[0]);h+=`<circle cx="${Math.min(W,Math.max(0,p[0]))}" cy="${Math.min(H,Math.max(0,p[1]))}" r="40" fill="#c2a872"/>`}
+  map.innerHTML=h;
+  map.style.cursor=mode==='draw'?'crosshair':'default';
+
+  const L=length(live);
+  $('facts').innerHTML=L?`<b>${(L/2540).toFixed(1)} times</b> the old path. You asked for 2. A standard monster would take ${Math.round(L/70)} seconds to walk it, your hero ${Math.round(L/180)}.`:'Aim for about 2 times the old path.';
+  $('problem').textContent=bad.length?'The walls collide at the red spots. Move those parts further apart, or make the bend gentler.':'';
+  $('out').value=pts.length>1?'Path: '+pts.map(p=>p.map(Math.round).join()).join(' '):'';
+  $('copy').disabled=pts.length<2;$('undo').disabled=!past.length;$('clear').disabled=!pts.length;
+  $('draw').setAttribute('aria-pressed',mode==='draw');$('adjust').setAttribute('aria-pressed',mode==='adjust');
+  try{localStorage.setItem(KEY,JSON.stringify(pts))}catch{}
+}
+
+const at=e=>{const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(map.getScreenCTM().inverse());return[p.x,p.y]};
+let down=null;
+map.addEventListener('pointerdown',e=>{
+  if(e.button)return;
+  const p=at(e);map.setPointerCapture(e.pointerId);
+  if(mode==='draw'){remember();down=p;stroke=[pts.length?inMap(p):toEdge(p)]}
+  else{const d=e.target.dataset;
+    if(d.mid){remember();held=+d.mid;pts.splice(held,0,inMap(p))}
+    else if(d.i){remember();held=+d.i}}
+  show();
+});
+map.addEventListener('pointermove',e=>{
+  const p=at(e);cursor=p;
+  if(stroke){if(dist(stroke.at(-1),p)>8&&dist(down,p)>14)stroke.push(inMap(p))}
+  else if(held>=0)pts[held]=held?inMap(p):toEdge(p);
+  show();
+});
+function finish(){
+  if(stroke){pts.push(...simplify(stroke,16));stroke=null}
+  else if(held>0){const p=pts[held],near=[pts[held-1],pts[held+1]].some(q=>q&&dist(p,q)<24);if(near&&pts.length>2)pts.splice(held,1)}
+  held=-1;down=null;show();
+}
+map.addEventListener('pointerup',finish);
+map.addEventListener('pointercancel',finish);
+map.addEventListener('pointerleave',()=>{cursor=null;if(!stroke&&held<0)show()});
+$('draw').onclick=()=>{mode='draw';show()};
+$('adjust').onclick=()=>{mode='adjust';show()};
+$('undo').onclick=()=>{if(past.length)pts=JSON.parse(past.pop());show()};
+$('clear').onclick=()=>{remember();pts=[];mode='draw';show()};
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();$('undo').click()}});
+$('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText($('out').value);$('copy').textContent='Copied'}
+  catch{$('out').focus();$('out').select();$('copy').textContent='Press Ctrl+C'}
+  setTimeout(()=>$('copy').textContent='Copy path',2000);
+};
+show();
+}
+</script>
+</body>
+</html>

@@ -37,11 +37,22 @@ export function nearestFit(level: Level, p: Point, radius: number): Point {
 
 /** Whether a unit could go straight from a to b without meeting a wall. */
 export function clearLine(level: Level, a: Point, b: Point, radius: number): boolean {
+  // Nothing can be in the way between two places on the same straight stretch.
+  const room = roomEachSide(level, radius) + ROUNDING;
+  for (let i = 0; i < level.path.length - 1; i++) {
+    if (gapTo(level, i, a) <= room && gapTo(level, i, b) <= room) return true;
+  }
   const checks = Math.ceil(distance(a, b) / 8);
   for (let i = 1; i <= checks; i++) {
     if (!fits(level, pointAlong(a, b, i / checks), radius)) return false;
   }
   return true;
+}
+
+function gapTo(level: Level, stretch: number, p: Point): number {
+  const a = level.path[stretch]!;
+  const b = level.path[stretch + 1]!;
+  return distance(p, pointAlong(a, b, progressAlong(p, a, b)));
 }
 
 /** A point beside path point `index`, `lane` pixels to one side of the centre line. */

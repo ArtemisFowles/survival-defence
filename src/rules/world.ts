@@ -1,4 +1,5 @@
 import { LEVEL, type Level, type Point } from '../data/level';
+import { WAVE_TIMING, WAVES, type Wave } from '../data/waves';
 import { HEROES, type HeroTypeId, type MonsterTypeId } from '../data/units';
 
 export const TICKS_PER_SECOND = 30;
@@ -19,6 +20,9 @@ export type GameEvent =
   | { type: 'hit'; attackerId: number; targetId: number; damage: number }
   | { type: 'monsterKilled'; monsterId: number; x: number; y: number }
   | { type: 'leak'; monsterId: number }
+  | { type: 'waveStarted'; wave: number }
+  | { type: 'levelUp'; heroId: number; level: number }
+  | { type: 'gameOver'; result: 'won' | 'lost' }
   | { type: 'heroDied'; heroId: number; x: number; y: number }
   | { type: 'heroReturned'; heroId: number };
 
@@ -45,6 +49,11 @@ export interface Hero extends Unit {
   autoTargetId: number | null;
   /** Ticks until return. 0 when alive. */
   respawnIn: number;
+  level: number;
+  /** Experience towards the next level. */
+  experience: number;
+  gold: number;
+  deaths: number;
 }
 
 export type MonsterMood =
@@ -54,6 +63,8 @@ export type MonsterMood =
 
 export interface Monster extends Unit {
   type: MonsterTypeId;
+  /** Multiplier on health and damage, from its wave. */
+  strength: number;
   /** Index of the path point it is walking towards. */
   nextPoint: number;
   /** Pixels to one side of the path's centre line that it walks along. */
@@ -64,28 +75,40 @@ export interface Monster extends Unit {
 /** The whole state of a game: plain data, so it can be copied, saved or sent. */
 export interface World {
   level: Level;
+  waves: Wave[];
+  status: 'playing' | 'won' | 'lost';
   tick: number;
   rngState: number;
   nextId: number;
+  /** Waves started so far, so also the number of the current wave. */
+  wave: number;
+  /** Monsters of the current wave still to appear, in order. */
+  toSpawn: MonsterTypeId[];
+  /** Ticks until the next monster, or until the next wave when `toSpawn` is empty. */
   nextSpawnIn: number;
   heroes: Hero[];
   monsters: Monster[];
   kills: number;
   leaks: number;
+  lives: number;
 }
 
 export function goalOf(level: Level): Point {
   return level.path[level.path.length - 1]!;
 }
 
-export function createWorld(seed: number, level: Level = LEVEL): World {
+export function createWorld(seed: number, level: Level = LEVEL, waves: Wave[] = WAVES): World {
   const goal = goalOf(level);
   return {
     level,
+    waves,
+    status: 'playing',
     tick: 0,
     rngState: seed | 0,
     nextId: 2,
-    nextSpawnIn: toTicks(level.trickle.firstAfterSeconds),
+    wave: 0,
+    toSpawn: [],
+    nextSpawnIn: toTicks(WAVE_TIMING.firstWaveAfterSeconds),
     heroes: [
       {
         id: 1,
@@ -98,10 +121,15 @@ export function createWorld(seed: number, level: Level = LEVEL): World {
         order: { type: 'idle', post: { ...goal } },
         autoTargetId: null,
         respawnIn: 0,
+        level: 1,
+        experience: 0,
+        gold: 0,
+        deaths: 0,
       },
     ],
     monsters: [],
     kills: 0,
     leaks: 0,
+    lives: level.lives,
   };
 }

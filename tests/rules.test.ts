@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { LEVEL, type Level } from '../src/data/level';
-import { HEROES, MONSTERS } from '../src/data/units';
+import { experienceForNextLevel } from '../src/data/levelling';
+import { HEROES, MONSTERS, type MonsterTypeId } from '../src/data/units';
+import { WAVE_TIMING, WAVES, type Wave } from '../src/data/waves';
 import { distance } from '../src/rules/geometry';
-import { fits } from '../src/rules/terrain';
+import { fits, lanePoint } from '../src/rules/terrain';
 import { step } from '../src/rules/step';
 import {
   createWorld,
@@ -16,17 +18,34 @@ import {
 const H = HEROES.melee;
 const M = MONSTERS.standard;
 
-/** A level where nothing spawns by itself, so each test sets up its own monsters. */
-const QUIET: Level = { ...LEVEL, trickle: { ...LEVEL.trickle, firstAfterSeconds: 99999 } };
+/** Fixed ground for tests, so redrawing the real map does not break them. */
+const GROUND: Level = {
+  ...LEVEL,
+  width: 1200,
+  height: 800,
+  path: [
+    { x: 600, y: -30 },
+    { x: 600, y: 110 },
+    { x: 150, y: 110 },
+    { x: 150, y: 350 },
+    { x: 1050, y: 350 },
+    { x: 1050, y: 590 },
+    { x: 600, y: 590 },
+    { x: 600, y: 710 },
+  ],
+};
 
 function quietWorld(): World {
-  return createWorld(1, QUIET);
+  const world = createWorld(1, GROUND);
+  world.nextSpawnIn = Infinity; // Nothing appears by itself; tests add their own monsters.
+  return world;
 }
 
 function addMonster(world: World, x: number, y: number, nextPoint = 4): Monster {
   const monster: Monster = {
     id: world.nextId++,
     type: 'standard',
+    strength: 1,
     x,
     y,
     health: M.health,
@@ -144,8 +163,9 @@ describe('walls and blocking', () => {
   });
 
   it('a crowd stays inside the walls and never overlaps', () => {
-    const world = createWorld(3);
-    world.level = { ...LEVEL, trickle: { ...LEVEL.trickle, minGapSeconds: 0.6, maxGapSeconds: 1 } };
+    const world = createWorld(3, GROUND, [
+      { monsters: { standard: 70 }, secondsBetween: 0.8, strength: 1 },
+    ]);
     const hero = world.heroes[0]!;
     hero.health = 99999;
     step(world, [move(600, 350)]);
@@ -238,7 +258,7 @@ describe('monsters', () => {
     for (const lane of [-56, 0, 56]) {
       const world = quietWorld();
       world.heroes[0]!.respawnIn = 99999; // Out of the way.
-      const start = LEVEL.path[0]!;
+      const start = GROUND.path[0]!;
       addMonster(world, start.x - lane, start.y, 1).lane = lane;
       const events = run(world, 45);
       expect(world).toMatchObject({ leaks: 1, kills: 0, monsters: [] });
@@ -257,7 +277,7 @@ describe('monsters', () => {
     expect(inside.mood.type).toBe('chase');
 
     const walled = quietWorld();
-    walled.level = { ...QUIET, pathWidth: 200 }; // Thin walls, so range alone would reach.
+    walled.level = { ...GROUND, pathWidth: 200 }; // Thin walls, so range alone would reach.
     placeHero(walled, 400, 270);
     const behind = addMonster(walled, 400, 190, 2);
     step(walled, [{ type: 'stop', heroId: 1 }]);
@@ -325,7 +345,7 @@ describe('hero death', () => {
     run(world, LEVEL.heroRespawnSeconds - 0.1);
     expect(hero.health).toBe(0);
     run(world, 0.1);
-    expect(hero).toMatchObject({ ...LEVEL.path.at(-1), health: H.health, respawnIn: 0 });
+    expect(hero).toMatchObject({ ...GROUND.path.at(-1), health: H.health, respawnIn: 0 });
   });
 
   it('ignores commands while dead, and monsters go back to walking', () => {
@@ -339,31 +359,194 @@ describe('hero death', () => {
   });
 });
 
-describe('the trickle', () => {
-  it('starts on time and keeps to the gaps in the data', () => {
-    const world = createWorld(7);
-    const { firstAfterSeconds, minGapSeconds, maxGapSeconds } = LEVEL.trickle;
-    const spawnTicks: number[] = [];
-    let lastId = world.nextId;
-    while (spawnTicks.length < 40) {
-      step(world);
-      if (world.nextId > lastId) spawnTicks.push(world.tick);
-      lastId = world.nextId;
+describe('the real map', () => {
+  it.each(['standard', 'fast', 'tough'] as const)('%s monsters reach the goal in every lane', (type) => {
+    for (const lane of [-1, 0, 1]) {
+      const world = createWorld(1);
+      world.nextSpawnIn = Infinity;
+      world.heroes[0]!.respawnIn = Infinity;
+      const side = lane * (LEVEL.pathWidth / 2 - MONSTERS[type].radius);
+      const start = lanePoint(LEVEL, 0, side);
+      Object.assign(addMonster(world, start.x, start.y, 1), { type, lane: side });
+      const length = LEVEL.path.slice(1).reduce((sum, p, i) => sum + distance(p, LEVEL.path[i]!), 0);
+      run(world, (length / MONSTERS[type].speed) * 1.2);
+      expect(world.leaks).toBe(1);
     }
-    expect(spawnTicks[0]).toBe(toTicks(firstAfterSeconds));
-    const gaps = spawnTicks.slice(1).map((t, i) => t - spawnTicks[i]!);
-    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(toTicks(minGapSeconds));
-    expect(Math.max(...gaps)).toBeLessThanOrEqual(toTicks(maxGapSeconds));
-    expect(new Set(gaps).size).toBeGreaterThan(5);
   });
 
-  it('plays out identically from the same seed and commands', () => {
+  it('the hero can walk from the goal to the start', () => {
+    const world = createWorld(1);
+    world.nextSpawnIn = Infinity;
+    const start = LEVEL.path[0]!;
+    run(world, 60, [move(start.x, start.y)]);
+    expect(distance(world.heroes[0]!, start)).toBeLessThan(60);
+  });
+});
+
+describe('a curved, hand-drawn path', () => {
+  const CURVED: Level = {
+    ...LEVEL,
+    path: [
+      [840, -30], [840, 110], [120, 110], [120, 350], [1560, 350], [1560, 400], [1560, 620],
+      [1387, 685], [1257, 680], [888, 550], [780, 566], [477, 686], [368, 685], [260, 649],
+    ].map(([x, y]) => ({ x: x!, y: y! })),
+  };
+
+  it('every monster in a mixed crowd stays inside and gets to the goal', () => {
+    const world = createWorld(2, CURVED, [
+      { monsters: { standard: 16, fast: 16, tough: 10 }, secondsBetween: 0.8, strength: 1 },
+    ]);
+    world.heroes[0]!.respawnIn = Infinity;
+    for (let i = 0; i < toTicks(180) && world.status === 'playing'; i++) {
+      step(world);
+      const radius = (m: Monster) => MONSTERS[m.type].radius;
+      expect(world.monsters.every((m) => fits(CURVED, m, radius(m)))).toBe(true);
+    }
+    expect(world).toMatchObject({ status: 'won', leaks: 42 });
+  });
+
+  it('the hero can walk all of it', () => {
+    const world = createWorld(1, CURVED);
+    world.nextSpawnIn = Infinity;
+    run(world, 40, [move(840, 60)]);
+    expect(world.heroes[0]).toMatchObject({ x: 840, y: 60 });
+  });
+});
+
+describe('waves', () => {
+  const TWO: Wave[] = [
+    { monsters: { standard: 2, fast: 1 }, secondsBetween: 2, strength: 1 },
+    { monsters: { tough: 1 }, secondsBetween: 1, strength: 1.5 },
+  ];
+
+  it('come on a timer, 20 seconds after the last monster of the one before', () => {
+    const world = createWorld(1, GROUND, TWO);
+    const spawns: number[] = [];
+    const starts: number[] = [];
+    let lastId = world.nextId;
+    for (let i = 0; i < toTicks(40); i++) {
+      if (step(world).some((e) => e.type === 'waveStarted')) starts.push(world.tick / 30);
+      if (world.nextId > lastId) spawns.push(world.tick / 30);
+      lastId = world.nextId;
+    }
+    const first = WAVE_TIMING.firstWaveAfterSeconds;
+    expect(spawns).toEqual([first, first + 2, first + 4, first + 4 + WAVE_TIMING.breakSeconds]);
+    expect(starts).toEqual([spawns[0], spawns[3]]);
+    expect(world.wave).toBe(2);
+  });
+
+  it('send exactly the monsters listed, at the strength listed', () => {
+    const world = createWorld(1, GROUND, TWO);
+    run(world, 15);
+    expect(world.monsters.map((m) => m.type).sort()).toEqual(['fast', 'standard', 'standard']);
+    run(world, 20);
+    expect(world.monsters.find((m) => m.type === 'tough')?.health).toBe(MONSTERS.tough.health * 1.5);
+  });
+
+  it('there are ten, each worth more than the last', () => {
+    expect(WAVES).toHaveLength(10);
+    const toughness = WAVES.map((w) =>
+      Object.entries(w.monsters).reduce(
+        (sum, [type, n]) => sum + n * MONSTERS[type as MonsterTypeId].health * w.strength,
+        0,
+      ),
+    );
+    expect(toughness).toEqual([...toughness].sort((a, b) => a - b));
+  });
+
+  it('play out identically from the same seed and commands', () => {
     const play = (seed: number) => {
       const world = createWorld(seed);
-      run(world, 90, [{ type: 'attackMove', heroId: 1, x: 600, y: 350 }]);
+      run(world, 60, [{ type: 'attackMove', heroId: 1, ...LEVEL.path[1]! }]);
       return world;
     };
     expect(play(5)).toEqual(play(5));
     expect(play(5)).not.toEqual(play(6));
+  });
+});
+
+describe('winning and losing', () => {
+  const ONE: Wave[] = [{ monsters: { standard: 1 }, secondsBetween: 1, strength: 1 }];
+
+  it('a leak costs one life, and the game is lost at none', () => {
+    const world = quietWorld();
+    expect(world.lives).toBe(50);
+    world.heroes[0]!.respawnIn = Infinity;
+    addMonster(world, 600, 650, 7);
+    run(world, 2);
+    expect(world).toMatchObject({ lives: 49, status: 'playing' });
+    world.lives = 1;
+    addMonster(world, 600, 650, 7);
+    expect(run(world, 2)).toContainEqual({ type: 'gameOver', result: 'lost' });
+    expect(world).toMatchObject({ lives: 0, status: 'lost' });
+  });
+
+  it('is won once the last wave is out and nothing is left alive', () => {
+    const world = createWorld(1, GROUND, ONE);
+    run(world, 11);
+    expect(world.status).toBe('playing');
+    world.monsters = [];
+    expect(step(world)).toContainEqual({ type: 'gameOver', result: 'won' });
+  });
+
+  it('nothing happens after the end', () => {
+    const world = createWorld(1, GROUND, ONE);
+    world.status = 'lost';
+    expect(run(world, 20)).toEqual([]);
+    expect(world.tick).toBe(0);
+  });
+});
+
+describe('gold and experience', () => {
+  function killOne(world: World, type: MonsterTypeId) {
+    placeHero(world, 600, 350);
+    const monster = addMonster(world, 640, 350);
+    Object.assign(monster, { type, health: 1 });
+    world.heroes[0]!.cooldown = 0;
+    return step(world);
+  }
+
+  it('each kill pays what its type is worth', () => {
+    const world = quietWorld();
+    killOne(world, 'tough');
+    killOne(world, 'fast');
+    const { tough, fast } = MONSTERS;
+    expect(world.heroes[0]).toMatchObject({
+      gold: tough.gold + fast.gold,
+      experience: tough.experience + fast.experience,
+    });
+  });
+
+  it('leaks pay nothing', () => {
+    const world = quietWorld();
+    world.heroes[0]!.respawnIn = Infinity;
+    addMonster(world, 600, 650, 7);
+    run(world, 2);
+    expect(world.heroes[0]).toMatchObject({ gold: 0, experience: 0 });
+  });
+
+  it('a new level heals fully, adds health and damage, and keeps spare experience', () => {
+    const world = quietWorld();
+    const hero = world.heroes[0]!;
+    hero.health = 10;
+    hero.experience = experienceForNextLevel(1) - 3;
+    expect(killOne(world, 'standard')).toContainEqual({ type: 'levelUp', heroId: 1, level: 2 });
+    expect(hero).toMatchObject({
+      level: 2,
+      health: H.health + H.healthPerLevel,
+      experience: M.experience - 3,
+    });
+    const monster = addMonster(world, 640, 350);
+    hero.cooldown = 0;
+    step(world);
+    expect(monster.health).toBe(M.health - H.damage - H.damagePerLevel);
+  });
+
+  it('a hero comes back from death with the health of its level', () => {
+    const world = quietWorld();
+    const hero = world.heroes[0]!;
+    Object.assign(hero, { level: 3, health: 0, respawnIn: 1 });
+    step(world);
+    expect(hero.health).toBe(H.health + 2 * H.healthPerLevel);
   });
 });
