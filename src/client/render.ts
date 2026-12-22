@@ -1,20 +1,22 @@
 import type { Level, Point } from '../data/level';
 import { HEROES, MONSTERS } from '../data/units';
 import { distance } from '../rules/geometry';
-import { goalOf, type GameEvent, type Unit, type World } from '../rules/world';
+import { goalOf, type GameEvent, type Monster, type Unit, type World } from '../rules/world';
 
 const COLOURS = {
   outside: '#17251f',
   grass: '#3d6b48',
   tuft: '#467852',
-  pathEdge: '#8f7a50',
+  wall: '#5d5a55',
+  wallTop: '#8b877d',
   path: '#c2a872',
   goal: '#f1efe2',
   goalRing: '#4a4238',
   hero: '#3f8fd0',
   heroDark: '#1f4f7a',
   steel: '#eef2f2',
-  monster: '#b8433a',
+  monster: '#8d4a5e',
+  chasing: '#d8432f',
   monsterDark: '#6e211d',
   good: '#74d680',
   bad: '#ff6b57',
@@ -204,8 +206,10 @@ export class Renderer {
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     for (const [colour, width] of [
-      [COLOURS.pathEdge, 62],
-      [COLOURS.path, 52],
+      [COLOURS.wall, level.pathWidth + 36],
+      [COLOURS.wallTop, level.pathWidth + 24],
+      [COLOURS.wall, level.pathWidth + 6],
+      [COLOURS.path, level.pathWidth],
     ] as const) {
       ctx.strokeStyle = colour;
       ctx.lineWidth = width;
@@ -220,10 +224,10 @@ export class Renderer {
     ctx.strokeStyle = COLOURS.goal;
     ctx.lineWidth = 5;
     ctx.stroke();
-    ctx.fillStyle = COLOURS.goal;
+    ctx.fillStyle = COLOURS.goalRing;
     ctx.font = 'bold 17px "Trebuchet MS", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('Goal', goal.x, goal.y + level.goalRadius + 24);
+    ctx.fillText('Goal', goal.x, goal.y + level.goalRadius + 19);
   }
 
   private drawHero(hero: Unit, alpha: number): void {
@@ -247,7 +251,7 @@ export class Renderer {
     });
   }
 
-  private drawMonster(m: Unit, stats: { radius: number }, alpha: number, hovered: boolean): void {
+  private drawMonster(m: Monster, stats: { radius: number }, alpha: number, hovered: boolean): void {
     const { ctx } = this;
     const { radius } = stats;
     this.withUnit(m, alpha, Math.PI / 2, () => {
@@ -265,7 +269,9 @@ export class Renderer {
         ctx.lineTo(radius * 0.8, side * radius * 0.3);
         ctx.fill();
       }
-      this.body(radius, this.flashing(m.id) ? COLOURS.flash : COLOURS.monster, COLOURS.monsterDark);
+      // Brighter while chasing, so you can see who is after you.
+      const colour = m.mood.type === 'chase' ? COLOURS.chasing : COLOURS.monster;
+      this.body(radius, this.flashing(m.id) ? COLOURS.flash : colour, COLOURS.monsterDark);
       ctx.fillStyle = '#ffe9a8';
       for (const side of [-1, 1]) {
         this.circle(radius * 0.45, side * radius * 0.38, 3);

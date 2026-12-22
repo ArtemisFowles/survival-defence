@@ -34,6 +34,8 @@ export interface Unit extends Point {
   health: number;
   /** Ticks until this unit can attack again. */
   cooldown: number;
+  /** Which way it last went round an obstacle: 1 or -1. */
+  detourSide: number;
 }
 
 export interface Hero extends Unit {
@@ -47,13 +49,15 @@ export interface Hero extends Unit {
 
 export type MonsterMood =
   | { type: 'walk' }
-  | { type: 'fight'; heroId: number; from: Point }
-  | { type: 'return'; to: Point };
+  /** Fixed on a hero. `lostFor` counts ticks since that hero was last in range. */
+  | { type: 'chase'; heroId: number; lostFor: number };
 
 export interface Monster extends Unit {
   type: MonsterTypeId;
   /** Index of the path point it is walking towards. */
   nextPoint: number;
+  /** Pixels to one side of the path's centre line that it walks along. */
+  lane: number;
   mood: MonsterMood;
 }
 
@@ -90,6 +94,7 @@ export function createWorld(seed: number, level: Level = LEVEL): World {
         y: goal.y,
         health: HEROES.melee.health,
         cooldown: 0,
+        detourSide: 1,
         order: { type: 'idle', post: { ...goal } },
         autoTargetId: null,
         respawnIn: 0,

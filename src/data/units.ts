@@ -19,12 +19,10 @@ export interface HeroType extends UnitStats {
 }
 
 export interface MonsterType extends UnitStats {
-  /** Turns to fight a hero who comes within this distance. */
+  /** Starts chasing a hero who comes within this distance. */
   noticeRange: number;
-  /** Gives up when the hero gets further away than this. */
-  loseRange: number;
-  /** Gives up when dragged this far from where the chase began. */
-  chaseLimit: number;
+  /** Stops chasing once the hero has been out of notice range for this long without a break. */
+  giveUpSeconds: number;
 }
 
 export const HEROES = {
@@ -50,8 +48,7 @@ export const MONSTERS = {
     radius: 14,
     attackRange: 10,
     noticeRange: 110,
-    loseRange: 170,
-    chaseLimit: 200,
+    giveUpSeconds: 30,
   },
 } satisfies Record<string, MonsterType>;
 

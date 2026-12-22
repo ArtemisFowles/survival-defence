@@ -1,10 +1,11 @@
 import type { Point } from '../data/level';
 import { HEROES, MONSTERS, type UnitStats } from '../data/units';
-import { distance, pointAlong, progressAlong, stepTowards } from './geometry';
+import { distance } from './geometry';
+import { walkTowards } from './movement';
 import { nextRandom } from './random';
+import { clearLine, laneOf, lanePoint, nearestFit, nearestStretch, roomEachSide } from './terrain';
 import {
   goalOf,
-  TICKS_PER_SECOND,
   toTicks,
   type Command,
   type GameEvent,
@@ -23,7 +24,6 @@ export function step(world: World, commands: readonly Command[] = []): GameEvent
   for (const hero of world.heroes) updateHero(world, hero, events);
   for (const monster of world.monsters) updateMonster(world, monster, events);
   world.monsters = world.monsters.filter((m) => m.health > 0);
-  spreadMonsters(world);
   return events;
 }
 
@@ -36,7 +36,7 @@ function applyCommand(world: World, command: Command): void {
     case 'move':
     case 'attackMove': {
       if (!Number.isFinite(command.x) || !Number.isFinite(command.y)) return;
-      hero.order = { type: command.type, to: insideMap(world, HEROES[hero.type].radius, command) };
+      hero.order = { type: command.type, to: reachable(world, HEROES[hero.type].radius, command) };
       break;
     }
     case 'attack':
@@ -50,11 +50,13 @@ function applyCommand(world: World, command: Command): void {
   hero.autoTargetId = null;
 }
 
-function insideMap(world: World, margin: number, p: Point): Point {
-  return {
+/** The nearest place to a click that is on the map and between the walls. */
+export function reachable(world: World, margin: number, p: Point): Point {
+  const onMap = {
     x: Math.min(world.level.width - margin, Math.max(margin, p.x)),
     y: Math.min(world.level.height - margin, Math.max(margin, p.y)),
   };
+  return nearestFit(world.level, onMap, margin);
 }
 
 function goIdle(hero: Hero): void {
@@ -65,15 +67,17 @@ function goIdle(hero: Hero): void {
 
 function spawnMonsters(world: World): void {
   if (--world.nextSpawnIn > 0) return;
-  const { trickle, path } = world.level;
-  const start = path[0]!;
+  const { trickle } = world.level;
+  const stats = MONSTERS[trickle.monster];
+  const lane = (nextRandom(world) * 2 - 1) * roomEachSide(world.level, stats.radius);
   world.monsters.push({
     id: world.nextId++,
     type: trickle.monster,
-    x: start.x,
-    y: start.y,
-    health: MONSTERS[trickle.monster].health,
+    ...lanePoint(world.level, 0, lane),
+    health: stats.health,
     cooldown: 0,
+    detourSide: 1,
+    lane,
     nextPoint: 1,
     mood: { type: 'walk' },
   });
@@ -89,6 +93,7 @@ function inReach(attacker: Unit, a: UnitStats, target: Unit, t: UnitStats): bool
 
 /** Closes in on the target, then hits it as often as the attack speed allows. */
 function fight(
+  world: World,
   attacker: Unit,
   a: UnitStats,
   target: Unit,
@@ -96,7 +101,7 @@ function fight(
   events: GameEvent[],
 ): void {
   if (!inReach(attacker, a, target, t)) {
-    stepTowards(attacker, target, a.speed / TICKS_PER_SECOND);
+    walkTowards(world, attacker, a, target);
     return;
   }
   if (attacker.cooldown > 0) return;
@@ -122,7 +127,7 @@ function updateHero(world: World, hero: Hero, events: GameEvent[]): void {
   const order = hero.order;
   switch (order.type) {
     case 'move':
-      if (stepTowards(hero, order.to, stats.speed / TICKS_PER_SECOND)) goIdle(hero);
+      if (walkTowards(world, hero, stats, order.to)) goIdle(hero);
       break;
     case 'attack': {
       const target = findMonster(world, order.targetId);
@@ -133,7 +138,7 @@ function updateHero(world: World, hero: Hero, events: GameEvent[]): void {
     case 'attackMove': {
       const target = chooseTarget(world, hero, hero);
       if (target) heroFights(world, hero, target, events);
-      else if (stepTowards(hero, order.to, stats.speed / TICKS_PER_SECOND)) goIdle(hero);
+      else if (walkTowards(world, hero, stats, order.to)) goIdle(hero);
       break;
     }
     case 'idle': {
@@ -145,21 +150,32 @@ function updateHero(world: World, hero: Hero, events: GameEvent[]): void {
 }
 
 function heroFights(world: World, hero: Hero, target: Monster, events: GameEvent[]): void {
-  fight(hero, HEROES[hero.type], target, MONSTERS[target.type], events);
+  fight(world, hero, HEROES[hero.type], target, MONSTERS[target.type], events);
   if (target.health > 0) return;
   world.kills++;
   events.push({ type: 'monsterKilled', monsterId: target.id, x: target.x, y: target.y });
 }
 
-/** Sticks with the current target while it stays close to `centre`, otherwise takes the nearest. */
+/**
+ * Sticks with the current target while it stays close to `centre`, otherwise takes the nearest.
+ * If the current target is out of reach but another is not, hits that one instead.
+ */
 function chooseTarget(world: World, hero: Hero, centre: Point): Monster | undefined {
-  const range = HEROES[hero.type].noticeRange;
-  const near = (m: Monster) => m.health > 0 && distance(m, centre) <= range;
-  const current = world.monsters.find((m) => m.id === hero.autoTargetId);
-  if (current && near(current)) return current;
-  const target = nearest(hero, world.monsters.filter(near));
+  const stats = HEROES[hero.type];
+  const near = world.monsters.filter(
+    (m) => m.health > 0 && canNotice(world, centre, m, stats.noticeRange),
+  );
+  const handy = near.filter((m) => inReach(hero, stats, m, MONSTERS[m.type]));
+  const isCurrent = (m: Monster) => m.id === hero.autoTargetId;
+  const target =
+    handy.find(isCurrent) ?? nearest(hero, handy) ?? near.find(isCurrent) ?? nearest(hero, near);
   hero.autoTargetId = target?.id ?? null;
   return target;
+}
+
+/** In range, with no wall in between. */
+function canNotice(world: World, from: Point, to: Point, range: number): boolean {
+  return distance(from, to) <= range && clearLine(world.level, from, to, 0);
 }
 
 function findMonster(world: World, id: number): Monster | undefined {
@@ -179,83 +195,54 @@ function nearest<T extends Point>(from: Point, candidates: readonly T[]): T | un
 function updateMonster(world: World, monster: Monster, events: GameEvent[]): void {
   if (monster.health <= 0) return;
   const stats = MONSTERS[monster.type];
-  const speed = stats.speed / TICKS_PER_SECOND;
   if (monster.cooldown > 0) monster.cooldown--;
 
-  const hero = nearest(
-    monster,
-    world.heroes.filter((h) => h.respawnIn === 0),
-  );
-
-  if (monster.mood.type === 'walk' && hero && distance(monster, hero) <= stats.noticeRange) {
-    monster.mood = { type: 'fight', heroId: hero.id, from: { x: monster.x, y: monster.y } };
+  if (monster.mood.type === 'walk') {
+    const hero = nearest(
+      monster,
+      world.heroes.filter((h) => h.respawnIn === 0 && canNotice(world, monster, h, stats.noticeRange)),
+    );
+    if (hero) monster.mood = { type: 'chase', heroId: hero.id, lostFor: 0 };
   }
 
-  if (monster.mood.type === 'fight') {
-    const { heroId, from } = monster.mood;
-    const target = world.heroes.find((h) => h.id === heroId && h.respawnIn === 0);
-    if (
-      target &&
-      distance(monster, target) <= stats.loseRange &&
-      distance(monster, from) <= stats.chaseLimit
-    ) {
-      monsterFights(world, monster, target, events);
-      return;
+  if (monster.mood.type === 'chase') {
+    const { mood } = monster;
+    const hero = world.heroes.find((h) => h.id === mood.heroId && h.respawnIn === 0);
+    if (hero) {
+      mood.lostFor = canNotice(world, monster, hero, stats.noticeRange) ? 0 : mood.lostFor + 1;
+      if (mood.lostFor < toTicks(stats.giveUpSeconds)) {
+        monsterFights(world, monster, hero, events);
+        return;
+      }
     }
-    monster.mood = { type: 'return', to: rejoinPoint(world, monster, from) };
+    resumePath(world, monster, stats.radius);
   }
 
-  if (monster.mood.type === 'return') {
-    // Will not chase again until back on the path, but never takes free hits.
-    if (hero && inReach(monster, stats, hero, HEROES[hero.type])) {
-      monsterFights(world, monster, hero, events);
-      return;
-    }
-    if (stepTowards(monster, monster.mood.to, speed)) monster.mood = { type: 'walk' };
-    return;
+  const { path, goalRadius } = world.level;
+  const last = path.length - 1;
+  const lane = monster.nextPoint === last ? 0 : monster.lane; // All lanes meet at the goal.
+  if (walkTowards(world, monster, stats, lanePoint(world.level, monster.nextPoint, lane))) {
+    monster.nextPoint = Math.min(monster.nextPoint + 1, last);
   }
-
-  if (!stepTowards(monster, world.level.path[monster.nextPoint]!, speed)) return;
-  monster.nextPoint++;
-  if (monster.nextPoint < world.level.path.length) return;
+  if (distance(monster, goalOf(world.level)) > goalRadius) return;
   monster.health = 0; // Removed at the end of the tick. Not a kill.
   world.leaks++;
   events.push({ type: 'leak', monsterId: monster.id });
 }
 
-/** Where to rejoin the path: nearest point to here, but never further back than it had already got. */
-function rejoinPoint(world: World, monster: Monster, from: Point): Point {
-  const a = world.level.path[monster.nextPoint - 1]!;
-  const b = world.level.path[monster.nextPoint]!;
-  return pointAlong(a, b, Math.max(progressAlong(from, a, b), progressAlong(monster, a, b)));
+/** Carries on towards the goal from wherever the chase ended. */
+function resumePath(world: World, monster: Monster, radius: number): void {
+  const { index } = nearestStretch(world.level, monster);
+  const room = roomEachSide(world.level, radius);
+  monster.mood = { type: 'walk' };
+  monster.nextPoint = index + 1;
+  monster.lane = Math.min(room, Math.max(-room, laneOf(world.level, index, monster)));
 }
 
 function monsterFights(world: World, monster: Monster, hero: Hero, events: GameEvent[]): void {
-  fight(monster, MONSTERS[monster.type], hero, HEROES[hero.type], events);
+  fight(world, monster, MONSTERS[monster.type], hero, HEROES[hero.type], events);
   if (hero.health > 0) return;
   hero.respawnIn = toTicks(world.level.heroRespawnSeconds);
   hero.autoTargetId = null;
   events.push({ type: 'heroDied', heroId: hero.id, x: hero.x, y: hero.y });
-}
-
-/** Pushes overlapping monsters apart, so a crowd surrounds the hero instead of stacking up. */
-function spreadMonsters(world: World): void {
-  const list = world.monsters;
-  for (let i = 0; i < list.length; i++) {
-    for (let j = i + 1; j < list.length; j++) {
-      const a = list[i]!;
-      const b = list[j]!;
-      const wanted = MONSTERS[a.type].radius + MONSTERS[b.type].radius;
-      const d = distance(a, b);
-      if (d >= wanted) continue;
-      // Exactly on top of each other: any fixed direction will do.
-      const nx = d > 0 ? (b.x - a.x) / d : 1;
-      const ny = d > 0 ? (b.y - a.y) / d : 0;
-      const push = (wanted - d) / 4;
-      a.x -= nx * push;
-      a.y -= ny * push;
-      b.x += nx * push;
-      b.y += ny * push;
-    }
-  }
 }

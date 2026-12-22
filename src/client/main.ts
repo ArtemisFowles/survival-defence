@@ -1,5 +1,5 @@
 import { HEROES } from '../data/units';
-import { step } from '../rules/step';
+import { reachable, step } from '../rules/step';
 import { createWorld, TICKS_PER_SECOND, type Command } from '../rules/world';
 import { listenForInput } from './input';
 import { Renderer } from './render';
@@ -37,8 +37,11 @@ const input = listenForInput(canvas, {
   send(command) {
     if (paused || myHero().respawnIn > 0) return;
     waiting.push(command);
-    if (command.type === 'move') renderer.mark('moveMark', command);
-    if (command.type === 'attackMove') renderer.mark('attackMark', command);
+    if (command.type === 'move' || command.type === 'attackMove') {
+      // Marks where the hero will really go, which differs for a click on a wall.
+      const spot = reachable(world, HEROES[myHero().type].radius, command);
+      renderer.mark(command.type === 'move' ? 'moveMark' : 'attackMark', spot);
+    }
     if (command.type === 'attack') {
       const target = world.monsters.find((m) => m.id === command.targetId);
       if (target) renderer.mark('attackMark', target);

@@ -1,0 +1,63 @@
+import type { Point } from '../data/level';
+import { HEROES, MONSTERS, type UnitStats } from '../data/units';
+import { distance } from './geometry';
+import { fits, nearestFit, nextWaypoint } from './terrain';
+import { TICKS_PER_SECOND, type Unit, type World } from './world';
+
+/** Turns to try, in degrees, when something is in the way. */
+const DETOURS = [20, 40, 60, 80, 100];
+
+/**
+ * Walks one tick towards a place, round bends and round other units.
+ * Returns true on arrival, or on getting as close as a unit standing there allows.
+ */
+export function walkTowards(world: World, unit: Unit, stats: UnitStats, place: Point): boolean {
+  // A thinner unit against a wall can stand where this one cannot.
+  const to = nearestFit(world.level, place, stats.radius);
+  const waypoint = nextWaypoint(world.level, unit, to, stats.radius);
+  const left = distance(unit, waypoint);
+  if (left === 0) return true;
+  const stride = Math.min(left, stats.speed / TICKS_PER_SECOND);
+  const heading = Math.atan2(waypoint.y - unit.y, waypoint.x - unit.x);
+  const others = bodiesNear(world, unit, stats.radius + stride);
+
+  const tryTurn = (degrees: number): boolean => {
+    const angle = heading + (degrees * Math.PI) / 180;
+    const next = { x: unit.x + Math.cos(angle) * stride, y: unit.y + Math.sin(angle) * stride };
+    if (!fits(world.level, next, stats.radius)) return false;
+    // Units that already overlap may still move apart.
+    for (const o of others) {
+      const gap = distance(next, o);
+      if (gap < o.radius + stats.radius && gap < distance(unit, o)) return false;
+    }
+    unit.x = next.x;
+    unit.y = next.y;
+    return true;
+  };
+
+  if (tryTurn(0)) return waypoint === to && stride === left;
+
+  if (waypoint === to && left <= stats.radius * 2.5) return true;
+  // Keeps going round the same way until that fails, so it does not dither.
+  for (const side of [unit.detourSide, -unit.detourSide]) {
+    for (const degrees of DETOURS) {
+      if (tryTurn(degrees * side)) {
+        unit.detourSide = side;
+        return false;
+      }
+    }
+  }
+  return false; // Hemmed in.
+}
+
+function bodiesNear(world: World, unit: Unit, margin: number): (Point & { radius: number })[] {
+  const found: (Point & { radius: number })[] = [];
+  const consider = (o: Unit, radius: number) => {
+    if (o.id !== unit.id && o.health > 0 && distance(o, unit) < margin + radius) {
+      found.push({ x: o.x, y: o.y, radius });
+    }
+  };
+  for (const h of world.heroes) consider(h, HEROES[h.type].radius);
+  for (const m of world.monsters) consider(m, MONSTERS[m.type].radius);
+  return found;
+}

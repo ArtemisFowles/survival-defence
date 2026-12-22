@@ -10,6 +10,8 @@ export interface Level {
   height: number;
   /** Monsters appear at the first point and leak at the last one. */
   path: Point[];
+  /** Wall to wall. No unit can cross the walls. */
+  pathWidth: number;
   goalRadius: number;
   heroRespawnSeconds: number;
   trickle: {
@@ -27,13 +29,14 @@ export const LEVEL: Level = {
   path: [
     { x: 600, y: -30 },
     { x: 600, y: 110 },
-    { x: 240, y: 110 },
-    { x: 240, y: 310 },
-    { x: 960, y: 310 },
-    { x: 960, y: 520 },
-    { x: 600, y: 520 },
-    { x: 600, y: 690 },
+    { x: 150, y: 110 },
+    { x: 150, y: 350 },
+    { x: 1050, y: 350 },
+    { x: 1050, y: 590 },
+    { x: 600, y: 590 },
+    { x: 600, y: 710 },
   ],
+  pathWidth: 140, // Five standard monsters side by side.
   goalRadius: 46,
   heroRespawnSeconds: 5,
   trickle: {
