@@ -43,11 +43,15 @@ main {
   flex: 1;
   min-height: 0;
 }
-#game {
+#game,
+#overlay {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+}
+#overlay {
+  pointer-events: none;
 }
 #notice {
   position: absolute;
@@ -340,8 +344,9 @@ kbd {
   outline: 0;
 }
 .hero canvas {
-  width: 180px;
-  height: 150px;
+  width: 210px;
+  height: 200px;
+  margin: -14px 0 -12px;
 }
 .hero strong {
   font-size: 28px;

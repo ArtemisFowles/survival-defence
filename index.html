@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <title>Survival defence</title>
-    <meta name="claude:search" content="A top-down hero defence game prototype. One hero guards the end of a winding path with mouse and keyboard, killing monsters before they reach the goal. Simple coloured shapes on a green field, with ten waves, 50 lives, gold and levels. Pick one of two heroes, each with four abilities. Similar in style to survival maps and tower defence games." />
+    <meta name="claude:search" content="A top-down hero defence game prototype. One hero guards the end of a winding path with mouse and keyboard, killing monsters before they reach the goal. A 3D world seen from above and behind the hero, with ten waves, 50 lives, gold and levels. Pick one of two heroes, each with four abilities. Similar in style to survival maps and tower defence games." />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="stylesheet" href="/src/client/style.css" />
   </head>
@@ -18,6 +18,7 @@
     </header>
     <main>
       <canvas id="game" aria-label="Game map"></canvas>
+      <canvas id="overlay" aria-hidden="true"></canvas>
       <canvas id="minimap" aria-label="Map of the whole level"></canvas>
       <div id="helper"></div>
       <aside id="shop" hidden>

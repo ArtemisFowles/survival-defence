@@ -14,8 +14,8 @@ export interface InputHooks {
   heroId: number;
   /** Turns a mouse position into a map position. */
   toMap(mouse: { clientX: number; clientY: number }): Point;
-  /** The monster under a map position, as currently drawn. */
-  monsterAt(p: Point): number | null;
+  /** The monster under the mouse, as currently drawn. */
+  monsterAt(mouse: { clientX: number; clientY: number }): number | null;
   send(command: Command): void;
   /** Deals with an ability. Returns true if a place must now be chosen for it. */
   useAbility(who: Caster, slot: number): boolean;
@@ -23,7 +23,7 @@ export interface InputHooks {
   activeCaster(): Caster;
   switchCaster(): void;
   /** A left-click on the map that was not aiming anything. */
-  click(p: Point): void;
+  click(mouse: { clientX: number; clientY: number }): void;
   togglePause(): void;
   toggleShop(): void;
   closeShop(): void;
@@ -52,6 +52,11 @@ export class Input {
     window.addEventListener('keyup', (e) => this.held.delete(e.key.toLowerCase()));
     // Key releases are not reported while another window is in front.
     window.addEventListener('blur', () => this.held.clear());
+  }
+
+  /** The monster under the mouse. */
+  get hovered(): number | null {
+    return this.mouse && this.hooks.monsterAt(this.mouse);
   }
 
   /** Mouse position on the map. Worked out afresh, as the map moves under the mouse. */
@@ -106,7 +111,7 @@ export class Input {
     const { hooks, aim } = this;
     const { heroId } = hooks;
     const p = hooks.toMap(e);
-    const targetId = hooks.monsterAt(p);
+    const targetId = hooks.monsterAt(e);
     // Ctrl-click is a right-click on a Mac.
     const right = e.button === 2 || (e.button === 0 && e.ctrlKey);
     if (right) {
@@ -114,7 +119,7 @@ export class Input {
       if (targetId !== null) hooks.send({ type: 'attack', heroId, targetId });
       else hooks.send({ type: 'move', heroId, ...p });
     } else if (e.button === 0 && aim === null) {
-      hooks.click(p);
+      hooks.click(e);
     } else if (e.button === 0) {
       if (aim === 'attack' && targetId !== null) {
         this.setAim(null);

@@ -1,6 +1,6 @@
 # Survival defence (working title)
 
-A browser game: control one hero, seen from above, and stop waves of monsters
+A browser game in 3D: control one hero, seen from above and behind, and stop waves of monsters
 reaching your goal. Built one stage at a time. **Stages 1 to 5 are done.** The
 rival team (stage 6) waits until there is multiplayer.
 
@@ -79,5 +79,9 @@ walled and units block each other.
   numbers in `random.ts`. `terrain.ts` has the walls, `movement.ts` the walking,
   `combat.ts` the fighting, `abilities.ts` the casting, `items.ts` the shop and `helper.ts` the helper.
 - `src/client/`: drawing, mouse and keyboard. Reads the world and sends
-  commands; never changes the world directly.
+  commands; never changes the world directly. `render.ts` draws each frame in 3D
+  with [three.js](https://threejs.org). In `scene/`, `models.ts` builds every
+  figure out of simple solids on one shared skeleton, `poses.ts` moves that
+  skeleton (walking, swinging, shooting, falling), `ground.ts` builds the land and
+  `effects.ts` the flashes and rings.
 - `tests/`: tests for the rules.

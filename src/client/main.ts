@@ -3,7 +3,6 @@ import { ITEM_SLOTS } from '../data/items';
 import { experienceForNextLevel } from '../data/levelling';
 import { HEROES, type HeroTypeId } from '../data/units';
 import { abilityIn, whyNotCast } from '../rules/abilities';
-import { distance } from '../rules/geometry';
 import { heroStats } from '../rules/stats';
 import { createWorld, TICKS_PER_SECOND, type Command } from '../rules/world';
 import { whyNotHelp } from '../rules/helper';
@@ -48,10 +47,21 @@ const ui = {
 
 // The seed is chosen out here; inside the rules everything follows from it.
 let world = createWorld(Date.now());
-const renderer = new Renderer(canvas);
+const renderer = startRenderer();
 const minimap = new Minimap(element('minimap') as HTMLCanvasElement);
 const shop = new ShopPanel(element('shop'), element('shop-gold'), element('goods'), HERO_ID, send);
 const itemBar = new ItemBar(element('items'), ITEM_SLOTS, HERO_ID, send);
+
+function startRenderer(): Renderer {
+  try {
+    return new Renderer(canvas, element('overlay') as HTMLCanvasElement);
+  } catch (error) {
+    ui.choose.textContent =
+      'This game needs 3D graphics (WebGL), which this browser has turned off or does not have. Try another browser, or turn on hardware acceleration in its settings.';
+    throw error;
+  }
+}
+
 let waiting: Command[] = [];
 let paused = false;
 /** The game waits while a hero is being chosen. */
@@ -68,7 +78,7 @@ const alpha = () => unspent / TICK_SECONDS;
 const input = new Input(canvas, {
   heroId: HERO_ID,
   toMap: (e) => renderer.toMap(e),
-  monsterAt: (p) => renderer.monsterAt(world, p, alpha()),
+  monsterAt: (mouse) => renderer.monsterAt(world, mouse, alpha()),
   send,
   activeCaster,
   switchCaster() {
@@ -96,8 +106,8 @@ const input = new Input(canvas, {
     }
     return false;
   },
-  click(p) {
-    if (distance(p, world.level.shop) < 60) toggleShop();
+  click(mouse) {
+    if (renderer.overShop(mouse)) toggleShop();
   },
   toggleShop,
   closeShop: () => shop.toggle(false),
@@ -223,8 +233,7 @@ function frame(now: number): void {
     renderer.afterTick(world, events);
     if (events.some((e) => e.type === 'gameOver')) showEnd();
   }
-  const hovered = input.pointer && renderer.monsterAt(world, input.pointer, alpha());
-  renderer.draw(world, alpha(), dt, hovered, aimPreview());
+  renderer.draw(world, alpha(), dt, input.hovered, aimPreview());
   minimap.draw(world, renderer.view());
   updateText();
   requestAnimationFrame(frame);

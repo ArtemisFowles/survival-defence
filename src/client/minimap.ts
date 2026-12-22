@@ -1,12 +1,6 @@
 import type { Level, Point } from '../data/level';
 import { goalOf, type World } from '../rules/world';
 
-/** The part of the map on screen, in map pixels. */
-export interface View extends Point {
-  width: number;
-  height: number;
-}
-
 /** The whole map in the corner: red dots for monsters, blue for heroes. */
 export class Minimap {
   private readonly ctx: CanvasRenderingContext2D;
@@ -25,7 +19,8 @@ export class Minimap {
     };
   }
 
-  draw(world: World, view: View): void {
+  /** `view` is the outline of the ground now on screen. */
+  draw(world: World, view: readonly Point[]): void {
     const { canvas, ctx } = this;
     const ratio = window.devicePixelRatio || 1;
     const w = Math.round(canvas.clientWidth * ratio);
@@ -57,7 +52,10 @@ export class Minimap {
     }
     ctx.strokeStyle = '#fffc';
     ctx.lineWidth = 1.5 * ratio;
-    ctx.strokeRect(view.x * scale, view.y * scale, view.width * scale, view.height * scale);
+    ctx.beginPath();
+    for (const p of view) ctx.lineTo(p.x * scale, p.y * scale);
+    ctx.closePath();
+    ctx.stroke();
   }
 }
 
