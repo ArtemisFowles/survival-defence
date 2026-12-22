@@ -3,6 +3,15 @@ export interface Point {
   y: number;
 }
 
+export type Stock = 'basic' | 'grand';
+
+/** Heroes can trade within `range` of it. */
+export interface Shop extends Point {
+  range: number;
+  /** Which items it sells. */
+  stock: Stock;
+}
+
 export interface Level {
   width: number;
   height: number;
@@ -20,8 +29,7 @@ export interface Level {
   padRadius: number;
   /** Where the helper stands: off the path, out of reach. */
   helperSpot: Point;
-  /** Heroes can trade within `range` of it. */
-  shop: Point & { range: number };
+  shops: Shop[];
   /** Wall to wall. No unit can cross the walls. */
   pathWidth: number;
   goalRadius: number;
@@ -42,6 +50,9 @@ const SPAWN = 100;
 const UPPER = 320;
 /** Open ground in the shared corridor, from the wall of one crossing to the next: four times what it first was. */
 const CORRIDOR = 4 * 180;
+/** Where a side path leaves the corridor for the grand shop, a quarter of the map to the left. */
+const BRANCH = UPPER + (CORRIDOR + PATH_WIDTH) / 2;
+const GRAND = MIDDLE - 600;
 const FORK = UPPER + CORRIDOR + PATH_WIDTH;
 const BOTTOM = FORK + 710;
 const GOAL = FORK + 200;
@@ -51,6 +62,7 @@ function route(from: number, round: number): Point[] {
     { x: from, y: SPAWN },
     { x: from, y: UPPER },
     { x: MIDDLE, y: UPPER },
+    { x: MIDDLE, y: BRANCH },
     { x: MIDDLE, y: FORK },
     { x: round, y: FORK },
     { x: round, y: BOTTOM },
@@ -72,6 +84,10 @@ export const LEVEL: Level = {
       { x: MIDDLE, y: GOAL },
       { x: MIDDLE + 200, y: GOAL },
     ],
+    [
+      { x: GRAND, y: BRANCH },
+      { x: MIDDLE, y: BRANCH },
+    ],
   ],
   teleports: [
     [
@@ -81,7 +97,10 @@ export const LEVEL: Level = {
   ],
   padRadius: 46,
   helperSpot: { x: MIDDLE + 160, y: GOAL + 155 },
-  shop: { x: MIDDLE - 230, y: GOAL, range: 260 },
+  shops: [
+    { x: MIDDLE - 230, y: GOAL, range: 260, stock: 'basic' },
+    { x: GRAND, y: BRANCH, range: 260, stock: 'grand' },
+  ],
   pathWidth: PATH_WIDTH,
   goalRadius: 46,
   heroRespawnSeconds: 5,

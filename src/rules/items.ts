@@ -1,4 +1,5 @@
 import { ITEMS, ITEM_SLOTS, POTIONS_PER_SLOT, SELL_FRACTION, type Item, type ItemId } from '../data/items';
+import type { Shop, Stock } from '../data/level';
 import { distance } from './geometry';
 import { heroStats } from './stats';
 import type { Hero, World } from './world';
@@ -32,8 +33,21 @@ export function priceFor(hero: Hero, id: ItemId): number {
   return fullPrice(id) - saved;
 }
 
-export function atShop(world: World, hero: Hero): boolean {
-  return hero.respawnIn === 0 && distance(hero, world.level.shop) <= world.level.shop.range;
+export const stockOf = (id: ItemId): Stock => itemOf(id).stock ?? 'basic';
+
+/** The shop a hero can trade at from where it stands, if any. */
+export function shopNear(world: World, hero: Hero): Shop | null {
+  if (hero.respawnIn > 0) return null;
+  return world.level.shops.find((shop) => distance(hero, shop) <= shop.range) ?? null;
+}
+
+/**
+ * The one item whose on-hit effect is working: the one the player last chose,
+ * or else the first in the hero's slots.
+ */
+export function activeOnHit(hero: Hero): ItemId | null {
+  const carried = hero.items.flatMap((held) => (held && itemOf(held.id).onHit ? [held.id] : []));
+  return carried.find((id) => id === hero.chosenOnHit) ?? carried[0] ?? null;
 }
 
 function slotFor(hero: Hero, id: ItemId): number {
@@ -49,7 +63,7 @@ function slotFor(hero: Hero, id: ItemId): number {
 /** Why an item cannot be bought now, or null if it can. */
 export function whyNotBuy(world: World, hero: Hero, id: ItemId): string | null {
   if (!Object.hasOwn(ITEMS, id)) return 'No such item';
-  if (!atShop(world, hero)) return 'Go to the shop';
+  if (shopNear(world, hero)?.stock !== stockOf(id)) return stockOf(id) === 'grand' ? 'Go to the grand shop' : 'Go to the shop';
   if (hero.gold < priceFor(hero, id)) return 'Not enough gold';
   if (slotFor(hero, id) < 0) return 'No free slot';
   return null;
@@ -70,7 +84,7 @@ export function buy(world: World, hero: Hero, id: ItemId): void {
 /** Sells one from a slot. */
 export function sell(world: World, hero: Hero, slot: number): void {
   const held = hero.items[slot];
-  if (!held || !atShop(world, hero)) return;
+  if (!held || !shopNear(world, hero)) return;
   hero.gold += sellPrice(held.id);
   changeItems(hero, () => takeOne(hero, slot));
 }
@@ -79,8 +93,10 @@ export function sellPrice(id: ItemId): number {
   return Math.floor(fullPrice(id) * SELL_FRACTION);
 }
 
+/** Drinks a potion, or puts an item's on-hit effect to work in place of any other. */
 export function useItem(hero: Hero, slot: number): void {
   const held = hero.items[slot];
+  if (held && itemOf(held.id).onHit) hero.chosenOnHit = held.id;
   const potion = held && itemOf(held.id).potion;
   if (!potion) return;
   const { health, mana } = heroStats(hero);

@@ -948,3 +948,119 @@ kbd {
 main:has(#end:not([hidden])) ~ footer {
   visibility: hidden;
 }
+
+#test {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+#test button {
+  min-height: 32px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--iron);
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px #45484e;
+  color: var(--ink);
+  font: 14px/1 var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+#test button:hover {
+  background: #4a4e56;
+}
+#test button:focus-visible,
+#test input:focus-visible {
+  outline: 2px solid #e8c06a;
+  outline-offset: 2px;
+}
+#test .body {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 3px;
+  background: linear-gradient(#26282cf7, #111215f7);
+  box-shadow: var(--edge);
+}
+#test .body[hidden] {
+  display: none;
+}
+#test .line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#test .line > :first-child {
+  min-width: 48px;
+}
+#test input {
+  width: 58px;
+  height: 32px;
+  margin-left: 14px;
+  padding: 0 6px;
+  border: 1px solid #5b5f67;
+  border-radius: 3px;
+  background: #0c0d10;
+  color: var(--ink);
+  font: 15px var(--text);
+}
+#test .most,
+#test p {
+  color: var(--dim);
+}
+#test p {
+  max-width: 230px;
+  margin: 0;
+  font-size: 13px;
+}
+#shop .tabs {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 0;
+}
+#shop .tabs button {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid #45484e;
+  border-radius: 3px;
+  background: #1b1d21;
+  color: var(--dim);
+  font: 15px var(--text);
+  cursor: pointer;
+}
+#shop .tabs button[aria-pressed='true'] {
+  border-color: #e2b65a;
+  color: var(--ink);
+}
+#shop .tabs button:focus-visible {
+  outline: 2px solid #e8c06a;
+}
+#shop .where {
+  margin: 8px 0 0;
+  color: var(--dim);
+}
+#shop [data-stock][hidden] {
+  display: none;
+}
+.good .effect,
+.slot .tip .effect {
+  color: #d9b8ff;
+}
+.good .effect {
+  grid-column: 2 / -1;
+  font-size: 13px;
+}
+.good .icon {
+  grid-row: 1 / 6;
+}
+.slot .tip .dim {
+  color: var(--dim);
+}
+.slot.working > button:first-child {
+  box-shadow: 0 0 0 1px #000, 0 0 0 3px #b98cff, 0 0 12px #a35cff;
+}

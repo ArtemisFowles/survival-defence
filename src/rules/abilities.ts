@@ -6,6 +6,7 @@ import { hurtMonster, provoke, reveal } from './combat';
 import { distance, pointAlong, progressAlong } from './geometry';
 import { heroStats } from './stats';
 import { callSummon } from './summons';
+import { alive, chainFrom } from './targets';
 import { clearLine, nearestFit } from './terrain';
 import { toTicks, type Dash, type GameEvent, type Hero, type Monster, type World } from './world';
 
@@ -76,14 +77,16 @@ export function castIfInRange(
 
   const state = hero.abilities[slot]!;
   const rank = state.rank - 1;
-  const chain = ability.chain ? chainFrom(world, centre, ability.chain, rank) : [];
+  const chain = ability.chain
+    ? chainFrom(world, centre, { targets: ability.chain.targets[rank]!, hop: ability.chain.hop, firstHop: CHAIN_REACH })
+    : [];
   if (ability.chain && chain.length === 0) {
     events.push({ type: 'noTarget', heroId: hero.id });
     return true;
   }
 
   hero.mana -= ability.mana;
-  state.cooldown = toTicks(ability.cooldownSeconds);
+  state.cooldown = toTicks(ability.cooldownSeconds * (1 - heroStats(hero).cooldownReduction));
   reveal(hero);
   events.push({ type: 'cast', heroId: hero.id, ability: id, ...centre, from });
   helpCaster(world, hero, id, rank, centre);
@@ -109,6 +112,8 @@ export function castIfInRange(
   return true;
 }
 
+/** How far from the chosen place the first monster of a chain can be. */
+const CHAIN_REACH = 120;
 export const DASH_TICKS = 9;
 const PULL_TICKS = 8;
 
@@ -283,8 +288,6 @@ export function updateZones(world: World, events: GameEvent[]): void {
   });
 }
 
-const alive = (m: Monster) => m.health > 0;
-
 /** Living monsters whose bodies touch a circle. Walls do not protect them. */
 function monstersWithin(world: World, centre: Point, radius: number): Monster[] {
   return world.monsters.filter((m) => alive(m) && distance(m, centre) <= radius + MONSTERS[m.type].radius);
@@ -296,28 +299,4 @@ function monstersInLine(world: World, a: Point, b: Point, width: number): Monste
     const nearest = pointAlong(a, b, progressAlong(m, a, b));
     return alive(m) && distance(m, nearest) <= width / 2 + MONSTERS[m.type].radius;
   });
-}
-
-/** How far from the chosen place the first monster of a chain can be. */
-const CHAIN_REACH = 120;
-
-/** The monsters a bolt would jump between, each one once. */
-function chainFrom(
-  world: World,
-  at: Point,
-  { targets, hop }: NonNullable<Ability['chain']>,
-  rank: number,
-): Monster[] {
-  const hit: Monster[] = [];
-  let from = at;
-  while (hit.length < targets[rank]!) {
-    const next = world.monsters
-      .filter((m) => alive(m) && !hit.includes(m))
-      .filter((m) => distance(m, from) <= (hit.length === 0 ? CHAIN_REACH : hop))
-      .sort((p, q) => distance(p, from) - distance(q, from))[0];
-    if (!next) break;
-    hit.push(next);
-    from = next;
-  }
-  return hit;
 }

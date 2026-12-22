@@ -45,7 +45,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ABILITIES, type Ability, type AbilityId } from '../data/abilities';
 import { HELPER } from '../data/helper';
 import { SUMMONS } from '../data/summons';
-import type { Level, Point } from '../data/level';
+import type { Level, Point, Stock } from '../data/level';
 import { HEROES, MONSTERS, type HeroTypeId } from '../data/units';
 import { DASH_TICKS } from '../rules/abilities';
 import { distance } from '../rules/geometry';
@@ -350,8 +350,10 @@ export class Renderer {
     return best;
   }
 
-  overShop(mouse: Mouse): boolean {
-    return this.ground !== null && missBy(this.rayAt(mouse), this.ground.stall, 80) < 55;
+  /** The shop whose stall is under the mouse. */
+  shopAt(mouse: Mouse): Stock | null {
+    const ray = this.rayAt(mouse);
+    return this.ground?.stalls.find((stall) => missBy(ray, stall, 80) < 55)?.stock ?? null;
   }
 
   /** The four corners of the ground now on screen, in order round the edge. */
@@ -423,7 +425,7 @@ export class Renderer {
         case 'chain': {
           const hero = world.heroes.find((h) => h.id === e.heroId);
           if (!hero) break;
-          let from: Spot = { x: hero.x, y: hero.y, height: 44 };
+          let from: Spot = e.from ? { ...e.from, height: 24 } : { x: hero.x, y: hero.y, height: 44 };
           e.points.forEach((p, i) => {
             const to = { ...p, height: 24 };
             effects.beam(from, to, LOOKS.fork.colour, { wild: 9, thick: 1.6, life: 0.32, delay: i * 0.05 });
@@ -765,7 +767,7 @@ export class Renderer {
       const hovered = monster.id === hoveredId;
       const { radius } = MONSTERS[monster.type];
       this.ringUnder(figure, hovered ? '#ffffff' : chasing ? COLOURS.chasing : COLOURS.foe, radius + 7, hovered ? 0.95 : 0.5);
-      this.tint(figure, monster.slowedFor > 0 ? '#1f6f9c' : hovered ? '#5a2018' : null);
+      this.tint(figure, monster.vulnerableFor > 0 ? '#6f2596' : monster.slowedFor > 0 ? '#1f6f9c' : hovered ? '#5a2018' : null);
       this.showStars(figure, monster);
     }
     for (const [id, figure] of this.figures) {
@@ -1030,8 +1032,10 @@ export class Renderer {
       const { x, y } = this.onScreen(w, w.height + 24 * t);
       this.write(w.text, x, y, w.size, w.colour, 1 - t * t);
     }
-    const sign = this.onScreen(this.ground!.stall, 118);
-    this.write('Shop', sign.x, sign.y, 18, COLOURS.text, 1);
+    for (const stall of this.ground!.stalls) {
+      const sign = this.onScreen(stall, 118);
+      this.write(stall.stock === 'grand' ? 'Grand shop' : 'Shop', sign.x, sign.y, 18, COLOURS.text, 1);
+    }
   }
 
   private write(text: string, x: number, y: number, size: number, colour: string, opacity: number): void {

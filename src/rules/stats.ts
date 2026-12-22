@@ -1,12 +1,12 @@
 import { PER_POINT, type AttributeId } from '../data/attributes';
 import { ABILITIES, type Ability } from '../data/abilities';
 import { SUMMONS, type Summon } from '../data/summons';
-import { ITEMS, type Item, type ItemStats } from '../data/items';
+import { ITEMS, MOST_COOLDOWN_REDUCTION, type Item, type ItemStats } from '../data/items';
 import { HEROES, MONSTERS, type HeroType, type MonsterType } from '../data/units';
 import type { Guard, Hero, Monster } from './world';
 
 export type HeroStats = HeroType &
-  Required<Pick<ItemStats, 'healthPerSecond' | 'lifeSteal' | 'abilityPower'>>;
+  Required<Pick<ItemStats, 'healthPerSecond' | 'lifeSteal' | 'abilityPower' | 'cooldownReduction'>>;
 
 /** A hero's numbers at its current level, with what it carries and what it is under the effect of. */
 export function heroStats({
@@ -55,6 +55,7 @@ export function heroStats({
     // An ability's healing grows with its hero, but an item's does not.
     healthPerSecond: fromItems('healthPerSecond') + fromBuffs('healthPerSecond') * (1 + abilityPower),
     lifeSteal: added('lifeSteal'),
+    cooldownReduction: Math.min(MOST_COOLDOWN_REDUCTION, added('cooldownReduction')),
     abilityPower,
   };
 }

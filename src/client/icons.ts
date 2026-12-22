@@ -6,9 +6,12 @@ const bottle = (fill: string) =>
   `<path d="M16 5h8v8l7 12a7 7 0 0 1-6 10H15a7 7 0 0 1-6-10l7-12z" fill="#dfeaf0"/><path d="M13 22h14l2 4a5 5 0 0 1-4 7H15a5 5 0 0 1-4-7z" fill="${fill}"/>`;
 const boot = (fill: string) => `<path d="M12 6h11v14l11 5v8H12z" fill="${fill}"/><path d="M12 33h22" stroke="#3b2a1a" stroke-width="4"/>`;
 const heart = (fill: string) => `<path d="M20 34C4 23 6 8 14 8c4 0 6 4 6 4s2-4 6-4c8 0 10 15-6 26z" fill="${fill}"/>`;
+const hourglass =
+  '<path d="M10 5h20M10 35h20" stroke="#c9a04a" stroke-width="4" stroke-linecap="round"/><path d="M12 7h16c0 7-6 9-6 13s6 6 6 13H12c0-7 6-9 6-13s-6-6-6-13z" fill="#dfeaf0"/><path d="M15 12h10l-5 7zM14 32c0-4 4-5 6-7 2 2 6 3 6 7z" fill="#e0b84e"/>';
 const glove = '<path d="M11 34V16c0-3 4-3 4 0V9c0-3 4-3 4 0V7c0-3 4-3 4 0v3c0-3 4-3 4 0v10l3-3c3-2 5 1 3 3l-6 14z" fill="#d9a066"/>';
 
-const PICTURES: Record<ItemId, [ground: string, picture: string]> = {
+type Picture = [ground: string, picture: string];
+const PICTURES = {
   healingPotion: ['#4a2326', bottle('#e2413b')],
   manaPotion: ['#1f2f52', bottle('#3f86f0')],
   ironBlade: ['#38444a', sword],
@@ -27,9 +30,43 @@ const PICTURES: Record<ItemId, [ground: string, picture: string]> = {
   stoneHeart: ['#3d3f44', heart('#b9bfc6')],
   deepRobe: ['#2a2358', '<path d="M15 6h10l9 28H6z" fill="#7a63e0"/><path d="M20 6v28" stroke="#e6d27a" stroke-width="3"/>'],
   galeStriders: ['#1f4b4a', `${boot('#5fd0c0')}<path d="M3 14h7M2 20h8M4 26h6" stroke="#d9fff8" stroke-width="2.5"/>`],
+  hourglass: ['#33302a', hourglass],
+  frostEdge: ['#1f4258', sword.replace('#e8eef0', '#9fe4ff')],
+  stormRod: ['#22315e', '<path d="M11 35L25 15" stroke="#8a5a2b" stroke-width="4" stroke-linecap="round"/><path d="M29 3l-9 12h6l-3 9 11-13h-7z" fill="#a4e6ff"/>'],
+  hexKnife: ['#3a1f52', sword.replace('#e8eef0', '#cf9bff')],
+  sageBand: ['#2a2f4a', '<circle cx="20" cy="23" r="11" fill="none" stroke="#8fa8ff" stroke-width="5"/><path d="M15 3h10l-5 6zM15 15h10l-5-6z" fill="#e0b84e"/>'],
+} satisfies Partial<Record<ItemId, Picture>>;
+
+/** Things from the grand shop look like their humbler kin, but framed in gold. */
+const GRAND: Partial<Record<ItemId, keyof typeof PICTURES>> = {
+  greatHealingPotion: 'healingPotion',
+  greatManaPotion: 'manaPotion',
+  warforgedBlade: 'ironBlade',
+  titanHide: 'thickHide',
+  tempestGloves: 'quickGloves',
+  skywardBoots: 'lightBoots',
+  colossusBelt: 'oxBelt',
+  falconBand: 'hunterBand',
+  starCharm: 'glassCharm',
+  worldMoss: 'warmMoss',
+  greatHourglass: 'hourglass',
+  worldSplitter: 'splitter',
+  vampireBlade: 'thirstingBlade',
+  mountainHeart: 'stoneHeart',
+  archmageRobe: 'deepRobe',
+  cycloneStriders: 'galeStriders',
+  titanHammer: 'giantHammer',
+  eagleMantle: 'hawkCloak',
+  crownOfThree: 'threefoldRing',
+  winterEdge: 'frostEdge',
+  thunderRod: 'stormRod',
+  doomKnife: 'hexKnife',
+  timelessCrown: 'sageBand',
 };
 
 export function itemIcon(id: ItemId): string {
-  const [ground, picture] = PICTURES[id];
-  return `<svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="5" fill="${ground}"/>${picture}</svg>`;
+  const like = GRAND[id];
+  const [ground, picture] = PICTURES[like ?? (id as keyof typeof PICTURES)];
+  const frame = like ? '<rect x="1.500" y="1.500" width="37" height="37" rx="4" fill="none" stroke="#e8c06a" stroke-width="3"/>' : '';
+  return `<svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="5" fill="${ground}"/>${picture}${frame}</svg>`;
 }

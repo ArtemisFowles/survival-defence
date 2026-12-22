@@ -1,6 +1,7 @@
 import type { Attributes } from './attributes';
+import type { Stock } from './level';
 
-// Everything the shop sells. A combined item is bought for the price of its parts
+// Everything the shops sell. A combined item is bought for the price of its parts
 // plus its own fee, less any parts the hero already carries.
 
 export interface ItemStats extends Partial<Attributes> {
@@ -13,18 +14,35 @@ export interface ItemStats extends Partial<Attributes> {
   attackSpeed?: number;
   healthPerSecond?: number;
   manaPerSecond?: number;
-  /** Fraction of attack damage returned as health. */
+  /** Fraction of attack damage returned as health. Only abilities give this; items use `onHit`. */
   lifeSteal?: number;
+  /** 0.1 means abilities are ready again in 10% less time. */
+  cooldownReduction?: number;
   /** 0.2 means abilities deal 20% more damage. */
   abilityPower?: number;
 }
 
+/** Something extra that a hero's attacks do. Only one item's works at a time. */
+export interface OnHit {
+  /** Fraction of the damage returned as health. */
+  leech?: number;
+  /** Fraction of its speed a struck monster keeps. */
+  slow?: { toSpeed: number; seconds: number };
+  /** A chance for a bolt to jump on to others. Its damage grows with ability power. */
+  lightning?: { chance: number; damage: number; targets: number; hop: number };
+  /** A chance to make a monster take more damage from everything. 0.2 means 20% more. */
+  vulnerable?: { chance: number; more: number; seconds: number };
+}
+
 export interface Item {
   name: string;
+  /** Which shop has it: the basic one unless it says otherwise. */
+  stock?: Stock;
   /** For a combined item, the fee on top of its parts. */
   gold: number;
   parts?: string[];
   stats?: ItemStats;
+  onHit?: OnHit;
   /** Drunk when used. Several share one slot. */
   potion?: { health?: number; mana?: number };
 }
@@ -33,6 +51,8 @@ export const ITEM_SLOTS = 6;
 export const POTIONS_PER_SLOT = 5;
 /** Fraction of the full price returned on selling. */
 export const SELL_FRACTION = 0.5;
+/** However much a hero carries, abilities never recover faster than this allows. */
+export const MOST_COOLDOWN_REDUCTION = 0.6;
 
 export const ITEMS = {
   healingPotion: { name: 'Healing potion', gold: 40, potion: { health: 150 } },
@@ -46,6 +66,7 @@ export const ITEMS = {
   hunterBand: { name: 'Hunter band', gold: 150, stats: { agility: 7 } },
   glassCharm: { name: 'Glass charm', gold: 150, stats: { intellect: 8 } },
   warmMoss: { name: 'Warm moss', gold: 160, stats: { healthPerSecond: 1.5 } },
+  hourglass: { name: 'Hourglass', gold: 160, stats: { cooldownReduction: 0.08 } },
 
   splitter: {
     name: 'Splitter',
@@ -57,7 +78,8 @@ export const ITEMS = {
     name: 'Thirsting blade',
     gold: 140,
     parts: ['ironBlade', 'warmMoss'],
-    stats: { damage: 12, healthPerSecond: 1.5, lifeSteal: 0.15 },
+    stats: { damage: 12, healthPerSecond: 1.5 },
+    onHit: { leech: 0.15 },
   },
   stoneHeart: {
     name: 'Stone heart',
@@ -94,6 +116,138 @@ export const ITEMS = {
     gold: 120,
     parts: ['oxBelt', 'hunterBand', 'glassCharm'],
     stats: { strength: 11, agility: 11, intellect: 11 },
+  },
+  frostEdge: {
+    name: 'Frost edge',
+    gold: 140,
+    parts: ['ironBlade', 'glassCharm'],
+    stats: { intellect: 10, damage: 10 },
+    onHit: { slow: { toSpeed: 0.75, seconds: 2 } },
+  },
+  stormRod: {
+    name: 'Storm rod',
+    gold: 150,
+    parts: ['quickGloves', 'glassCharm'],
+    stats: { intellect: 10, attackSpeed: 0.2 },
+    onHit: { lightning: { chance: 0.2, damage: 45, targets: 3, hop: 130 } },
+  },
+  hexKnife: {
+    name: 'Hex knife',
+    gold: 150,
+    parts: ['ironBlade', 'hunterBand'],
+    stats: { agility: 9, damage: 10 },
+    onHit: { vulnerable: { chance: 0.2, more: 0.15, seconds: 4 } },
+  },
+  sageBand: {
+    name: 'Sage band',
+    gold: 150,
+    parts: ['hourglass', 'glassCharm'],
+    stats: { intellect: 14, manaPerSecond: 1, cooldownReduction: 0.15 },
+  },
+
+  // --- The grand shop: about ten times as strong as the basic shop, for twelve times the gold ---
+  // Speed, leech, slows and cooldowns cannot sensibly be ten times as strong, so
+  // items with those have more of something else.
+  greatHealingPotion: { name: 'Great healing potion', stock: 'grand', gold: 480, potion: { health: 1500 } },
+  greatManaPotion: { name: 'Great mana potion', stock: 'grand', gold: 420, potion: { mana: 1000 } },
+
+  warforgedBlade: { name: 'Warforged blade', stock: 'grand', gold: 1800, stats: { damage: 80 } },
+  titanHide: { name: 'Titan hide', stock: 'grand', gold: 1680, stats: { health: 900 } },
+  tempestGloves: { name: 'Tempest gloves', stock: 'grand', gold: 1800, stats: { attackSpeed: 1.5 } },
+  skywardBoots: { name: 'Skyward boots', stock: 'grand', gold: 1440, stats: { speed: 60, agility: 35 } },
+  colossusBelt: { name: 'Colossus belt', stock: 'grand', gold: 1800, stats: { strength: 70 } },
+  falconBand: { name: 'Falcon band', stock: 'grand', gold: 1800, stats: { agility: 70 } },
+  starCharm: { name: 'Star charm', stock: 'grand', gold: 1800, stats: { intellect: 80 } },
+  worldMoss: { name: 'World moss', stock: 'grand', gold: 1920, stats: { healthPerSecond: 15 } },
+  greatHourglass: { name: 'Great hourglass', stock: 'grand', gold: 1920, stats: { intellect: 45, cooldownReduction: 0.2 } },
+
+  worldSplitter: {
+    name: 'World splitter',
+    stock: 'grand',
+    gold: 1800,
+    parts: ['warforgedBlade', 'tempestGloves'],
+    stats: { damage: 160, attackSpeed: 2.5 },
+  },
+  vampireBlade: {
+    name: 'Vampire blade',
+    stock: 'grand',
+    gold: 1680,
+    parts: ['warforgedBlade', 'worldMoss'],
+    stats: { damage: 170, healthPerSecond: 15 },
+    onHit: { leech: 0.4 },
+  },
+  mountainHeart: {
+    name: 'Mountain heart',
+    stock: 'grand',
+    gold: 2160,
+    parts: ['titanHide', 'worldMoss'],
+    stats: { strength: 80, health: 1200, healthPerSecond: 40 },
+  },
+  archmageRobe: {
+    name: 'Archmage robe',
+    stock: 'grand',
+    gold: 1920,
+    parts: ['starCharm', 'titanHide'],
+    stats: { intellect: 160, health: 1100, manaPerSecond: 10, abilityPower: 2 },
+  },
+  cycloneStriders: {
+    name: 'Cyclone striders',
+    stock: 'grand',
+    gold: 1320,
+    parts: ['skywardBoots', 'tempestGloves'],
+    stats: { agility: 60, speed: 90, attackSpeed: 2.5 },
+  },
+  titanHammer: {
+    name: 'Titan hammer',
+    stock: 'grand',
+    gold: 1800,
+    parts: ['warforgedBlade', 'colossusBelt'],
+    stats: { strength: 120, damage: 120 },
+  },
+  eagleMantle: {
+    name: 'Eagle mantle',
+    stock: 'grand',
+    gold: 1800,
+    parts: ['falconBand', 'tempestGloves'],
+    stats: { agility: 140, attackSpeed: 2 },
+  },
+  crownOfThree: {
+    name: 'Crown of three',
+    stock: 'grand',
+    gold: 1440,
+    parts: ['colossusBelt', 'falconBand', 'starCharm'],
+    stats: { strength: 110, agility: 110, intellect: 110 },
+  },
+  winterEdge: {
+    name: 'Winter edge',
+    stock: 'grand',
+    gold: 1680,
+    parts: ['warforgedBlade', 'starCharm'],
+    stats: { intellect: 110, damage: 110 },
+    onHit: { slow: { toSpeed: 0.5, seconds: 3 } },
+  },
+  thunderRod: {
+    name: 'Thunder rod',
+    stock: 'grand',
+    gold: 1800,
+    parts: ['tempestGloves', 'starCharm'],
+    stats: { intellect: 100, attackSpeed: 2 },
+    onHit: { lightning: { chance: 0.3, damage: 450, targets: 5, hop: 160 } },
+  },
+  doomKnife: {
+    name: 'Doom knife',
+    stock: 'grand',
+    gold: 1800,
+    parts: ['warforgedBlade', 'falconBand'],
+    stats: { agility: 100, damage: 110 },
+    onHit: { vulnerable: { chance: 0.35, more: 0.4, seconds: 6 } },
+  },
+  timelessCrown: {
+    name: 'Timeless crown',
+    stock: 'grand',
+    gold: 1800,
+    parts: ['greatHourglass', 'starCharm'],
+    stats: { intellect: 170, manaPerSecond: 10, cooldownReduction: 0.35 },
   },
 } satisfies Record<string, Item>;
 

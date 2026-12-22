@@ -1,8 +1,13 @@
 import { experienceForNextLevel } from '../data/levelling';
 import { MONSTERS, type UnitStats } from '../data/units';
+import type { OnHit } from '../data/items';
+import type { Point } from '../data/level';
 import { distance, pointAlong } from './geometry';
+import { activeOnHit, itemOf } from './items';
 import { walkTowards } from './movement';
+import { nextRandom } from './random';
 import { guardStats, heroStats, monsterStats } from './stats';
+import { chainFrom } from './targets';
 import { clearLine } from './terrain';
 import {
   TICKS_PER_SECOND,
@@ -51,8 +56,7 @@ export function heroFights(world: World, hero: Hero, target: Monster, events: Ga
     const { x, y } = hero;
     world.arrows.push({ id: world.nextId++, heroId: hero.id, targetId: target.id, x, y, damage });
   } else {
-    hurtMonster(world, hero, target, damage, events);
-    stealLife(hero, damage);
+    landHit(world, hero, target, damage, events);
   }
 }
 
@@ -129,8 +133,7 @@ export function updateArrows(world: World, events: GameEvent[]): void {
     const flight = (heroStats(hero).arrowSpeed ?? 0) / TICKS_PER_SECOND;
     const left = distance(arrow, target);
     if (left <= flight) {
-      hurtMonster(world, hero, target, arrow.damage, events);
-      stealLife(hero, arrow.damage);
+      landHit(world, hero, target, arrow.damage, events);
       return false;
     }
     Object.assign(arrow, pointAlong(arrow, target, flight / left));
@@ -138,15 +141,37 @@ export function updateArrows(world: World, events: GameEvent[]): void {
   });
 }
 
-function stealLife(hero: Hero, damage: number): void {
-  if (hero.respawnIn > 0) return;
-  const { health, lifeSteal } = heroStats(hero);
-  hero.health = Math.min(health, hero.health + damage * lifeSteal);
+/** A hero's own attack reaching a monster, with whatever its items add to that. */
+function landHit(world: World, hero: Hero, target: Monster, damage: number, events: GameEvent[]): void {
+  const active = activeOnHit(hero);
+  const { leech = 0, slow, lightning, vulnerable }: OnHit = (active && itemOf(active).onHit) || {};
+  const dealt = hurtMonster(world, hero, target, damage, events);
+  const { health, lifeSteal, abilityPower } = heroStats(hero);
+  if (hero.respawnIn === 0) hero.health = Math.min(health, hero.health + dealt * (lifeSteal + leech));
+
+  // A weaker slow never replaces a stronger one.
+  if (slow && !(target.slowedFor > 0 && target.slowedTo < slow.toSpeed)) {
+    target.slowedFor = toTicks(slow.seconds);
+    target.slowedTo = slow.toSpeed;
+  }
+  if (vulnerable && nextRandom(world) < vulnerable.chance) {
+    target.vulnerableFor = toTicks(vulnerable.seconds);
+    target.vulnerableTo = 1 + vulnerable.more;
+  }
+  if (lightning && nextRandom(world) < lightning.chance) {
+    const struck = chainFrom(world, target, { ...lightning, skip: [target] });
+    if (struck.length === 0) return;
+    const at = ({ x, y }: Point) => ({ x, y });
+    events.push({ type: 'chain', heroId: hero.id, from: at(target), points: struck.map(at) });
+    for (const monster of struck) {
+      hurtMonster(world, hero, monster, Math.round(lightning.damage * (1 + abilityPower)), events);
+    }
+  }
 }
 
 /**
  * All damage to monsters comes through here. It provokes them against whoever struck
- * the blow, and pays `hero` for a kill.
+ * the blow, and pays `hero` for a kill. Returns how much was dealt.
  */
 export function hurtMonster(
   world: World,
@@ -155,19 +180,21 @@ export function hurtMonster(
   damage: number,
   events: GameEvent[],
   striker: Hero | Guard = hero,
-): void {
-  if (monster.health <= 0) return;
+): number {
+  if (monster.health <= 0) return 0;
+  if (monster.vulnerableFor > 0) damage = Math.round(damage * monster.vulnerableTo);
   monster.health = Math.max(0, monster.health - damage);
   events.push({ type: 'hurt', targetId: monster.id, damage });
   if (monster.health > 0) {
     provoke(monster, striker);
-    return;
+    return damage;
   }
   world.kills++;
   events.push({ type: 'monsterKilled', monsterId: monster.id, x: monster.x, y: monster.y });
   const reward = MONSTERS[monster.type];
   hero.gold += reward.gold;
   gainExperience(hero, reward.experience, events);
+  return damage;
 }
 
 /**
@@ -199,7 +226,7 @@ function hurtHero(world: World, hero: Hero, damage: number, events: GameEvent[])
   events.push({ type: 'heroDied', heroId: hero.id, x: hero.x, y: hero.y });
 }
 
-function gainExperience(hero: Hero, amount: number, events: GameEvent[]): void {
+export function gainExperience(hero: Hero, amount: number, events: GameEvent[]): void {
   hero.experience += amount;
   while (hero.experience >= experienceForNextLevel(hero.level)) {
     hero.experience -= experienceForNextLevel(hero.level);

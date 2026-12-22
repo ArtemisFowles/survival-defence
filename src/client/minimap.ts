@@ -82,7 +82,7 @@ function drawGround(level: Level, w: number, h: number, scale: number): HTMLCanv
   };
   for (const [spawn] of level.routes) spot(spawn!, '#35c265', 55);
   for (const pair of level.teleports) for (const pad of pair) spot(pad, '#a56bf0', 36);
-  spot(level.shop, '#e0813c', 45);
+  for (const shop of level.shops) spot(shop, shop.stock === 'grand' ? '#c35bff' : '#e0813c', 45);
   spot(goalOf(level), '#f0cf3a', 58);
   return image;
 }

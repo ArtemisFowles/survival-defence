@@ -6,7 +6,7 @@ import { abilityIn, castPoint, whyNotCast } from '../rules/abilities';
 import { heroStats } from '../rules/stats';
 import { createWorld, TICKS_PER_SECOND, type Command } from '../rules/world';
 import { whyNotHelp } from '../rules/helper';
-import { atShop } from '../rules/items';
+import { shopNear } from '../rules/items';
 import { padUnder, reachable, step } from '../rules/step';
 import { HelperBar } from './helperbar';
 import { Input, type Caster } from './input';
@@ -15,6 +15,7 @@ import { AbilityBar, AttributePanel, buildHeroChoice, setText } from './panel';
 import { Renderer, type AimPreview } from './render';
 import { MODEL_IDS, prepare } from './scene/models';
 import { ItemBar, ShopPanel } from './shop';
+import { TestMenu } from './testmenu';
 
 const TICK_SECONDS = 1 / TICKS_PER_SECOND;
 /** After a stall (such as a hidden tab), skip ahead rather than catching up. */
@@ -50,7 +51,8 @@ const ui = {
 let world = createWorld(Date.now());
 const renderer = startRenderer();
 const minimap = new Minimap(element('minimap') as HTMLCanvasElement);
-const shop = new ShopPanel(element('shop'), element('shop-gold'), element('goods'), HERO_ID, send);
+const shop = new ShopPanel(element('shop'), element('shop-gold'), element('shop-tabs'), element('goods'), HERO_ID, send);
+const testMenu = new TestMenu(element('test'), HERO_ID, send);
 const itemBar = new ItemBar(element('items'), ITEM_SLOTS, HERO_ID, send);
 
 function startRenderer(): Renderer {
@@ -108,7 +110,8 @@ const input = new Input(canvas, {
     return false;
   },
   click(mouse) {
-    if (renderer.overShop(mouse)) toggleShop();
+    const stock = renderer.shopAt(mouse);
+    if (stock && !choosing && world.status === 'playing') shop.toggle(true, stock);
   },
   toggleShop,
   closeShop: () => shop.toggle(false),
@@ -164,7 +167,7 @@ function startGame(type: HeroTypeId): void {
 }
 
 function toggleShop(): void {
-  if (!choosing && world.status === 'playing') shop.toggle();
+  if (!choosing && world.status === 'playing') shop.toggle(undefined, shopNear(world, myHero())?.stock);
 }
 element('shop-button').addEventListener('click', () => {
   element('shop-button').blur();
@@ -182,7 +185,7 @@ function accepting(): boolean {
 
 function send(command: Command): void {
   if (!accepting()) return;
-  const worksWhileDead = command.type === 'learn' || command.type === 'helperCast';
+  const worksWhileDead = command.type === 'learn' || command.type === 'helperCast' || command.type.startsWith('test');
   if (myHero().respawnIn > 0 && !worksWhileDead) return;
   waiting.push(command);
   if (command.type === 'move' || command.type === 'attackMove') {
@@ -282,8 +285,9 @@ function updateText(): void {
   ui.experienceFill.style.transform = `scaleX(${hero.experience / needed})`;
   attributePanel.update(hero);
   shop.update(world, hero);
+  testMenu.update(world);
   itemBar.update(world, hero, shop.open);
-  element('shop-button').classList.toggle('near', atShop(world, hero));
+  element('shop-button').classList.toggle('near', shopNear(world, hero) !== null);
   if (performance.now() > hintUntil && hero.respawnIn === 0 && padUnder(world, hero)) {
     setText(ui.hint, 'Press Space to teleport');
     ui.hint.hidden = false;

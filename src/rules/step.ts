@@ -10,6 +10,7 @@ import { steer, walkTowards } from './movement';
 import { nextRandom } from './random';
 import { heroStats, monsterStats } from './stats';
 import { clearGuards, updateGuards } from './summons';
+import { addGold, addLevels, goToWave } from './testing';
 import { clearLine, joinRoute, lanePoint, nearestFit, roomEachSide } from './terrain';
 import {
   goalOf,
@@ -48,6 +49,9 @@ function applyCommand(world: World, command: Command, events: GameEvent[]): void
   if (!hero) return;
   if (command.type === 'learn') learn(hero, command.slot); // Allowed even while dead.
   if (command.type === 'helperCast') castHelperSpell(world, hero, command.slot, command, events);
+  if (command.type === 'testGold') addGold(hero, command.amount);
+  if (command.type === 'testLevels') addLevels(hero, command.count, events);
+  if (command.type === 'testWave') goToWave(world, command.wave);
   if (hero.respawnIn > 0) return;
   switch (command.type) {
     case 'move':
@@ -93,6 +97,9 @@ function applyCommand(world: World, command: Command, events: GameEvent[]): void
       return;
     case 'learn':
     case 'helperCast':
+    case 'testGold':
+    case 'testLevels':
+    case 'testWave':
       return; // Dealt with above.
   }
   hero.autoTargetId = null;
@@ -182,6 +189,8 @@ function spawnMonster(world: World, type: MonsterTypeId, strength: number): void
     stunnedFor: 0,
     slowedFor: 0,
     slowedTo: 1,
+    vulnerableFor: 0,
+    vulnerableTo: 1,
     pulledBy: null,
   });
 }
@@ -297,6 +306,7 @@ function updateMonster(world: World, monster: Monster, events: GameEvent[]): voi
   if (monster.health <= 0) return;
   const stats = monsterStats(monster);
   if (monster.slowedFor > 0) monster.slowedFor--;
+  if (monster.vulnerableFor > 0) monster.vulnerableFor--;
   if (slide(world, monster)) return;
   if (monster.stunnedFor > 0) {
     monster.stunnedFor--;

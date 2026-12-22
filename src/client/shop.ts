@@ -1,5 +1,6 @@
-import { ITEMS, type Item, type ItemId, type ItemStats } from '../data/items';
-import { atShop, fullPrice, itemOf, partsOf, priceFor, sellPrice, whyNotBuy } from '../rules/items';
+import { ITEMS, type Item, type ItemId, type ItemStats, type OnHit } from '../data/items';
+import type { Stock } from '../data/level';
+import { activeOnHit, fullPrice, itemOf, partsOf, priceFor, sellPrice, shopNear, stockOf, whyNotBuy } from '../rules/items';
 import type { Command, Hero, World } from '../rules/world';
 import { itemIcon } from './icons';
 import { make, setText } from './panel';
@@ -18,6 +19,7 @@ const DESCRIBE: { [K in keyof Required<ItemStats>]: (n: number) => string } = {
   manaPerSecond: (n) => `+${n} mana a second`,
   lifeSteal: (n) => `${Math.round(n * 100)}% of attack damage heals you`,
   abilityPower: (n) => `${percent(n)} ability damage`,
+  cooldownReduction: (n) => `Abilities ready ${Math.round(n * 100)}% sooner`,
 };
 
 export function describeItem(id: ItemId): string {
@@ -28,20 +30,61 @@ export function describeItem(id: ItemId): string {
     .join(', ');
 }
 
+const whole = (n: number) => Math.round(n * 100);
+
+/** What an item adds to a hero's attacks, or nothing. */
+function describeOnHit({ leech, slow, lightning, vulnerable }: OnHit = {}): string {
+  const parts: string[] = [];
+  if (leech) parts.push(`heals you for ${whole(leech)}% of the damage`);
+  if (slow) parts.push(`slows by ${whole(1 - slow.toSpeed)}% for ${slow.seconds} seconds`);
+  if (lightning) parts.push(`${whole(lightning.chance)}% chance of lightning, ${lightning.damage} damage to ${lightning.targets} more monsters`);
+  if (vulnerable) parts.push(`${whole(vulnerable.chance)}% chance that it takes ${whole(vulnerable.more)}% more damage from everything for ${vulnerable.seconds} seconds`);
+  return parts.length ? `On hit: ${parts.join(', ')}` : '';
+}
+
+const SHOPS: Record<Stock, { tab: string; where: string }> = {
+  basic: { tab: 'Shop', where: 'Beside the goal.' },
+  grand: { tab: 'Grand shop', where: 'At the end of the path that leaves the long corridor to the left. Far stronger, at twelve times the price.' },
+};
+
 type Send = (command: Command) => void;
 
-/** The list of things to buy. */
+/** The lists of things to buy, one for each shop. */
 export class ShopPanel {
+  private readonly pages = new Map<Stock, { tab: HTMLElement; page: HTMLElement }>();
   private rows: { id: ItemId; button: HTMLButtonElement; price: HTMLElement; why: HTMLElement; parts: Map<ItemId, HTMLElement> }[] = [];
 
   constructor(
     private readonly root: HTMLElement,
     private readonly gold: HTMLElement,
+    tabs: HTMLElement,
     list: HTMLElement,
     heroId: number,
     send: Send,
   ) {
-    const all = Object.keys(ITEMS) as ItemId[];
+    for (const stock of Object.keys(SHOPS) as Stock[]) {
+      const tab = make('button', '', tabs, SHOPS[stock].tab);
+      tab.addEventListener('click', () => {
+        tab.blur();
+        this.show(stock);
+      });
+      const page = make('div', '', list);
+      page.dataset.stock = stock;
+      make('p', 'where', page, SHOPS[stock].where);
+      this.pages.set(stock, { tab, page });
+      this.fill(page, (Object.keys(ITEMS) as ItemId[]).filter((id) => stockOf(id) === stock), heroId, send);
+    }
+    this.show('basic');
+  }
+
+  private show(stock: Stock): void {
+    for (const [name, { tab, page }] of this.pages) {
+      page.hidden = name !== stock;
+      tab.setAttribute('aria-pressed', String(name === stock));
+    }
+  }
+
+  private fill(list: HTMLElement, all: ItemId[], heroId: number, send: Send): void {
     const groups: [string, ItemId[]][] = [
       ['Potions', all.filter((id) => itemOf(id).potion)],
       ['Basic items', all.filter((id) => !itemOf(id).potion && partsOf(id).length === 0)],
@@ -56,6 +99,8 @@ export class ShopPanel {
         make('b', '', button, itemOf(id).name);
         const price = make('span', 'price', button);
         make('span', 'dim', button, describeItem(id));
+        const effect = describeOnHit(itemOf(id).onHit);
+        if (effect) make('span', 'effect', button, effect);
         const parts = new Map<ItemId, HTMLElement>();
         if (partsOf(id).length > 0) {
           const line = make('span', 'parts', button);
@@ -75,8 +120,10 @@ export class ShopPanel {
     return !this.root.hidden;
   }
 
-  toggle(open = !this.open): void {
+  /** Opens at the shop the hero is standing by, if it is by one. */
+  toggle(open = !this.open, near: Stock | null = null): void {
     this.root.hidden = !open;
+    if (open && near) this.show(near);
   }
 
   update(world: World, hero: Hero): void {
@@ -121,7 +168,9 @@ export class ItemBar {
   }
 
   update(world: World, hero: Hero, shopOpen: boolean): void {
-    const trading = shopOpen && atShop(world, hero);
+    const trading = shopOpen && shopNear(world, hero) !== null;
+    const working = activeOnHit(hero);
+    const choice = hero.items.filter((i) => i && itemOf(i.id).onHit).length > 1;
     this.slots.forEach((ui, slot) => {
       const held = hero.items[slot] ?? null;
       const id = held?.id ?? null;
@@ -132,9 +181,15 @@ export class ItemBar {
         if (id) {
           make('b', '', ui.tip, itemOf(id).name);
           make('p', '', ui.tip, describeItem(id));
+          const effect = describeOnHit(itemOf(id).onHit);
+          if (effect) {
+            make('p', 'effect', ui.tip, effect);
+            make('p', 'dim', ui.tip, `Only one on-hit effect works at a time. Press ${slot + 1} to choose this one.`);
+          }
         }
         ui.box.classList.toggle('empty', id === null);
       }
+      ui.box.classList.toggle('working', choice && id !== null && id === working);
       setText(ui.count, held && held.count > 1 ? String(held.count) : '');
       ui.sell.hidden = !id || !trading;
       if (id) setText(ui.sell, `Sell ${sellPrice(id)}`);

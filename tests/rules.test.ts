@@ -10,13 +10,14 @@ import { HEROES, MONSTERS, type HeroTypeId, type MonsterTypeId } from '../src/da
 import { WAVE_TIMING, WAVES, type Wave } from '../src/data/waves';
 import { distance } from '../src/rules/geometry';
 import { fits, lanePoint } from '../src/rules/terrain';
-import { fullPrice, priceFor } from '../src/rules/items';
+import { activeOnHit, fullPrice, partsOf, priceFor, stockOf, whyNotBuy } from '../src/rules/items';
 import { step } from '../src/rules/step';
 import {
   createWorld,
   toTicks,
   type Command,
   type GameEvent,
+  type Hero,
   type Monster,
   type World,
 } from '../src/rules/world';
@@ -43,7 +44,7 @@ const GROUND: Level = {
   height: 800,
   yards: [],
   teleports: [],
-  shop: { x: 600, y: 590, range: 200 },
+  shops: [{ x: 600, y: 590, range: 200, stock: 'basic' }],
   routes: [
     [
       { x: 600, y: -30 },
@@ -81,6 +82,8 @@ function addMonster(world: World, x: number, y: number, nextPoint = 4): Monster 
     stunnedFor: 0,
     slowedFor: 0,
     slowedTo: 1,
+    vulnerableFor: 0,
+    vulnerableTo: 1,
     pulledBy: null,
   };
   world.monsters.push(monster);
@@ -394,8 +397,8 @@ describe('the real map', () => {
     return world;
   }
   const ends = LEVEL.routes[0]!;
-  const fork = ends[3]!;
-  const meeting = ends[6]!;
+  const fork = ends[4]!;
+  const meeting = ends[7]!;
 
   it('both routes are equally long, and share a corridor four times as long as it was', () => {
     const [odd, even] = LEVEL.routes.map((route) =>
@@ -459,11 +462,11 @@ describe('the real map', () => {
   it('a monster lured onto the other route follows that one to the goal', () => {
     const world = emptyMap();
     world.heroes[0]!.respawnIn = Infinity;
-    const left = LEVEL.routes[1]![4]!;
-    const monster = addMonster(world, left.x + 20, left.y + 300, 4); // Belongs to the right side.
+    const left = LEVEL.routes[1]![5]!;
+    const monster = addMonster(world, left.x + 20, left.y + 300, 5); // Belongs to the right side.
     monster.mood = { type: 'chase', targetId: 1, lostFor: 0 };
     step(world);
-    expect(monster).toMatchObject({ mood: { type: 'walk' }, route: 1, nextPoint: 5 });
+    expect(monster).toMatchObject({ mood: { type: 'walk' }, route: 1, nextPoint: 6 });
     run(world, 45);
     expect(world.leaks).toBe(1);
   });
@@ -548,7 +551,7 @@ describe('waves', () => {
   it('play out identically from the same seed and commands', () => {
     const play = (seed: number) => {
       const world = createWorld(seed);
-      run(world, 60, [{ type: 'attackMove', heroId: 1, ...LEVEL.routes[0]![3]! }]);
+      run(world, 60, [{ type: 'attackMove', heroId: 1, ...LEVEL.routes[0]![4]! }]);
       return world;
     };
     expect(play(5)).toEqual(play(5));
@@ -911,7 +914,7 @@ describe('the teleport', () => {
 
   it('joins the return point to the bottom of the shared stretch', () => {
     const goal = LEVEL.routes[0]!.at(-1)!;
-    const fork = LEVEL.routes[0]![3]!;
+    const fork = LEVEL.routes[0]![4]!;
     expect(distance(below, goal)).toBeLessThan(250);
     expect(distance(above, fork)).toBeLessThan(60);
   });
@@ -1392,5 +1395,181 @@ describe('the newer monsters', () => {
     golem.nextPoint = 1;
     for (let i = 0; i < 300 * 30 && world.leaks === 0; i++) step(world);
     expect(world.leaks).toBe(1);
+  });
+});
+
+describe('the grand shop', () => {
+  const [small, grand] = [LEVEL.shops.find((s) => s.stock === 'basic')!, LEVEL.shops.find((s) => s.stock === 'grand')!];
+  const ids = Object.keys(ITEMS) as ItemId[];
+
+  it('is a quarter of the map left of the corridor, and can be walked to', () => {
+    const corridor = LEVEL.routes[0]![2]!.x;
+    expect(corridor - grand.x).toBe(LEVEL.width / 4);
+    const world = createWorld(1);
+    world.nextSpawnIn = Infinity;
+    const hero = placeHero(world, corridor, 500);
+    run(world, 12, [{ type: 'move', heroId: 1, x: grand.x, y: grand.y }]);
+    expect(distance(hero, grand)).toBeLessThan(1);
+  });
+
+  it('sells only its own goods, and so does the other', () => {
+    const world = createWorld(1);
+    const hero = placeHero(world, grand.x, grand.y);
+    hero.gold = 1e6;
+    expect(whyNotBuy(world, hero, 'titanHammer')).toBeNull();
+    expect(whyNotBuy(world, hero, 'giantHammer')).toBe('Go to the shop');
+    placeHero(world, small.x, small.y);
+    expect(whyNotBuy(world, hero, 'titanHammer')).toBe('Go to the grand shop');
+    expect(whyNotBuy(world, hero, 'giantHammer')).toBeNull();
+  });
+
+  it('makes combined items only from parts it sells itself', () => {
+    for (const id of ids) for (const part of partsOf(id)) expect(stockOf(part)).toBe(stockOf(id));
+  });
+
+  it('charges twelve times as much for the grander kind of an item', () => {
+    const pairs: [ItemId, ItemId][] = [
+      ['ironBlade', 'warforgedBlade'], ['thickHide', 'titanHide'], ['lightBoots', 'skywardBoots'], ['hourglass', 'greatHourglass'],
+      ['healingPotion', 'greatHealingPotion'], ['splitter', 'worldSplitter'], ['thirstingBlade', 'vampireBlade'], ['deepRobe', 'archmageRobe'],
+      ['threefoldRing', 'crownOfThree'], ['frostEdge', 'winterEdge'], ['stormRod', 'thunderRod'], ['hexKnife', 'doomKnife'], ['sageBand', 'timelessCrown'],
+    ];
+    for (const [plain, grander] of pairs) expect([grander, fullPrice(grander)]).toEqual([grander, 12 * fullPrice(plain)]);
+  });
+});
+
+describe('on-hit effects and cooldowns', () => {
+  /** A hero about to strike a monster that cannot die, carrying some items. */
+  function striking(...items: ItemId[]) {
+    const world = quietWorld();
+    const hero = placeHero(world, 600, 350);
+    items.forEach((id, i) => (hero.items[i] = { id, count: 1 }));
+    const target = Object.assign(addMonster(world, 640, 350), { health: 1e6, stunnedFor: 1e6 });
+    const damage = heroStats(hero).damage;
+    return { world, hero, target, damage };
+  }
+  const attack = (id: number): Command[] => [{ type: 'attack', heroId: 1, targetId: id }];
+  /** Strikes until something is true, up to a hundred blows. */
+  function strikeUntil(world: World, hero: Hero, target: Monster, done: (events: GameEvent[]) => boolean): boolean {
+    for (let i = 0; i < 100; i++) {
+      hero.cooldown = 0;
+      if (done(step(world, attack(target.id)))) return true;
+    }
+    return false;
+  }
+
+  it('leech heals for a share of the damage, and two do not add up', () => {
+    for (const items of [['thirstingBlade'], ['thirstingBlade', 'thirstingBlade']] as ItemId[][]) {
+      const { world, hero, target, damage } = striking(...items);
+      hero.health = 50;
+      step(world, attack(target.id));
+      const regained = heroStats(hero).healthPerSecond / 30;
+      expect(hero.health).toBeCloseTo(50 + damage * 0.15 + regained, 5);
+    }
+  });
+
+  it('only one effect works: the first carried, until the player picks another', () => {
+    const { world, hero, target } = striking('frostEdge', 'thirstingBlade');
+    hero.health = 50;
+    expect(activeOnHit(hero)).toBe('frostEdge');
+    step(world, attack(target.id));
+    expect(target).toMatchObject({ slowedTo: 0.75 });
+    expect(hero.health).toBeLessThan(51);
+    target.slowedFor = 0;
+    hero.cooldown = 0;
+    step(world, [{ type: 'useItem', heroId: 1, slot: 1 }]);
+    expect(activeOnHit(hero)).toBe('thirstingBlade');
+    expect(hero.items[1]).not.toBeNull();
+    expect(target.slowedFor).toBe(0);
+    expect(hero.health).toBeGreaterThan(52);
+    hero.items[1] = null;
+    expect(activeOnHit(hero)).toBe('frostEdge');
+  });
+
+  it('a weak slow does not replace a strong one', () => {
+    const { world, target } = striking('frostEdge');
+    Object.assign(target, { slowedFor: 60, slowedTo: 0.4 });
+    step(world, attack(target.id));
+    expect(target.slowedTo).toBe(0.4);
+  });
+
+  it('lightning sometimes jumps to others, but never back to the one struck', () => {
+    const { world, hero, target } = striking('stormRod');
+    const others = [700, 760, 820, 880].map((x) => Object.assign(addMonster(world, x, 350), { health: 1e6, stunnedFor: 1e6 }));
+    let struck: GameEvent[] = [];
+    expect(strikeUntil(world, hero, target, (events) => ((struck = events), events.some((e) => e.type === 'chain')))).toBe(true);
+    const hits = struck.filter((e) => e.type === 'hurt');
+    expect(hits.filter((e) => e.targetId === target.id)).toHaveLength(1);
+    expect(hits.filter((e) => e.targetId !== target.id)).toHaveLength(3);
+    expect(others[3]!.health).toBe(1e6);
+    // A bolt causes no on-hit effects itself, so it cannot set off another.
+    expect(struck.filter((e) => e.type === 'chain')).toHaveLength(1);
+  });
+
+  it('a vulnerable monster takes more from attacks and from spells, for a while', () => {
+    const { world, hero, target, damage } = striking('hexKnife');
+    expect(strikeUntil(world, hero, target, () => target.vulnerableFor > 0)).toBe(true);
+    const before = target.health;
+    hero.cooldown = 0;
+    step(world, attack(target.id));
+    expect(before - target.health).toBe(Math.round(damage * 1.15));
+    hero.cooldown = 1e6;
+    Object.assign(hero, { mana: 999 });
+    hero.abilities[1]!.rank = 1;
+    target.vulnerableFor = 60;
+    const healthy = target.health;
+    step(world, [{ type: 'cast', heroId: 1, slot: 1, x: 600, y: 350 }]);
+    const spell = Math.round(ABILITIES.stomp.damage[0]! * (1 + heroStats(hero).abilityPower));
+    expect(healthy - target.health).toBe(Math.round(spell * 1.15));
+    run(world, 3);
+    expect(target.vulnerableFor).toBe(0);
+  });
+
+  it('arrows carry the effect too', () => {
+    const world = createWorld(1, GROUND, undefined, 'longshot');
+    world.nextSpawnIn = Infinity;
+    const hero = placeHero(world, 600, 350);
+    hero.items[0] = { id: 'frostEdge', count: 1 };
+    const target = Object.assign(addMonster(world, 750, 350), { health: 1e6, stunnedFor: 1e6 });
+    run(world, 1.5, attack(target.id));
+    expect(target.slowedTo).toBe(0.75);
+  });
+
+  it('cooldown reduction adds up to a limit', () => {
+    const { world, hero } = striking('sageBand', 'hourglass');
+    expect(heroStats(hero).cooldownReduction).toBeCloseTo(0.23);
+    Object.assign(hero, { mana: 999 });
+    hero.abilities[1]!.rank = 1;
+    step(world, [{ type: 'cast', heroId: 1, slot: 1, x: 600, y: 350 }]);
+    // One tick has already gone by.
+    expect(hero.abilities[1]!.cooldown).toBe(toTicks(ABILITIES.stomp.cooldownSeconds * 0.77) - 1);
+    for (let i = 0; i < 6; i++) hero.items[i] = { id: 'timelessCrown', count: 1 };
+    expect(heroStats(hero).cooldownReduction).toBe(0.6);
+  });
+});
+
+describe('the test menu', () => {
+  it('gives gold and levels, even to a dead hero, and ignores nonsense', () => {
+    const world = quietWorld();
+    const hero = world.heroes[0]!;
+    hero.respawnIn = 100;
+    step(world, [{ type: 'testGold', heroId: 1, amount: 5000 }, { type: 'testLevels', heroId: 1, count: 20 }]);
+    expect(hero).toMatchObject({ gold: 5000, level: 21, skillPoints: 21, experience: 0 });
+    step(world, [{ type: 'testGold', heroId: 1, amount: NaN }, { type: 'testLevels', heroId: 1, count: -3 }]);
+    expect(hero).toMatchObject({ gold: 5000, level: 21 });
+  });
+
+  it('starts any wave at once on an empty field, and the game still ends properly', () => {
+    const world = createWorld(1);
+    addMonster(world, 1200, 700);
+    step(world, [{ type: 'testWave', heroId: 1, wave: 50 }]);
+    expect(world.wave).toBe(50);
+    expect(world.monsters).toHaveLength(1);
+    expect(world.monsters[0]!.strength).toBe(WAVES[49]!.strength);
+    step(world, [{ type: 'testWave', heroId: 1, wave: 0 }]);
+    expect(world.wave).toBe(50);
+    world.toSpawn = [];
+    world.monsters = [];
+    step(world);
+    expect(world.status).toBe('won');
   });
 });

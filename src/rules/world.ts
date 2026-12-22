@@ -31,7 +31,11 @@ export type Command =
   | { type: 'helperCast'; heroId: number; slot: number; x: number; y: number }
   /** `x` and `y` are only used by abilities cast at a place. */
   | { type: 'cast'; heroId: number; slot: number; x: number; y: number }
-  | { type: 'learn'; heroId: number; slot: number };
+  | { type: 'learn'; heroId: number; slot: number }
+  /** From the test menu. */
+  | { type: 'testGold'; heroId: number; amount: number }
+  | { type: 'testLevels'; heroId: number; count: number }
+  | { type: 'testWave'; heroId: number; wave: number };
 
 /** What happened during a tick. The rules never read these; they are for drawing and sound. */
 export type GameEvent =
@@ -40,8 +44,8 @@ export type GameEvent =
   | { type: 'hurt'; targetId: number; damage: number }
   /** `from` is where the hero stood. */
   | { type: 'cast'; heroId: number; ability: AbilityId; x: number; y: number; from: Point }
-  /** A bolt that went from the hero to each of these places in turn. */
-  | { type: 'chain'; heroId: number; points: Point[] }
+  /** A bolt that went to each of these places in turn, from the hero or from a monster it struck. */
+  | { type: 'chain'; heroId: number; points: Point[]; from?: Point }
   /** An ability that needs a monster found none, and was not used up. */
   | { type: 'noTarget'; heroId: number }
   /** The end of a leap. */
@@ -135,6 +139,8 @@ export interface Hero extends Unit {
   abilities: AbilityState[];
   gold: number;
   items: (HeldItem | null)[];
+  /** The item whose on-hit effect the player wants, as only one works at a time. */
+  chosenOnHit: ItemId | null;
   helper: Helper;
   deaths: number;
 }
@@ -172,6 +178,9 @@ export interface Monster extends Unit {
   slowedFor: number;
   /** Fraction of its speed while slowed. */
   slowedTo: number;
+  /** Ticks for which it takes more damage, and how many times as much. */
+  vulnerableFor: number;
+  vulnerableTo: number;
   /** Being dragged to a hero. */
   pulledBy: { heroId: number; ticksLeft: number } | null;
 }
@@ -285,6 +294,7 @@ export function createWorld(
         abilities: HEROES[heroType].abilities.map(() => ({ rank: 0, cooldown: 0 })),
         gold: 0,
         items: noItems(),
+        chosenOnHit: null,
         helper: { mana: HELPER.mana, cooldowns: HELPER.spells.map(() => 0) },
         deaths: 0,
       },

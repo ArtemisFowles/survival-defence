@@ -28,7 +28,7 @@ export function make<K extends keyof HTMLElementTagNameMap>(
 }
 
 /** What an ability does at each rank, in words, with a hero's ability power counted in. */
-function facts(ability: Ability, power: number): string[] {
+function facts(ability: Ability, power: number, sooner = 0): string[] {
   // The same at every rank is said only once.
   const list = (values: number[]) => [...new Set(values)].join(' / ');
   const powered = (values: number[]) => list(values.map((v) => Math.round(v * (1 + power))));
@@ -65,7 +65,7 @@ function facts(ability: Ability, power: number): string[] {
     const { count, kind } = ability.summon;
     lines.push(`Calls ${list(count)}, for ${SUMMONS[kind].lastsSeconds} seconds`);
   }
-  lines.push(`Mana ${ability.mana}, every ${ability.cooldownSeconds} seconds`);
+  lines.push(`Mana ${ability.mana}, every ${+(ability.cooldownSeconds * (1 - sooner)).toFixed(1)} seconds`);
   return lines;
 }
 
@@ -81,8 +81,8 @@ export class AbilityBar {
     need: HTMLElement;
     facts: HTMLElement;
   }[] = [];
-  /** The ability power the descriptions were last written for. */
-  private power = -1;
+  /** The numbers the descriptions were last written for. */
+  private shown = '';
 
   constructor(
     private readonly root: HTMLElement,
@@ -92,7 +92,7 @@ export class AbilityBar {
 
   build(type: HeroTypeId): void {
     this.root.replaceChildren();
-    this.power = -1;
+    this.shown = '';
     this.slots = HEROES[type].abilities.map((id, slot) => {
       const ability: Ability = ABILITIES[id];
       const key = ABILITY_KEYS[slot]!;
@@ -125,12 +125,13 @@ export class AbilityBar {
   }
 
   update(hero: Hero, aiming: number | null): void {
-    const { abilityPower } = heroStats(hero);
-    if (abilityPower !== this.power) {
-      this.power = abilityPower;
+    const { abilityPower, cooldownReduction } = heroStats(hero);
+    const shown = `${abilityPower} ${cooldownReduction}`;
+    if (shown !== this.shown) {
+      this.shown = shown;
       this.slots.forEach((ui, slot) => {
         ui.facts.replaceChildren();
-        for (const line of facts(abilityIn(hero, slot)!.ability, abilityPower)) make('div', '', ui.facts, line);
+        for (const line of facts(abilityIn(hero, slot)!.ability, abilityPower, cooldownReduction)) make('div', '', ui.facts, line);
       });
     }
     this.slots.forEach((ui, slot) => {
@@ -140,7 +141,7 @@ export class AbilityBar {
       setText(ui.ranks, '◆'.repeat(state.rank) + '◇'.repeat(total - state.rank));
       const seconds = state.cooldown / TICKS_PER_SECOND;
       setText(ui.count, seconds > 0 ? String(Math.ceil(seconds)) : '');
-      ui.wait.style.transform = `scaleY(${seconds / ability.cooldownSeconds})`;
+      ui.wait.style.transform = `scaleY(${Math.min(1, seconds / (ability.cooldownSeconds * (1 - cooldownReduction)))})`;
       ui.box.classList.toggle('off', state.rank === 0);
       ui.box.classList.toggle('poor', state.rank > 0 && hero.mana < ability.mana);
       ui.box.classList.toggle('ready', whyNotCast(hero, slot) === null && hero.respawnIn === 0);
