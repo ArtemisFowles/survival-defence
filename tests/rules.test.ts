@@ -5,7 +5,7 @@ import { SUMMONS } from '../src/data/summons';
 import { ITEMS, type ItemId } from '../src/data/items';
 import { LEVEL, type Level } from '../src/data/level';
 import { experienceForNextLevel } from '../src/data/levelling';
-import { heroStats } from '../src/rules/stats';
+import { guardStats, heroStats, monsterStats } from '../src/rules/stats';
 import { HEROES, MONSTERS, type HeroTypeId, type MonsterTypeId } from '../src/data/units';
 import { WAVE_TIMING, WAVES, type Wave } from '../src/data/waves';
 import { distance } from '../src/rules/geometry';
@@ -397,12 +397,12 @@ describe('the real map', () => {
   const fork = ends[3]!;
   const meeting = ends[6]!;
 
-  it('both routes are about twice the length of the first path and equally long', () => {
+  it('both routes are equally long, and share a corridor four times as long as it was', () => {
     const [odd, even] = LEVEL.routes.map((route) =>
       route.slice(1).reduce((sum, p, i) => sum + distance(p, route[i]!), 0),
     );
     expect(odd).toBe(even);
-    expect(odd! / 2540).toBeCloseTo(2, 1);
+    expect(fork.y - ends[2]!.y - LEVEL.pathWidth).toBe(4 * 180);
   });
 
   it.each(['standard', 'fast', 'tough'] as const)('%s monsters reach the goal by either route', (type) => {
@@ -413,7 +413,7 @@ describe('the real map', () => {
         const side = lane * (LEVEL.pathWidth / 2 - MONSTERS[type].radius);
         const start = lanePoint(points, 0, side);
         Object.assign(addMonster(world, start.x, start.y, 1), { type, route, lane: side });
-        run(world, (5100 / MONSTERS[type].speed) * 1.2);
+        run(world, (5700 / MONSTERS[type].speed) * 1.2);
         expect(world.leaks).toBe(1);
       }
     });
@@ -1109,6 +1109,21 @@ describe('the helper', () => {
     expect(world.guards).toHaveLength(1);
     run(world, 0.3);
     expect(world.guards).toHaveLength(0);
+  });
+
+  it('a guard takes most of the mana, and keeps up with the monsters whatever the level of its hero', () => {
+    const blows = [1, WAVES.length].map((wave) => {
+      const { world, hero } = helped();
+      Object.assign(world, { wave, waves: WAVES });
+      hero.level = 3;
+      step(world, [help(CALL, 800, 350)]);
+      expect(hero.helper.mana).toBeCloseTo(HELPER.mana - 125, 0);
+      const { strength } = WAVES[wave - 1]!;
+      const guard = guardStats(world.guards[0]!);
+      expect(guard.damage).toBe(Math.round(GUARD.damage * strength));
+      return guard.health / monsterStats({ type: 'standard', strength }).damage;
+    });
+    expect(blows[1]).toBeCloseTo(blows[0]!, 0);
   });
 
   it('monsters walk on once a guard has fallen', () => {

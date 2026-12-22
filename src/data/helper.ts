@@ -1,5 +1,6 @@
 // The helper stands somewhere safe and casts from there, at any distance, with its
-// own mana. It has no levels: its spells grow with its hero's level instead.
+// own mana. It has no levels: its healing grows with its hero's
+// level, and its guard with the monsters.
 
 export interface HelperSpell {
   name: string;
@@ -38,8 +39,8 @@ export const HELPER: {
     },
     {
       name: 'Call guard',
-      text: 'Calls a guard to hold a spot. Monsters nearby turn on it.',
-      mana: 65,
+      text: 'Calls a guard to hold a spot. Monsters nearby turn on it. Grows stronger as they do.',
+      mana: 125,
       cooldownSeconds: 30,
       aimed: true,
       radius: 130,

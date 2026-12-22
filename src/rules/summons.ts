@@ -5,7 +5,7 @@ import { distance } from './geometry';
 import { walkTowards } from './movement';
 import { guardStats, monsterStats } from './stats';
 import { clearLine } from './terrain';
-import { toTicks, type GameEvent, type Guard, type Hero, type World } from './world';
+import { toTicks, waveStrength, type GameEvent, type Guard, type Hero, type World } from './world';
 
 export function callSummon(world: World, hero: Hero, kind: SummonId, place: Point): Guard {
   const guard: Guard = {
@@ -13,6 +13,7 @@ export function callSummon(world: World, hero: Hero, kind: SummonId, place: Poin
     kind,
     heroId: hero.id,
     heroLevel: hero.level,
+    strength: waveStrength(world),
     ...place,
     post: { ...place },
     health: 0,

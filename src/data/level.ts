@@ -34,14 +34,17 @@ export interface Level {
 
 // The two routes mirror each other: down from a corner, together through the
 // middle, apart round either side of the loop, then together up to the goal.
+const PATH_WIDTH = 140; // Five standard monsters side by side.
 const MIDDLE = 1200;
 const LEFT = 110;
 const RIGHT = 2290;
 const SPAWN = 100;
 const UPPER = 320;
-const FORK = 640;
-const BOTTOM = 1350;
-const GOAL = 840;
+/** Open ground in the shared corridor, from the wall of one crossing to the next: four times what it first was. */
+const CORRIDOR = 4 * 180;
+const FORK = UPPER + CORRIDOR + PATH_WIDTH;
+const BOTTOM = FORK + 710;
+const GOAL = FORK + 200;
 
 function route(from: number, round: number): Point[] {
   return [
@@ -58,7 +61,7 @@ function route(from: number, round: number): Point[] {
 
 export const LEVEL: Level = {
   width: 2400,
-  height: 1450,
+  height: BOTTOM + 100,
   routes: [
     route(LEFT, RIGHT), // Odd waves.
     route(RIGHT, LEFT), // Even waves.
@@ -79,7 +82,7 @@ export const LEVEL: Level = {
   padRadius: 46,
   helperSpot: { x: MIDDLE + 160, y: GOAL + 155 },
   shop: { x: MIDDLE - 230, y: GOAL, range: 260 },
-  pathWidth: 140, // Five standard monsters side by side.
+  pathWidth: PATH_WIDTH,
   goalRadius: 46,
   heroRespawnSeconds: 5,
   heroRespawnSecondsPerLevel: 1,

@@ -143,8 +143,9 @@ export interface Hero extends Unit {
 export interface Guard extends Unit {
   kind: SummonId;
   heroId: number;
-  /** Its hero's level when it was called, which sets its strength. */
+  /** Its hero's level, and the strength of the monsters, when it was called. */
   heroLevel: number;
+  strength: number;
   post: Point;
   /** Ticks until it leaves. */
   leavesIn: number;
@@ -230,6 +231,11 @@ export interface World {
   kills: number;
   leaks: number;
   lives: number;
+}
+
+/** What the current wave multiplies its monsters by. Before the first, the first counts. */
+export function waveStrength({ waves, wave }: Pick<World, 'waves' | 'wave'>): number {
+  return waves[Math.max(0, wave - 1)]?.strength ?? 1;
 }
 
 export function goalOf(level: Level): Point {

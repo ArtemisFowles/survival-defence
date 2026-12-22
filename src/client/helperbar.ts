@@ -1,7 +1,7 @@
 import { HELPER, type HelperSpell } from '../data/helper';
 import { healAmount, whyNotHelp } from '../rules/helper';
 import { guardStats } from '../rules/stats';
-import { TICKS_PER_SECOND, type Hero } from '../rules/world';
+import { TICKS_PER_SECOND, waveStrength, type Hero, type World } from '../rules/world';
 import { abilityIcon } from './abilityicons';
 import { ABILITY_KEYS } from './input';
 import { make, setText } from './panel';
@@ -9,15 +9,15 @@ import { make, setText } from './panel';
 /** In the order of its spells. */
 const PICTURES = ['soothe', 'callGuard', 'mire', 'recall'] as const;
 
-/** What a spell does at the hero's present level, in words. */
-function facts(spell: HelperSpell, hero: Hero): string {
+/** What a spell does at present, in words. */
+function facts(spell: HelperSpell, hero: Hero, world: World): string {
   const parts: string[] = [];
   if (spell.heal) parts.push(`Heals ${healAmount(spell, hero)}.`);
   if (spell.slow) {
     parts.push(`Slows by ${Math.round((1 - spell.slow.toSpeed) * 100)}% for ${spell.slow.seconds} seconds.`);
   }
   if (spell.guard) {
-    const { health, damage, lastsSeconds } = guardStats({ kind: 'guard', heroLevel: hero.level });
+    const { health, damage, lastsSeconds } = guardStats({ kind: 'guard', heroLevel: hero.level, strength: waveStrength(world) });
     parts.push(`${health} health, ${damage} damage, stays ${lastsSeconds} seconds.`);
   }
   parts.push(`Mana ${spell.mana}, every ${spell.cooldownSeconds} seconds.`);
@@ -66,7 +66,7 @@ export class HelperBar {
     });
   }
 
-  update(hero: Hero, active: boolean, aiming: number | null): void {
+  update(world: World, hero: Hero, active: boolean, aiming: number | null): void {
     const { helper } = hero;
     this.root.classList.toggle('active', active);
     this.manaFill.style.transform = `scaleX(${helper.mana / HELPER.mana})`;
@@ -76,7 +76,7 @@ export class HelperBar {
       const seconds = helper.cooldowns[slot]! / TICKS_PER_SECOND;
       ui.wait.style.transform = `scaleY(${seconds / spell.cooldownSeconds})`;
       setText(ui.count, seconds > 0 ? String(Math.ceil(seconds)) : '');
-      setText(ui.facts, facts(spell, hero));
+      setText(ui.facts, facts(spell, hero, world));
       ui.button.classList.toggle('usable', whyNotHelp(hero, slot) === null);
       ui.button.classList.toggle('chosen', aiming === slot);
     });

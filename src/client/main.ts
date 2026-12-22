@@ -264,7 +264,7 @@ function updateText(): void {
   const active = activeCaster();
   abilityBar.update(hero, input.aimedSlot('hero'));
   element('abilities').classList.toggle('idle', active === 'helper');
-  helperBar.update(hero, active === 'helper', input.aimedSlot('helper'));
+  helperBar.update(world, hero, active === 'helper', input.aimedSlot('helper'));
   ui.hint.hidden = performance.now() > hintUntil;
   ui.healthFill.style.transform = `scaleX(${hero.health / health})`;
   setText(ui.experienceText, `Level ${hero.level}, ${hero.experience} / ${needed}`);
