@@ -477,6 +477,7 @@ kbd {
   top: 10px;
   bottom: 10px;
   left: 10px;
+  z-index: 1;
   width: min(500px, calc(100% - 20px));
   overflow-y: auto;
   padding: 12px 16px 16px;
@@ -567,4 +568,84 @@ kbd {
 }
 .parts .have {
   color: #8fe0a0;
+}
+#helper {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  width: 320px;
+  padding: 8px 10px 10px;
+  border: 3px solid #17251f;
+  border-radius: 8px;
+  background: #17251fe0;
+}
+#helper.active {
+  border-color: #c9a6ff;
+}
+#helper .head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+#helper .bar {
+  height: 18px;
+}
+#helper .bar b {
+  font-size: 13px;
+  line-height: 18px;
+}
+#helper .bar i {
+  background: #6d4bb0;
+}
+.spells {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  margin-top: 6px;
+}
+.spell {
+  position: relative;
+}
+.spell button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 54px;
+  padding: 5px 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: #2b2440;
+  color: var(--dim);
+  font: 13px/1.1 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+  cursor: pointer;
+}
+.spell button.usable {
+  border-color: #6f55a5;
+  color: var(--ink);
+}
+.spell button.chosen {
+  border-color: #f0c75e;
+  background: #4a4526;
+}
+#helper:not(.active) .spell kbd {
+  opacity: 0.4;
+}
+.spell:hover .tip {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  z-index: 2;
+  display: block;
+  width: 260px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #0f1a15f5;
+  font-size: 14px;
+  pointer-events: none;
+}
+#abilities.idle .cast kbd {
+  opacity: 0.4;
 }

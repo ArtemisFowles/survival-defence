@@ -2,12 +2,13 @@ import { experienceForNextLevel } from '../data/levelling';
 import { MONSTERS, type UnitStats } from '../data/units';
 import { distance, pointAlong } from './geometry';
 import { walkTowards } from './movement';
-import { heroStats, monsterStats } from './stats';
+import { guardStats, heroStats, monsterStats } from './stats';
 import { clearLine } from './terrain';
 import {
   TICKS_PER_SECOND,
   toTicks,
   type GameEvent,
+  type Guard,
   type Hero,
   type Monster,
   type Unit,
@@ -54,10 +55,35 @@ export function heroFights(world: World, hero: Hero, target: Monster, events: Ga
   }
 }
 
-export function monsterFights(world: World, monster: Monster, hero: Hero, events: GameEvent[]): void {
+/** Someone a monster can fight: a living hero or guard. */
+export type Foe = { unit: Hero; isHero: true } | { unit: Guard; isHero: false };
+
+export function foes(world: World): Foe[] {
+  return [
+    ...world.heroes
+      .filter((h) => h.respawnIn === 0)
+      .map((unit): Foe => ({ unit, isHero: true })),
+    ...world.guards.filter((g) => g.health > 0).map((unit): Foe => ({ unit, isHero: false })),
+  ];
+}
+
+export function monsterFights(world: World, monster: Monster, foe: Foe, events: GameEvent[]): void {
   const stats = monsterStats(monster);
-  if (readyToStrike(world, monster, stats, hero, heroStats(hero), events)) {
-    hurtHero(world, hero, stats.damage, events);
+  const theirs = foe.isHero ? heroStats(foe.unit) : guardStats(foe.unit);
+  if (!readyToStrike(world, monster, stats, foe.unit, theirs, events)) return;
+  if (foe.isHero) {
+    hurtHero(world, foe.unit, stats.damage, events);
+  } else {
+    foe.unit.health = Math.max(0, foe.unit.health - stats.damage);
+    events.push({ type: 'hurt', targetId: foe.unit.id, damage: stats.damage });
+  }
+}
+
+export function guardFights(world: World, guard: Guard, target: Monster, events: GameEvent[]): void {
+  const stats = guardStats(guard);
+  const hero = world.heroes.find((h) => h.id === guard.heroId);
+  if (hero && readyToStrike(world, guard, stats, target, monsterStats(target), events)) {
+    hurtMonster(world, hero, target, stats.damage, events, guard);
   }
 }
 
@@ -84,19 +110,23 @@ function stealLife(hero: Hero, damage: number): void {
   hero.health = Math.min(health, hero.health + damage * lifeSteal);
 }
 
-/** All damage to monsters comes through here: it provokes them, and pays for a kill. */
+/**
+ * All damage to monsters comes through here. It provokes them against whoever struck
+ * the blow, and pays `hero` for a kill.
+ */
 export function hurtMonster(
   world: World,
   hero: Hero,
   monster: Monster,
   damage: number,
   events: GameEvent[],
+  striker: Hero | Guard = hero,
 ): void {
   if (monster.health <= 0) return;
   monster.health = Math.max(0, monster.health - damage);
   events.push({ type: 'hurt', targetId: monster.id, damage });
   if (monster.health > 0) {
-    provoke(monster, hero);
+    provoke(monster, striker);
     return;
   }
   world.kills++;
@@ -106,11 +136,15 @@ export function hurtMonster(
   gainExperience(hero, reward.experience, events);
 }
 
-/** A monster that is hurt goes after whoever did it, however far away. */
-export function provoke(monster: Monster, hero: Hero): void {
-  if (hero.respawnIn > 0) return;
-  if (monster.mood.type === 'walk') monster.mood = { type: 'chase', heroId: hero.id, lostFor: 0 };
-  else if (monster.mood.heroId === hero.id) monster.mood.lostFor = 0;
+/**
+ * Sets a monster on someone, however far away. One already chasing somebody else
+ * only changes its mind if told to.
+ */
+export function provoke(monster: Monster, by: Hero | Guard, evenIfBusy = false): void {
+  if (by.health <= 0) return;
+  const { mood } = monster;
+  if (mood.type === 'chase' && mood.targetId !== by.id && !evenIfBusy) return;
+  monster.mood = { type: 'chase', targetId: by.id, lostFor: 0 };
 }
 
 function hurtHero(world: World, hero: Hero, damage: number, events: GameEvent[]): void {

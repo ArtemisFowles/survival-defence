@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ABILITIES } from '../src/data/abilities';
+import { GUARD, HELPER } from '../src/data/helper';
 import { ITEMS } from '../src/data/items';
 import { LEVEL, type Level } from '../src/data/level';
 import { experienceForNextLevel } from '../src/data/levelling';
@@ -308,7 +309,7 @@ describe('monsters', () => {
   /** A hero that has just slipped out of range, too far off to be caught. */
   function lostHero(world: World) {
     const monster = addMonster(world, 700, 350);
-    monster.mood = { type: 'chase', heroId: 1, lostFor: 0 };
+    monster.mood = { type: 'chase', targetId: 1, lostFor: 0 };
     const hero = placeHero(world, 600, 40);
     return { hero, monster };
   }
@@ -445,7 +446,7 @@ describe('the real map', () => {
     world.heroes[0]!.respawnIn = Infinity;
     const left = LEVEL.routes[1]![4]!;
     const monster = addMonster(world, left.x + 20, left.y + 300, 4); // Belongs to the right side.
-    monster.mood = { type: 'chase', heroId: 1, lostFor: 0 };
+    monster.mood = { type: 'chase', targetId: 1, lostFor: 0 };
     step(world);
     expect(monster).toMatchObject({ mood: { type: 'walk' }, route: 1, nextPoint: 5 });
     run(world, 45);
@@ -996,5 +997,108 @@ describe('the shop', () => {
     const { world, hero } = shopper(500);
     step(world, [buy('toString' as never), sell(9), drink(-1)]);
     expect(hero).toMatchObject({ gold: 500, items: Array(6).fill(null) });
+  });
+});
+
+describe('the helper', () => {
+  const [HEAL, CALL, MIRE, HOME] = [0, 1, 2, 3] as const;
+  const help = (slot: number, x = 0, y = 0): Command => ({ type: 'helperCast', heroId: 1, slot, x, y });
+
+  function helped() {
+    const world = quietWorld();
+    const hero = placeHero(world, 300, 350);
+    return { world, hero };
+  }
+
+  it('stands where nothing can walk', () => {
+    expect(fits(LEVEL, LEVEL.helperSpot, 0)).toBe(false);
+  });
+
+  it('has its own mana, which refills, and its own cooldowns', () => {
+    const { world, hero } = helped();
+    hero.health = 10;
+    step(world, [help(HEAL)]);
+    const { mana, cooldownSeconds } = HELPER.spells[HEAL];
+    expect(hero.mana).toBe(H.mana);
+    expect(hero.helper.mana).toBeCloseTo(HELPER.mana - mana, 0);
+    hero.health = 10;
+    step(world, [help(HEAL)]);
+    expect(hero.health).toBe(10);
+    run(world, cooldownSeconds);
+    step(world, [help(HEAL)]);
+    expect(hero.health).toBe(100);
+    hero.helper.mana = 0;
+    run(world, 2);
+    expect(hero.helper.mana).toBeCloseTo(2 * HELPER.manaPerSecond);
+  });
+
+  it('heals more as the hero levels, and does not waste a heal at full health', () => {
+    const { world, hero } = helped();
+    step(world, [help(HEAL)]);
+    expect(hero.helper.mana).toBe(HELPER.mana);
+    Object.assign(hero, { level: 5, health: 10 });
+    step(world, [help(HEAL)]);
+    expect(hero.health).toBe(10 + 90 + 4 * 20);
+  });
+
+  it('slows a group far away without drawing it to the hero', () => {
+    const { world } = helped();
+    const monster = addMonster(world, 900, 350);
+    step(world, [help(MIRE, 900, 350)]);
+    const { x } = monster;
+    run(world, 1);
+    expect(monster.x - x).toBeCloseTo(M.speed * HELPER.spells[MIRE].slow!.toSpeed, 0);
+    expect(monster.mood.type).toBe('walk');
+  });
+
+  it('brings the hero home', () => {
+    const { world, hero } = helped();
+    step(world, [help(HOME)]);
+    expect(hero).toMatchObject({ x: 600, y: 710, order: { type: 'idle' } });
+  });
+
+  it('can still slow and call guards while the hero is dead, but not heal or recall', () => {
+    const { world, hero } = helped();
+    Object.assign(hero, { health: 0, respawnIn: 300 });
+    step(world, [help(HEAL), help(HOME), help(CALL, 800, 350)]);
+    expect(hero.helper.cooldowns.map((c) => c > 0)).toEqual([false, true, false, false]);
+    expect(world.guards).toHaveLength(1);
+  });
+
+  it('a guard draws monsters off the hero, and kills pay the hero', () => {
+    const { world, hero } = helped();
+    placeHero(world, 700, 350);
+    const monster = addMonster(world, 790, 350);
+    step(world, [move(700, 351)]);
+    expect(monster.mood).toMatchObject({ targetId: hero.id });
+    placeHero(world, 200, 350);
+    step(world, [help(CALL, 840, 350)]);
+    const guard = world.guards[0]!;
+    expect(monster.mood).toMatchObject({ targetId: guard.id });
+    run(world, 10);
+    expect(world.kills).toBe(1);
+    expect(hero.gold).toBe(M.gold);
+    expect(guard.health).toBeLessThan(GUARD.health);
+    expect(guard.health).toBeGreaterThan(0);
+  });
+
+  it('a guard placed off the path stands on it, and leaves when its time is up', () => {
+    const { world } = helped();
+    step(world, [help(CALL, 800, 460)]);
+    expect(fits(GROUND, world.guards[0]!, GUARD.radius)).toBe(true);
+    run(world, GUARD.lastsSeconds - 0.2);
+    expect(world.guards).toHaveLength(1);
+    run(world, 0.3);
+    expect(world.guards).toHaveLength(0);
+  });
+
+  it('monsters walk on once a guard has fallen', () => {
+    const { world } = helped();
+    step(world, [help(CALL, 800, 350)]);
+    world.guards[0]!.health = 1;
+    const monster = addMonster(world, 760, 350);
+    run(world, 1);
+    expect(world.guards).toHaveLength(0);
+    expect(monster.mood.type).toBe('walk');
   });
 });

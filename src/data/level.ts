@@ -18,6 +18,8 @@ export interface Level {
   /** Pairs of pads that take a hero from one to the other. Monsters ignore them. */
   teleports: [Point, Point][];
   padRadius: number;
+  /** Where the helper stands: off the path, out of reach. */
+  helperSpot: Point;
   /** Heroes can trade within `range` of it. */
   shop: Point & { range: number };
   /** Wall to wall. No unit can cross the walls. */
@@ -75,6 +77,7 @@ export const LEVEL: Level = {
     ],
   ],
   padRadius: 46,
+  helperSpot: { x: MIDDLE + 160, y: GOAL + 155 },
   shop: { x: MIDDLE - 230, y: GOAL, range: 260 },
   pathWidth: 140, // Five standard monsters side by side.
   goalRadius: 46,

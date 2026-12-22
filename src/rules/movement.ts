@@ -1,4 +1,5 @@
 import type { Point } from '../data/level';
+import { GUARD } from '../data/helper';
 import { HEROES, MONSTERS, type UnitStats } from '../data/units';
 import { distance } from './geometry';
 import { fits, nearestFit, nextWaypoint } from './terrain';
@@ -93,7 +94,11 @@ function bodiesNear(world: World, unit: Unit, margin: number): Body[] {
       found.push({ x: o.x, y: o.y, radius });
     }
   };
-  for (const h of world.heroes) if (h.respawnIn === 0) consider(h, HEROES[h.type].radius);
+  // Heroes and guards are on the same side, and let each other through.
+  const friendly = [...world.heroes, ...world.guards].some((o) => o.id === unit.id);
+  if (!friendly) for (const g of world.guards) consider(g, GUARD.radius);
+  const isGuard = world.guards.some((g) => g.id === unit.id);
+  if (!isGuard) for (const h of world.heroes) if (h.respawnIn === 0) consider(h, HEROES[h.type].radius);
   for (const m of world.monsters) consider(m, MONSTERS[m.type].radius);
   return found;
 }

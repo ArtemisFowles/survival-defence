@@ -2,8 +2,9 @@ import type { Level, Point } from '../data/level';
 import { MONSTERS, type MonsterTypeId } from '../data/units';
 import { WAVE_TIMING } from '../data/waves';
 import { castIfInRange, learn, updateZones } from './abilities';
-import { heroFights, inReach, monsterFights, refill, updateArrows } from './combat';
+import { foes, heroFights, inReach, monsterFights, refill, updateArrows } from './combat';
 import { distance } from './geometry';
+import { castHelperSpell, clearGuards, sendHero, updateGuards, updateHelper } from './helper';
 import { buy, sell, useItem } from './items';
 import { steer, walkTowards } from './movement';
 import { nextRandom } from './random';
@@ -28,10 +29,12 @@ export function step(world: World, commands: readonly Command[] = []): GameEvent
   for (const command of commands) applyCommand(world, command, events);
   runWaves(world, events);
   for (const hero of world.heroes) updateHero(world, hero, events);
+  updateGuards(world, events);
   updateArrows(world, events);
   updateZones(world, events);
   for (const monster of world.monsters) updateMonster(world, monster, events);
   world.monsters = world.monsters.filter((m) => m.health > 0);
+  clearGuards(world, events);
   checkForEnd(world, events);
   return events;
 }
@@ -42,6 +45,7 @@ function applyCommand(world: World, command: Command, events: GameEvent[]): void
   const hero = world.heroes.find((h) => h.id === command.heroId);
   if (!hero) return;
   if (command.type === 'learn') learn(hero, command.slot); // Allowed even while dead.
+  if (command.type === 'helperCast') castHelperSpell(world, hero, command.slot, command, events);
   if (hero.respawnIn > 0) return;
   switch (command.type) {
     case 'move':
@@ -86,7 +90,8 @@ function applyCommand(world: World, command: Command, events: GameEvent[]): void
       useItem(hero, command.slot);
       return;
     case 'learn':
-      return;
+    case 'helperCast':
+      return; // Dealt with above.
   }
   hero.autoTargetId = null;
 }
@@ -112,13 +117,7 @@ export function padUnder(world: World, hero: Hero): { from: Point; to: Point } |
 
 function teleport(world: World, hero: Hero, events: GameEvent[]): void {
   const pad = padUnder(world, hero);
-  if (!pad) return;
-  hero.x = pad.to.x;
-  hero.y = pad.to.y;
-  hero.autoTargetId = null;
-  // Steering carries on; anything else was about the place it left.
-  if (hero.order.type !== 'steer') goIdle(hero);
-  events.push({ type: 'teleported', heroId: hero.id, ...pad });
+  if (pad) sendHero(hero, pad.to, events);
 }
 
 function goIdle(hero: Hero): void {
@@ -201,6 +200,7 @@ function checkForEnd(world: World, events: GameEvent[]): void {
 
 function updateHero(world: World, hero: Hero, events: GameEvent[]): void {
   const stats = heroStats(hero);
+  updateHelper(hero);
   for (const ability of hero.abilities) if (ability.cooldown > 0) ability.cooldown--;
   if (hero.respawnIn > 0) {
     if (--hero.respawnIn > 0) return;
@@ -294,20 +294,22 @@ function updateMonster(world: World, monster: Monster, events: GameEvent[]): voi
   if (monster.cooldown > 0) monster.cooldown--;
 
   if (monster.mood.type === 'walk') {
-    const hero = nearest(
+    const foe = nearest(
       monster,
-      world.heroes.filter((h) => h.respawnIn === 0 && canNotice(world, monster, h, stats.noticeRange)),
+      foes(world)
+        .map((f) => f.unit)
+        .filter((unit) => canNotice(world, monster, unit, stats.noticeRange)),
     );
-    if (hero) monster.mood = { type: 'chase', heroId: hero.id, lostFor: 0 };
+    if (foe) monster.mood = { type: 'chase', targetId: foe.id, lostFor: 0 };
   }
 
   if (monster.mood.type === 'chase') {
     const { mood } = monster;
-    const hero = world.heroes.find((h) => h.id === mood.heroId && h.respawnIn === 0);
-    if (hero) {
-      mood.lostFor = canNotice(world, monster, hero, stats.noticeRange) ? 0 : mood.lostFor + 1;
+    const foe = foes(world).find((f) => f.unit.id === mood.targetId);
+    if (foe) {
+      mood.lostFor = canNotice(world, monster, foe.unit, stats.noticeRange) ? 0 : mood.lostFor + 1;
       if (mood.lostFor < toTicks(stats.giveUpSeconds)) {
-        monsterFights(world, monster, hero, events);
+        monsterFights(world, monster, foe, events);
         return;
       }
     }

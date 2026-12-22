@@ -1,3 +1,4 @@
+import { HELPER } from '../data/helper';
 import { ITEM_SLOTS } from '../data/items';
 import { experienceForNextLevel } from '../data/levelling';
 import { HEROES, type HeroTypeId } from '../data/units';
@@ -5,9 +6,11 @@ import { abilityIn, whyNotCast } from '../rules/abilities';
 import { distance } from '../rules/geometry';
 import { heroStats } from '../rules/stats';
 import { createWorld, TICKS_PER_SECOND, type Command } from '../rules/world';
+import { whyNotHelp } from '../rules/helper';
 import { atShop } from '../rules/items';
 import { padUnder, reachable, step } from '../rules/step';
-import { Input } from './input';
+import { HelperBar } from './helperbar';
+import { Input, type Caster } from './input';
 import { Minimap } from './minimap';
 import { AbilityBar, buildHeroCards, setText } from './panel';
 import { Renderer, type AimPreview } from './render';
@@ -56,6 +59,7 @@ let choosing = true;
 let hintUntil = 0;
 /** The direction last sent to the rules. */
 let steered = { dx: 0, dy: 0 };
+let chosenCaster: Caster = 'hero';
 let unspent = 0;
 let lastFrame = performance.now();
 
@@ -66,15 +70,30 @@ const input = new Input(canvas, {
   toMap: (e) => renderer.toMap(e),
   monsterAt: (p) => renderer.monsterAt(world, p, alpha()),
   send,
-  useAbility(slot) {
-    if (!accepting() || myHero().respawnIn > 0) return false;
-    const problem = whyNotCast(myHero(), slot);
+  activeCaster,
+  switchCaster() {
+    chosenCaster = activeCaster() === 'hero' ? 'helper' : 'hero';
+  },
+  useAbility(who, slot) {
+    if (!accepting()) return false;
+    const hero = myHero();
+    const problem =
+      who === 'helper'
+        ? whyNotHelp(hero, slot)
+        : hero.respawnIn > 0
+          ? 'Your hero is dead'
+          : whyNotCast(hero, slot);
     if (problem) {
       showHint(problem);
       return false;
     }
-    if (abilityIn(myHero(), slot)!.ability.castRange !== undefined) return true;
-    send({ type: 'cast', heroId: HERO_ID, slot, x: 0, y: 0 });
+    if (who === 'helper') {
+      if (HELPER.spells[slot]!.aimed) return true;
+      send({ type: 'helperCast', heroId: HERO_ID, slot, x: 0, y: 0 });
+    } else {
+      if (abilityIn(hero, slot)!.ability.castRange !== undefined) return true;
+      send({ type: 'cast', heroId: HERO_ID, slot, x: 0, y: 0 });
+    }
     return false;
   },
   click(p) {
@@ -89,9 +108,16 @@ const input = new Input(canvas, {
 
 const abilityBar = new AbilityBar(
   element('abilities'),
-  (slot) => input.pressAbility(slot),
+  (slot) => input.pressAbility('hero', slot),
   (slot) => send({ type: 'learn', heroId: HERO_ID, slot }),
 );
+const helperBar = new HelperBar(element('helper'), (slot) => input.pressAbility('helper', slot));
+
+element('minimap').addEventListener('pointerdown', (e) => {
+  window.focus();
+  if (e.button === 0 && input.aim !== null) input.aimAt(minimap.toMap(e, world.level));
+});
+
 buildHeroCards(element('heroes'), (canvas, type) => renderer.portrait(canvas, type), startGame);
 abilityBar.build(myHero().type);
 
@@ -107,6 +133,7 @@ function startGame(type: HeroTypeId): void {
   input.cancelAim();
   shop.toggle(false);
   steered = { dx: 0, dy: 0 };
+  chosenCaster = 'hero';
   waiting = [];
   unspent = 0;
   choosing = false;
@@ -122,13 +149,19 @@ element('shop-button').addEventListener('click', () => {
   toggleShop();
 });
 
+/** While the hero is dead its keys are no use, so they go to the helper. */
+function activeCaster(): Caster {
+  return myHero().respawnIn > 0 ? 'helper' : chosenCaster;
+}
+
 function accepting(): boolean {
   return !paused && !choosing && world.status === 'playing';
 }
 
 function send(command: Command): void {
   if (!accepting()) return;
-  if (myHero().respawnIn > 0 && command.type !== 'learn') return;
+  const worksWhileDead = command.type === 'learn' || command.type === 'helperCast';
+  if (myHero().respawnIn > 0 && !worksWhileDead) return;
   waiting.push(command);
   if (command.type === 'move' || command.type === 'attackMove') {
     // Marks where the hero will really go, which differs for a click on a wall.
@@ -160,11 +193,16 @@ function showHint(text: string): void {
 
 /** The circle to show while choosing where to cast. */
 function aimPreview(): AimPreview | null {
-  if (typeof input.aim !== 'number') return null;
-  const found = abilityIn(myHero(), input.aim);
+  const at = input.pointer;
+  const helperSlot = input.aimedSlot('helper');
+  if (helperSlot !== null) {
+    return { heroId: HERO_ID, range: null, radius: HELPER.spells[helperSlot]!.radius ?? 0, at };
+  }
+  const slot = input.aimedSlot('hero');
+  const found = slot === null ? undefined : abilityIn(myHero(), slot);
   if (!found || myHero().respawnIn > 0) return null;
   const { castRange = 0, radius = 0 } = found.ability;
-  return { heroId: HERO_ID, range: castRange, radius, at: input.pointer };
+  return { heroId: HERO_ID, range: castRange, radius, at };
 }
 
 function myHero() {
@@ -205,7 +243,10 @@ function updateText(): void {
   setText(ui.healthText, `${Math.ceil(hero.health)} / ${health}${shield}`);
   setText(ui.manaText, `${Math.floor(hero.mana)} / ${mana} mana`);
   ui.manaFill.style.transform = `scaleX(${hero.mana / mana})`;
-  abilityBar.update(hero, typeof input.aim === 'number' ? input.aim : null);
+  const active = activeCaster();
+  abilityBar.update(hero, input.aimedSlot('hero'));
+  element('abilities').classList.toggle('idle', active === 'helper');
+  helperBar.update(hero, active === 'helper', input.aimedSlot('helper'));
   ui.hint.hidden = performance.now() > hintUntil;
   ui.healthFill.style.transform = `scaleX(${hero.health / health})`;
   setText(ui.experienceText, `Level ${hero.level}, ${hero.experience} / ${needed}`);

@@ -1,7 +1,7 @@
 # Survival defence (working title)
 
 A browser game: control one hero, seen from above, and stop waves of monsters
-reaching your goal. Built one stage at a time. **Current stage: 4.**
+reaching your goal. Built one stage at a time. **Current stage: 5.**
 
 ## Play a saved build
 
@@ -29,7 +29,15 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 | 1 to 6 | Use the item in that slot |
 | B | Open or close the shop |
 | Space | Teleport, when standing on a pad |
+| Tab | Switch Q, E, F and R between the hero and its helper. Movement stays with the hero |
 | P | Pause |
+
+### The helper
+
+Each hero has a helper standing beside the goal, out of reach, with its own mana. It
+heals the hero, calls a guard, slows a crowd or brings the hero home, at any distance.
+Its spells can be clicked at any time. Those that need a place can be aimed on the map
+or the minimap. While the hero is dead, the ability keys belong to the helper.
 
 ## How a game goes
 
@@ -51,13 +59,13 @@ walled and units block each other.
 ## Where things are
 
 - `src/data/`: every balance number. `units.ts` has heroes and monsters,
-  `abilities.ts` what each ability does, `items.ts` what the shop sells,
+  `abilities.ts` what each ability does, `items.ts` what the shop sells, `helper.ts` the helper's spells and its guard,
   `waves.ts` the waves and their timing, `level.ts` the map, path and lives,
   `levelling.ts` the experience needed for each level.
 - `src/rules/`: the game itself. Runs at 30 ticks a second with no screen.
   `step(world, commands)` advances one tick. Uses only the seeded random
   numbers in `random.ts`. `terrain.ts` has the walls, `movement.ts` the walking,
-  `combat.ts` the fighting, `abilities.ts` the casting and `items.ts` the shop.
+  `combat.ts` the fighting, `abilities.ts` the casting, `items.ts` the shop and `helper.ts` the helper.
 - `src/client/`: drawing, mouse and keyboard. Reads the world and sends
   commands; never changes the world directly.
 - `tests/`: tests for the rules.

@@ -16,6 +16,15 @@ export class Minimap {
     this.ctx = canvas.getContext('2d')!;
   }
 
+  /** Where on the map a click landed. */
+  toMap(event: MouseEvent, level: Level): Point {
+    const box = this.canvas.getBoundingClientRect();
+    return {
+      x: ((event.clientX - box.left - this.canvas.clientLeft) / this.canvas.clientWidth) * level.width,
+      y: ((event.clientY - box.top - this.canvas.clientTop) / this.canvas.clientHeight) * level.height,
+    };
+  }
+
   draw(world: World, view: View): void {
     const { canvas, ctx } = this;
     const ratio = window.devicePixelRatio || 1;
@@ -40,6 +49,7 @@ export class Minimap {
       ctx.fill();
     };
     for (const m of world.monsters) dot(m, '#ff3b2f', m.type === 'tough' ? 3.5 : 2.5);
+    for (const g of world.guards) dot(g, '#bfe3ff', 3.5);
     for (const hero of world.heroes) {
       if (hero.respawnIn > 0) continue;
       dot(hero, '#ffffff', 5.5);

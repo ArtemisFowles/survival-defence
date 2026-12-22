@@ -1,12 +1,13 @@
 import { ABILITIES, type Ability } from '../data/abilities';
+import { GUARD, HELPER } from '../data/helper';
 import type { Level, Point } from '../data/level';
 import { HEROES, MONSTERS, type HeroTypeId, type MonsterTypeId } from '../data/units';
 import { distance } from '../rules/geometry';
 import type { View } from './minimap';
-import { heroStats, monsterStats } from '../rules/stats';
+import { guardStats, heroStats, monsterStats } from '../rules/stats';
 import { fits } from '../rules/terrain';
 import { routeOfWave } from '../rules/step';
-import { goalOf, type Arrow, type GameEvent, type Hero, type Monster, type Unit, type World, type Zone } from '../rules/world';
+import { goalOf, type Arrow, type GameEvent, type Guard, type Hero, type Monster, type Unit, type World, type Zone } from '../rules/world';
 
 const COLOURS = {
   outside: '#17251f',
@@ -81,7 +82,8 @@ function colourOf(ability: Ability): string {
 /** What the player is about to cast: how far it reaches and what it would cover. */
 export interface AimPreview {
   heroId: number;
-  range: number;
+  /** Null when it reaches everywhere. */
+  range: number | null;
   radius: number;
   at: Point | null;
 }
@@ -147,14 +149,14 @@ export class Renderer {
   /** Call just before each tick. */
   beforeTick(world: World): void {
     this.previous.clear();
-    for (const u of [...world.heroes, ...world.monsters, ...world.arrows]) {
+    for (const u of [...world.heroes, ...world.guards, ...world.monsters, ...world.arrows]) {
       this.previous.set(u.id, { x: u.x, y: u.y });
     }
   }
 
   /** Call just after each tick, with what happened in it. */
   afterTick(world: World, events: readonly GameEvent[]): void {
-    for (const u of [...world.heroes, ...world.monsters]) {
+    for (const u of [...world.heroes, ...world.guards, ...world.monsters]) {
       const was = this.previous.get(u.id);
       if (was && distance(was, u) > 1) this.facing.set(u.id, Math.atan2(u.y - was.y, u.x - was.x));
     }
@@ -170,7 +172,7 @@ export class Renderer {
         case 'hurt': {
           if (e.damage > 0) this.struck.set(e.targetId, 0);
           const at = this.previous.get(e.targetId);
-          if (at && !world.heroes.some((h) => h.id === e.targetId)) {
+          if (at && ![...world.heroes, ...world.guards].some((u) => u.id === e.targetId)) {
             this.addEffect('number', { x: at.x, y: at.y - 24 }, { text: String(e.damage) });
           }
           break;
@@ -180,6 +182,16 @@ export class Renderer {
           this.addEffect('cast', e, { colour: colourOf(ability), radius: ability.radius ?? 60 });
           break;
         }
+        case 'helperCast': {
+          const { radius = 60, heal, slow } = HELPER.spells[e.slot]!;
+          const colour = heal ? COLOURS.good : slow ? COLOURS.frost : '#c9a6ff';
+          this.addEffect('cast', e, { colour, radius });
+          this.addEffect('cast', world.level.helperSpot, { colour, radius: 60 });
+          break;
+        }
+        case 'guardGone':
+          this.addEffect('cast', e, { colour: '#c9a6ff', radius: 40 });
+          break;
         case 'monsterKilled':
           this.addEffect('death', e);
           this.forget(e.monsterId);
@@ -229,6 +241,8 @@ export class Renderer {
     for (const z of world.zones) this.drawZone(z, world.tick);
     if (aim) this.drawAim(world, aim, alpha);
     for (const m of world.monsters) this.drawMonster(m, alpha, m.id === hoveredId);
+    this.drawHelper(world.level.helperSpot);
+    for (const g of world.guards) this.drawGuard(g, alpha);
     for (const h of world.heroes) if (h.respawnIn === 0) this.drawHero(h, alpha);
     for (const a of world.arrows) this.drawArrow(a, alpha);
     for (const m of world.monsters) {
@@ -236,6 +250,10 @@ export class Renderer {
       if (m.health < stats.health) {
         this.drawBar(this.drawnAt(m, alpha), stats.radius, m.health / stats.health, COLOURS.bad);
       }
+    }
+    for (const g of world.guards) {
+      const at = this.drawnAt(g, alpha);
+      this.drawBar(at, GUARD.radius + 4, g.health / guardStats(g).health, COLOURS.good);
     }
     for (const h of world.heroes) {
       if (h.respawnIn > 0) continue;
@@ -519,6 +537,69 @@ export class Renderer {
     ctx.fill();
   }
 
+  /** A robed figure on a stone, off the path. */
+  private drawHelper({ x, y }: Point): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = '#0003';
+    ctx.beginPath();
+    ctx.ellipse(5, 9, 50, 40, 0, 0, Math.PI * 2);
+    ctx.fill();
+    this.circle(0, 0, 46);
+    ctx.fillStyle = '#8b877d';
+    ctx.fill();
+    ctx.strokeStyle = '#5d5a55';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    this.circle(0, 0, 34);
+    ctx.strokeStyle = '#c9a6ff';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = '#6d4bb0';
+    ctx.strokeStyle = '#3a2563';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, -26);
+    ctx.quadraticCurveTo(14, -12, 19, 20);
+    ctx.quadraticCurveTo(0, 28, -19, 20);
+    ctx.quadraticCurveTo(-14, -12, 0, -26);
+    ctx.fill();
+    ctx.stroke();
+    this.circle(0, -6, 8);
+    ctx.fillStyle = '#f3d9b8';
+    ctx.fill();
+    ctx.strokeStyle = '#8a5a2b';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(25, 22);
+    ctx.lineTo(25, -22);
+    ctx.stroke();
+    this.circle(25, -26, 7 + Math.sin(performance.now() / 400));
+    ctx.fillStyle = '#e3ccff';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /** A stone figure with a shield, fading as its time runs out. */
+  private drawGuard(guard: Guard, alpha: number): void {
+    const { ctx } = this;
+    const { radius } = GUARD;
+    ctx.globalAlpha = Math.min(1, 0.35 + guard.leavesIn / 90);
+    this.withUnit(guard, radius, alpha, 0, () => {
+      this.body(radius, this.flashing(guard.id) ? COLOURS.flash : '#a9b4c4', '#4f5a6b');
+      ctx.fillStyle = '#6d4bb0';
+      this.circle(0, 0, radius * 0.4);
+      ctx.fill();
+      ctx.strokeStyle = '#dfe6f0';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + 5, -0.9, 0.9);
+      ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
+  }
+
   private drawArrow(arrow: Arrow, alpha: number): void {
     const { ctx } = this;
     const at = this.drawnAt(arrow, alpha);
@@ -563,10 +644,12 @@ export class Renderer {
     const from = this.drawnAt(hero, alpha);
     ctx.strokeStyle = COLOURS.aim;
     ctx.lineWidth = 3;
-    ctx.setLineDash([14, 12]);
-    this.circle(from.x, from.y, aim.range);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    if (aim.range !== null) {
+      ctx.setLineDash([14, 12]);
+      this.circle(from.x, from.y, aim.range);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     if (!aim.at) return;
     this.circle(aim.at.x, aim.at.y, aim.radius);
     ctx.fillStyle = '#ffe28a40';

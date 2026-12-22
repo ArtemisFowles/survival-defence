@@ -17,8 +17,11 @@ export interface InputHooks {
   /** The monster under a map position, as currently drawn. */
   monsterAt(p: Point): number | null;
   send(command: Command): void;
-  /** Deals with an ability key. Returns true if a place must now be chosen for it. */
-  useAbility(slot: number): boolean;
+  /** Deals with an ability. Returns true if a place must now be chosen for it. */
+  useAbility(who: Caster, slot: number): boolean;
+  /** Whose abilities the keys are for at the moment. */
+  activeCaster(): Caster;
+  switchCaster(): void;
   /** A left-click on the map that was not aiming anything. */
   click(p: Point): void;
   togglePause(): void;
@@ -26,8 +29,10 @@ export interface InputHooks {
   closeShop(): void;
 }
 
-/** What the next left-click is for: an attack-move, or the ability in a slot. */
-export type Aim = 'attack' | number | null;
+export type Caster = 'hero' | 'helper';
+
+/** What the next left-click is for: an attack-move, or somebody's ability. */
+export type Aim = 'attack' | { who: Caster; slot: number } | null;
 
 /** Turns mouse and keyboard into commands. Knows nothing about the rules beyond that. */
 export class Input {
@@ -65,10 +70,26 @@ export class Input {
     return { dx, dy };
   }
 
-  pressAbility(slot: number): void {
+  /** The slot being aimed for one of the two, if any. */
+  aimedSlot(who: Caster): number | null {
+    return this.aim !== null && this.aim !== 'attack' && this.aim.who === who ? this.aim.slot : null;
+  }
+
+  pressAbility(who: Caster, slot: number): void {
     // The same key again cancels.
-    if (this.aim === slot) this.setAim(null);
-    else this.setAim(this.hooks.useAbility(slot) ? slot : null);
+    if (this.aimedSlot(who) === slot) this.setAim(null);
+    else this.setAim(this.hooks.useAbility(who, slot) ? { who, slot } : null);
+  }
+
+  /** Uses up the aim on a place. Also called for clicks on the minimap. */
+  aimAt(p: Point): void {
+    const { aim } = this;
+    const { heroId, send } = this.hooks;
+    if (aim === null) return;
+    this.setAim(null);
+    if (aim === 'attack') send({ type: 'attackMove', heroId, ...p });
+    else if (aim.who === 'hero') send({ type: 'cast', heroId, slot: aim.slot, ...p });
+    else send({ type: 'helperCast', heroId, slot: aim.slot, ...p });
   }
 
   cancelAim(): void {
@@ -95,10 +116,12 @@ export class Input {
     } else if (e.button === 0 && aim === null) {
       hooks.click(p);
     } else if (e.button === 0) {
-      this.setAim(null);
-      if (typeof aim === 'number') hooks.send({ type: 'cast', heroId, slot: aim, ...p });
-      else if (targetId !== null) hooks.send({ type: 'attack', heroId, targetId });
-      else hooks.send({ type: 'attackMove', heroId, ...p });
+      if (aim === 'attack' && targetId !== null) {
+        this.setAim(null);
+        hooks.send({ type: 'attack', heroId, targetId });
+      } else {
+        this.aimAt(p);
+      }
     }
   }
 
@@ -107,7 +130,8 @@ export class Input {
     const { hooks } = this;
     const { heroId } = hooks;
     const key = e.key.toLowerCase();
-    if (key === ' ') e.preventDefault(); // Would press a button or scroll the page.
+    // These would press a button, scroll the page or move between buttons.
+    if (key === ' ' || key === 'tab') e.preventDefault();
     if (e.repeat) return;
     if (key in STEER_KEYS) {
       this.held.add(key);
@@ -116,7 +140,7 @@ export class Input {
     const slot = ABILITY_KEYS.indexOf(key.toUpperCase());
     if (slot >= 0) {
       if (e.shiftKey) hooks.send({ type: 'learn', heroId, slot });
-      else this.pressAbility(slot);
+      else this.pressAbility(hooks.activeCaster(), slot);
       return;
     }
     if (/^[1-6]$/.test(key)) {
@@ -124,6 +148,10 @@ export class Input {
       return;
     }
     switch (key) {
+      case 'tab':
+        this.setAim(null);
+        hooks.switchCaster();
+        break;
       case 'x':
         this.setAim('attack');
         break;

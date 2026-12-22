@@ -1,4 +1,5 @@
 import type { AbilityId } from '../data/abilities';
+import { HELPER } from '../data/helper';
 import type { ItemId } from '../data/items';
 import { LEVEL, type Level, type Point } from '../data/level';
 import { WAVE_TIMING, WAVES, type Wave } from '../data/waves';
@@ -24,6 +25,8 @@ export type Command =
   | { type: 'buy'; heroId: number; item: ItemId }
   | { type: 'sell'; heroId: number; slot: number }
   | { type: 'useItem'; heroId: number; slot: number }
+  /** `x` and `y` are only used by helper spells cast at a place. */
+  | { type: 'helperCast'; heroId: number; slot: number; x: number; y: number }
   /** `x` and `y` are only used by abilities cast at a place. */
   | { type: 'cast'; heroId: number; slot: number; x: number; y: number }
   | { type: 'learn'; heroId: number; slot: number };
@@ -41,6 +44,8 @@ export type GameEvent =
   | { type: 'gameOver'; result: 'won' | 'lost' }
   | { type: 'heroDied'; heroId: number; x: number; y: number }
   | { type: 'heroReturned'; heroId: number }
+  | { type: 'helperCast'; heroId: number; slot: number; x: number; y: number }
+  | { type: 'guardGone'; x: number; y: number }
   | { type: 'teleported'; heroId: number; from: Point; to: Point };
 
 export type Order =
@@ -56,6 +61,12 @@ export type Order =
 export interface HeldItem {
   id: ItemId;
   count: number;
+}
+
+export interface Helper {
+  mana: number;
+  /** Ticks until each spell can be cast again. */
+  cooldowns: number[];
 }
 
 export interface AbilityState {
@@ -93,13 +104,24 @@ export interface Hero extends Unit {
   abilities: AbilityState[];
   gold: number;
   items: (HeldItem | null)[];
+  helper: Helper;
   deaths: number;
+}
+
+/** Called by a helper to hold a spot for a while. */
+export interface Guard extends Unit {
+  heroId: number;
+  /** Its hero's level when it was called, which sets its strength. */
+  heroLevel: number;
+  post: Point;
+  /** Ticks until it leaves. */
+  leavesIn: number;
 }
 
 export type MonsterMood =
   | { type: 'walk' }
-  /** Fixed on a hero. `lostFor` counts ticks since that hero was last in range. */
-  | { type: 'chase'; heroId: number; lostFor: number };
+  /** Fixed on a hero or guard. `lostFor` counts ticks since it was last in range. */
+  | { type: 'chase'; targetId: number; lostFor: number };
 
 export interface Monster extends Unit {
   type: MonsterTypeId;
@@ -153,6 +175,7 @@ export interface World {
   /** Ticks until the next monster, or until the next wave when `toSpawn` is empty. */
   nextSpawnIn: number;
   heroes: Hero[];
+  guards: Guard[];
   monsters: Monster[];
   arrows: Arrow[];
   zones: Zone[];
@@ -203,9 +226,11 @@ export function createWorld(
         abilities: HEROES[heroType].abilities.map(() => ({ rank: 0, cooldown: 0 })),
         gold: 0,
         items: noItems(),
+        helper: { mana: HELPER.mana, cooldowns: HELPER.spells.map(() => 0) },
         deaths: 0,
       },
     ],
+    guards: [],
     monsters: [],
     arrows: [],
     zones: [],
