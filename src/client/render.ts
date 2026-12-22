@@ -1,0 +1,356 @@
+import type { Level, Point } from '../data/level';
+import { HEROES, MONSTERS } from '../data/units';
+import { distance } from '../rules/geometry';
+import { goalOf, type GameEvent, type Unit, type World } from '../rules/world';
+
+const COLOURS = {
+  outside: '#17251f',
+  grass: '#3d6b48',
+  tuft: '#467852',
+  pathEdge: '#8f7a50',
+  path: '#c2a872',
+  goal: '#f1efe2',
+  goalRing: '#4a4238',
+  hero: '#3f8fd0',
+  heroDark: '#1f4f7a',
+  steel: '#eef2f2',
+  monster: '#b8433a',
+  monsterDark: '#6e211d',
+  good: '#74d680',
+  bad: '#ff6b57',
+  flash: '#ffffff',
+};
+
+type EffectKind = 'moveMark' | 'attackMark' | 'death' | 'leak' | 'number';
+interface Effect extends Point {
+  kind: EffectKind;
+  age: number;
+  life: number;
+  text?: string;
+}
+const LIFE: Record<EffectKind, number> = {
+  moveMark: 0.4,
+  attackMark: 0.4,
+  death: 0.35,
+  leak: 0.6,
+  number: 0.6,
+};
+
+/** Draws the world. Reads game state, never changes it. */
+export class Renderer {
+  private readonly ctx: CanvasRenderingContext2D;
+  private scale = 1;
+  private offset: Point = { x: 0, y: 0 };
+  /** Positions one tick ago, so movement can be drawn smoothly between ticks. */
+  private previous = new Map<number, Point>();
+  private facing = new Map<number, number>();
+  /** Seconds since each unit last swung or was struck. */
+  private swung = new Map<number, number>();
+  private struck = new Map<number, number>();
+  private effects: Effect[] = [];
+
+  constructor(private readonly canvas: HTMLCanvasElement) {
+    this.ctx = canvas.getContext('2d')!;
+  }
+
+  toMap(event: MouseEvent): Point {
+    const box = this.canvas.getBoundingClientRect();
+    return {
+      x: (event.clientX - box.left - this.offset.x) / this.scale,
+      y: (event.clientY - box.top - this.offset.y) / this.scale,
+    };
+  }
+
+  /** The nearest monster to a point, being generous about near misses. */
+  monsterAt(world: World, p: Point, alpha: number): number | null {
+    let best: number | null = null;
+    let bestDistance = Infinity;
+    for (const m of world.monsters) {
+      const d = distance(this.drawnAt(m, alpha), p);
+      if (d <= MONSTERS[m.type].radius + 8 && d < bestDistance) {
+        best = m.id;
+        bestDistance = d;
+      }
+    }
+    return best;
+  }
+
+  mark(kind: 'moveMark' | 'attackMark', p: Point): void {
+    this.addEffect(kind, p);
+  }
+
+  /** Call just before each tick. */
+  beforeTick(world: World): void {
+    this.previous.clear();
+    for (const u of [...world.heroes, ...world.monsters]) this.previous.set(u.id, { x: u.x, y: u.y });
+  }
+
+  /** Call just after each tick, with what happened in it. */
+  afterTick(world: World, events: readonly GameEvent[]): void {
+    for (const u of [...world.heroes, ...world.monsters]) {
+      const was = this.previous.get(u.id);
+      if (was && distance(was, u) > 1) this.facing.set(u.id, Math.atan2(u.y - was.y, u.x - was.x));
+    }
+    for (const e of events) {
+      switch (e.type) {
+        case 'hit': {
+          const from = this.previous.get(e.attackerId);
+          const to = this.previous.get(e.targetId);
+          if (from && to) this.facing.set(e.attackerId, Math.atan2(to.y - from.y, to.x - from.x));
+          this.swung.set(e.attackerId, 0);
+          this.struck.set(e.targetId, 0);
+          if (to && world.heroes.some((h) => h.id === e.attackerId)) {
+            this.addEffect('number', { x: to.x, y: to.y - 24 }, String(e.damage));
+          }
+          break;
+        }
+        case 'monsterKilled':
+          this.addEffect('death', e);
+          this.forget(e.monsterId);
+          break;
+        case 'heroDied':
+          this.addEffect('death', e);
+          break;
+        case 'leak':
+          this.addEffect('leak', goalOf(world.level));
+          this.forget(e.monsterId);
+          break;
+        case 'heroReturned':
+          this.addEffect('moveMark', goalOf(world.level));
+          break;
+      }
+    }
+  }
+
+  /**
+   * @param alpha how far we are from the last tick to the next, 0 to 1
+   * @param dt seconds since the last frame (0 while paused)
+   */
+  draw(world: World, alpha: number, dt: number, hoveredId: number | null): void {
+    this.fitToWindow(world.level);
+    for (const times of [this.swung, this.struck]) {
+      for (const [id, t] of times) times.set(id, t + dt);
+    }
+    for (const e of this.effects) e.age += dt;
+    this.effects = this.effects.filter((e) => e.age < e.life);
+
+    const { ctx } = this;
+    this.drawMap(world.level);
+    for (const m of world.monsters) this.drawMonster(m, MONSTERS[m.type], alpha, m.id === hoveredId);
+    for (const h of world.heroes) if (h.respawnIn === 0) this.drawHero(h, alpha);
+    for (const m of world.monsters) {
+      const stats = MONSTERS[m.type];
+      if (m.health < stats.health) {
+        this.drawBar(this.drawnAt(m, alpha), stats.radius, m.health / stats.health, COLOURS.bad);
+      }
+    }
+    for (const h of world.heroes) {
+      if (h.respawnIn > 0) continue;
+      const stats = HEROES[h.type];
+      this.drawBar(this.drawnAt(h, alpha), stats.radius + 6, h.health / stats.health, COLOURS.good);
+    }
+    for (const e of this.effects) this.drawEffect(e);
+    ctx.restore(); // Matches the save in fitToWindow.
+  }
+
+  private addEffect(kind: EffectKind, p: Point, text?: string): void {
+    this.effects.push({ kind, x: p.x, y: p.y, age: 0, life: LIFE[kind], text });
+  }
+
+  private forget(id: number): void {
+    for (const map of [this.facing, this.swung, this.struck]) map.delete(id);
+  }
+
+  private drawnAt(u: Unit, alpha: number): Point {
+    const was = this.previous.get(u.id);
+    // A big jump is a teleport (returning after death), not movement.
+    if (!was || distance(was, u) > 60) return u;
+    return { x: was.x + (u.x - was.x) * alpha, y: was.y + (u.y - was.y) * alpha };
+  }
+
+  private fitToWindow(level: Level): void {
+    const { canvas, ctx } = this;
+    const ratio = window.devicePixelRatio || 1;
+    const { clientWidth: w, clientHeight: h } = canvas;
+    const pixelW = Math.round(w * ratio);
+    const pixelH = Math.round(h * ratio);
+    if (canvas.width !== pixelW || canvas.height !== pixelH) {
+      canvas.width = pixelW;
+      canvas.height = pixelH;
+    }
+    this.scale = Math.min(w / level.width, h / level.height);
+    this.offset = { x: (w - level.width * this.scale) / 2, y: (h - level.height * this.scale) / 2 };
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.fillStyle = COLOURS.outside;
+    ctx.fillRect(0, 0, w, h);
+    ctx.save();
+    ctx.translate(this.offset.x, this.offset.y);
+    ctx.scale(this.scale, this.scale);
+    ctx.beginPath();
+    ctx.rect(0, 0, level.width, level.height);
+    ctx.clip();
+  }
+
+  private drawMap(level: Level): void {
+    const { ctx } = this;
+    ctx.fillStyle = COLOURS.grass;
+    ctx.fillRect(0, 0, level.width, level.height);
+    ctx.fillStyle = COLOURS.tuft;
+    for (let i = 0; i < 90; i++) {
+      // Scattered by a fixed formula, so the grass looks the same every frame.
+      this.circle((i * 397) % level.width, (i * 211 + 40) % level.height, 5 + (i % 4) * 3);
+      ctx.fill();
+    }
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    for (const [colour, width] of [
+      [COLOURS.pathEdge, 62],
+      [COLOURS.path, 52],
+    ] as const) {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      for (const p of level.path) ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+    }
+    const goal = goalOf(level);
+    this.circle(goal.x, goal.y, level.goalRadius);
+    ctx.fillStyle = COLOURS.goalRing;
+    ctx.fill();
+    ctx.strokeStyle = COLOURS.goal;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.fillStyle = COLOURS.goal;
+    ctx.font = 'bold 17px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Goal', goal.x, goal.y + level.goalRadius + 24);
+  }
+
+  private drawHero(hero: Unit, alpha: number): void {
+    const { ctx } = this;
+    const { radius } = HEROES.melee;
+    this.withUnit(hero, alpha, -Math.PI / 2, (swing) => {
+      // The sword sweeps across the front during a swing.
+      ctx.save();
+      ctx.rotate(0.9 - swing * 1.5);
+      ctx.strokeStyle = COLOURS.steel;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(radius - 2, 0);
+      ctx.lineTo(radius + 20, 0);
+      ctx.stroke();
+      ctx.restore();
+      this.body(radius, this.flashing(hero.id) ? COLOURS.flash : COLOURS.hero, COLOURS.heroDark);
+      ctx.fillStyle = COLOURS.steel;
+      this.circle(3, 0, radius * 0.45);
+      ctx.fill();
+    });
+  }
+
+  private drawMonster(m: Unit, stats: { radius: number }, alpha: number, hovered: boolean): void {
+    const { ctx } = this;
+    const { radius } = stats;
+    this.withUnit(m, alpha, Math.PI / 2, () => {
+      if (hovered) {
+        this.circle(0, 0, radius + 6);
+        ctx.strokeStyle = COLOURS.bad;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+      ctx.fillStyle = COLOURS.monsterDark;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(radius * 0.3, side * radius * 0.9);
+        ctx.lineTo(radius * 1.4, side * radius * 0.8);
+        ctx.lineTo(radius * 0.8, side * radius * 0.3);
+        ctx.fill();
+      }
+      this.body(radius, this.flashing(m.id) ? COLOURS.flash : COLOURS.monster, COLOURS.monsterDark);
+      ctx.fillStyle = '#ffe9a8';
+      for (const side of [-1, 1]) {
+        this.circle(radius * 0.45, side * radius * 0.38, 3);
+        ctx.fill();
+      }
+    });
+  }
+
+  /** Places the pen at a unit, facing its way, lunging forward if it has just swung. */
+  private withUnit(u: Unit, alpha: number, defaultFacing: number, draw: (swing: number) => void): void {
+    const { ctx } = this;
+    const at = this.drawnAt(u, alpha);
+    const swing = Math.max(0, 1 - (this.swung.get(u.id) ?? 1) / 0.2);
+    ctx.save();
+    ctx.translate(at.x, at.y);
+    ctx.fillStyle = '#0003';
+    ctx.beginPath();
+    ctx.ellipse(3, 6, 18, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.rotate(this.facing.get(u.id) ?? defaultFacing);
+    ctx.translate(swing * 6, 0);
+    draw(swing);
+    ctx.restore();
+  }
+
+  private flashing(id: number): boolean {
+    return (this.struck.get(id) ?? 1) < 0.07;
+  }
+
+  private body(radius: number, fill: string, edge: string): void {
+    const { ctx } = this;
+    this.circle(0, 0, radius);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+
+  private drawBar(at: Point, halfWidth: number, fraction: number, colour: string): void {
+    const { ctx } = this;
+    const x = at.x - halfWidth;
+    const y = at.y - halfWidth - 14;
+    ctx.fillStyle = '#0b130f';
+    ctx.fillRect(x - 1, y - 1, halfWidth * 2 + 2, 7);
+    ctx.fillStyle = colour;
+    ctx.fillRect(x, y, halfWidth * 2 * fraction, 5);
+  }
+
+  private drawEffect(e: Effect): void {
+    const { ctx } = this;
+    const t = e.age / e.life;
+    ctx.save();
+    ctx.globalAlpha = 1 - t;
+    ctx.lineWidth = 4;
+    switch (e.kind) {
+      case 'moveMark':
+      case 'attackMark':
+        ctx.strokeStyle = e.kind === 'moveMark' ? COLOURS.good : COLOURS.bad;
+        this.circle(e.x, e.y, 20 * (1 - t) + 3);
+        ctx.stroke();
+        break;
+      case 'death':
+        ctx.fillStyle = COLOURS.monsterDark;
+        this.circle(e.x, e.y, 14 + 16 * t);
+        ctx.fill();
+        break;
+      case 'leak':
+        ctx.strokeStyle = COLOURS.bad;
+        ctx.lineWidth = 10;
+        this.circle(e.x, e.y, 46 + 34 * t);
+        ctx.stroke();
+        break;
+      case 'number':
+        ctx.fillStyle = COLOURS.goal;
+        ctx.font = 'bold 18px "Trebuchet MS", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(e.text ?? '', e.x, e.y - 22 * t);
+        break;
+    }
+    ctx.restore();
+  }
+
+  private circle(x: number, y: number, radius: number): void {
+    this.ctx.beginPath();
+    this.ctx.arc(x, y, radius, 0, Math.PI * 2);
+  }
+}
