@@ -66,6 +66,7 @@ let waiting: Command[] = [];
 let paused = false;
 /** The game waits while a hero is being chosen. */
 let choosing = true;
+let drawn = false;
 let hintUntil = 0;
 /** The direction last sent to the rules. */
 let steered = { dx: 0, dy: 0 };
@@ -236,9 +237,13 @@ function frame(now: number): void {
     if (events.some((e) => e.type === 'noTarget')) showHint('No monster there');
     if (events.some((e) => e.type === 'gameOver')) showEnd();
   }
-  renderer.draw(world, alpha(), dt, input.hovered, aimPreview());
-  minimap.draw(world, renderer.view());
-  updateText();
+  // Nothing shows behind the choice screen after the first drawing, which gets everything ready.
+  if (!choosing || !drawn) {
+    drawn = true;
+    renderer.draw(world, alpha(), dt, input.hovered, aimPreview());
+    minimap.draw(world, renderer.view());
+    updateText();
+  }
   requestAnimationFrame(frame);
 }
 

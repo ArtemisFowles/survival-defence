@@ -102,6 +102,9 @@ walled and units block each other.
   commands; never changes the world directly. `render.ts` draws each frame in 3D
   with [three.js](https://threejs.org). In `scene/`, `models.ts` builds every
   figure out of simple solids, `skeletons.ts` has the joints they hang on (upright, four legs, eight legs),
-  `poses.ts` moves them (walking, swinging, shooting, falling), `ground.ts` builds the land and
-  `effects.ts` the flashes and rings.
+  `poses.ts` moves them (walking, swinging, shooting, falling), `ground.ts` lays out the land and its places,
+  `walls.ts` and `forest.ts` build on it, `lamps.ts` and `weather.ts` have the fires, mist and rain, `textures.ts` and
+  `materials.ts` make every surface in code (there are no picture files), and `effects.ts` has the sparks, flashes and stains.
+  `QUALITY` in `render.ts` lists the steps taken when a computer can't keep up. The lettering is Cinzel and Alegreya Sans,
+  both under the SIL Open Font Licence.
 - `tests/`: tests for the rules.

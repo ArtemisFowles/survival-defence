@@ -65,11 +65,11 @@ function drawGround(level: Level, w: number, h: number, scale: number): HTMLCanv
   image.width = w;
   image.height = h;
   const ctx = image.getContext('2d')!;
-  ctx.fillStyle = '#2c4d35';
+  ctx.fillStyle = '#11181a';
   ctx.fillRect(0, 0, w, h);
   ctx.scale(scale, scale);
   ctx.lineJoin = ctx.lineCap = 'round';
-  ctx.strokeStyle = '#b39b68';
+  ctx.strokeStyle = '#6e675b';
   ctx.lineWidth = level.pathWidth;
   for (const line of [...level.routes, ...level.yards]) {
     ctx.beginPath();

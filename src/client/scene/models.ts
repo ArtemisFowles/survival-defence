@@ -1,5 +1,6 @@
-import { Group, Mesh, MeshLambertMaterial, type BufferGeometry, type Object3D } from 'three';
-import { ball, box, cone, hoop, join, tube, type Triple } from './shapes';
+import { Group, Mesh, MeshStandardMaterial, type BufferGeometry, type Object3D } from 'three';
+import { figureMaterial } from './materials';
+import { METALS, ball, box, cone, hoop, join, tube, type Triple } from './shapes';
 import { SKELETONS, type BeastJoint, type SpiderJoint, type UprightJoint } from './skeletons';
 
 // What each figure is made of. How it moves is in poses.ts.
@@ -35,11 +36,11 @@ export interface Spider extends Look<SpiderJoint> {
 type Model = Upright | Beast | Spider;
 
 const SKIN = '#e2b48c';
-const STEEL = '#b9c4cf';
-const DARK_STEEL = '#76828f';
+const STEEL = METALS.steel;
+const DARK_STEEL = METALS.darkSteel;
 const LEATHER = '#7a4e2c';
 const DARK_LEATHER = '#4d321f';
-const GOLD = '#dcae45';
+const GOLD = METALS.gold;
 
 /** An arm or leg: upper part, then lower part with a hand or foot. */
 const pairOf = <T>(make: (side: -1 | 1) => T): [T, T] => [make(-1), make(1)];
@@ -90,8 +91,8 @@ function bulwark(): Upright {
         tube(1.2, 1.2, 8, DARK_LEATHER, [-1, 0, 0], [0, 0, Math.PI / 2]),
         ball(1.9, GOLD, [-5.6, 0, 0]),
         box([2, 2.4, 12], GOLD, [3.6, 0, 0]),
-        box([27, 1.2, 4.6], '#e9eff4', [17.5, 0, 0]),
-        cone(2.3, 6, '#e9eff4', [33.8, 0, 0], [0, 0, -Math.PI / 2], 4),
+        box([27, 1.2, 4.6], METALS.brightSteel, [17.5, 0, 0]),
+        cone(2.3, 6, METALS.brightSteel, [33.8, 0, 0], [0, 0, -Math.PI / 2], 4),
       ),
       toolL: join(
         tube(11, 11, 2, STEEL, [2, 2, -4.4], [Math.PI / 2, 0, 0], 10),
@@ -311,7 +312,7 @@ function warbrand(): Upright {
         // Blades flare out from the haft to a wide, bright edge.
         ...[-1, 1].flatMap((side) => [
           tube(3, 8.5, 9, STEEL, [31, side * 5.5, 0], [side > 0 ? Math.PI : 0, Math.PI / 4, 0], 4).scale(1, 1, 0.3),
-          tube(8.5, 7.4, 2, '#f4f8fb', [31, side * 11, 0], [side > 0 ? 0 : Math.PI, Math.PI / 4, 0], 4).scale(1, 1, 0.3),
+          tube(8.5, 7.4, 2, METALS.brightSteel, [31, side * 11, 0], [side > 0 ? 0 : Math.PI, Math.PI / 4, 0], 4).scale(1, 1, 0.3),
         ]),
         cone(2, 7, STEEL, [39, 0, 0], [0, 0, -Math.PI / 2], 5),
       ),
@@ -336,8 +337,8 @@ function nightblade(): Upright {
     join(
       tube(1, 1, 6, LEATHER, [0, 0, 0], [0, 0, Math.PI / 2]),
       box([1.6, 2, 6], GOLD, [3.4, 0, 0]),
-      box([9, 1, 3.4], '#dfe8f2', [8.4, 0, 0]),
-      cone(1.9, 8, '#dfe8f2', [16.4, 0.7, 0], [0, 0, -Math.PI / 2 + 0.16], 4),
+      box([9, 1, 3.4], METALS.brightSteel, [8.4, 0, 0]),
+      cone(1.9, 8, METALS.brightSteel, [16.4, 0.7, 0], [0, 0, -Math.PI / 2 + 0.16], 4),
     );
   return {
     body: 'upright',
@@ -523,7 +524,7 @@ function treant(): Upright {
 function golem(): Upright {
   const ROCK = '#6f6a66';
   const DARK = '#4a4542';
-  const MOSS = '#66803f';
+  const MOSS = '#47532f';
   const FIRE = '#ff8a2e';
   const [armL, armR] = pairOf((side) =>
     join(box([13, 11, 12], ROCK, [0, 1, side * 3], [0, 0.2, side * 0.12]), box([8, 11, 8], DARK, [0, -7, side * 2]), box([11, 2, 9], MOSS, [0, 7, side * 3], [0, 0.2, side * 0.12])),
@@ -676,8 +677,8 @@ const MAKERS = {
   longshot,
   helper,
   guard,
-  standard: () => brute('#9a4a56', '#5e2733', 0.72, 0.38),
-  fast: () => brute('#d08a2c', '#7c4a14', 0.58, 0.6),
+  standard: () => brute('#93342e', '#4d1a1a', 0.72, 0.38),
+  fast: () => brute('#b5702c', '#5e3a18', 0.58, 0.6),
   warbrand,
   nightblade,
   stormcaller,
@@ -687,7 +688,7 @@ const MAKERS = {
   hound,
   tusker,
   spitter,
-  tough: () => brute('#64509a', '#382a62', 1.08, 0.3),
+  tough: () => brute('#6f6488', '#3d3550', 1.08, 0.3),
 };
 export type ModelId = keyof typeof MAKERS;
 
@@ -711,13 +712,13 @@ interface Hung<M, J extends string> {
 export type Puppet = {
   root: Group;
   /** Shared by all its pieces, so the whole figure can flash or be tinted. */
-  material: MeshLambertMaterial;
+  material: MeshStandardMaterial;
   height: number;
 } & (Hung<Upright, UprightJoint> | Hung<Beast, BeastJoint> | Hung<Spider, SpiderJoint>);
 
 export function makePuppet(id: ModelId): Puppet {
   const model = modelOf(id);
-  const material = new MeshLambertMaterial({ vertexColors: true });
+  const material = figureMaterial();
   const root = new Group();
   const joints: Record<string, Object3D> = {};
   const pieces: Partial<Record<string, BufferGeometry>> = model.pieces;

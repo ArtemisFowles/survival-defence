@@ -6,6 +6,7 @@ import { HEROES, type HeroTypeId } from '../data/units';
 import { abilityIn, whyNotCast, whyNotLearn } from '../rules/abilities';
 import { heroStats } from '../rules/stats';
 import { TICKS_PER_SECOND, type Hero } from '../rules/world';
+import { abilityIcon } from './abilityicons';
 import { ABILITY_KEYS } from './input';
 
 /** Sets text only when it has changed, so an unchanged page is left alone. */
@@ -98,11 +99,12 @@ export class AbilityBar {
       const box = make('div', 'ability', this.root);
       const cast = make('button', 'cast', box);
       make('kbd', '', cast, key);
-      make('span', 'name', cast, ability.name);
+      cast.setAttribute('aria-label', ability.name);
+      make('span', 'icon drawn', cast).innerHTML = abilityIcon(id);
       make('span', 'cost', cast, String(ability.mana));
-      const ranks = make('span', 'ranks', cast);
       const wait = make('i', 'wait', cast);
       const count = make('b', 'count', cast);
+      const ranks = make('span', 'ranks', box);
       const learn = make('button', 'learn', box, '+');
       learn.setAttribute('aria-label', `Improve ${ability.name}`);
       const tip = make('div', 'tip', box);
@@ -135,7 +137,7 @@ export class AbilityBar {
       const state = hero.abilities[slot]!;
       const { ability } = abilityIn(hero, slot)!;
       const total = ability.levelNeeded.length;
-      setText(ui.ranks, '●'.repeat(state.rank) + '○'.repeat(total - state.rank));
+      setText(ui.ranks, '◆'.repeat(state.rank) + '◇'.repeat(total - state.rank));
       const seconds = state.cooldown / TICKS_PER_SECOND;
       setText(ui.count, seconds > 0 ? String(Math.ceil(seconds)) : '');
       ui.wait.style.transform = `scaleY(${seconds / ability.cooldownSeconds})`;
@@ -239,7 +241,9 @@ function describeHero(root: HTMLElement, type: HeroTypeId): void {
   hero.abilities.forEach((id, slot) => {
     const ability: Ability = ABILITIES[id];
     const row = make('div', '', list);
-    make('kbd', '', row, ABILITY_KEYS[slot]);
+    const picture = make('span', 'icon drawn', row);
+    picture.innerHTML = abilityIcon(id);
+    make('kbd', '', picture, ABILITY_KEYS[slot]);
     make('b', '', row, ability.name);
     make('span', '', row, ability.text);
     make('span', 'dim', row, facts(ability, abilityPower).slice(0, 2).join('. '));

@@ -18,6 +18,7 @@
     </header>
     <main>
       <canvas id="game" aria-label="Game map"></canvas>
+      <div id="shade"></div>
       <canvas id="overlay" aria-hidden="true"></canvas>
       <canvas id="minimap" aria-label="Map of the whole level"></canvas>
       <div id="helper"></div>
@@ -35,14 +36,14 @@
       <p id="hint" role="status" hidden></p>
     </main>
     <footer>
+      <div id="attributes"></div>
       <div id="bars">
-        <div class="bar"><i id="health-fill"></i><b id="health-text"></b></div>
+        <div class="bar" id="health"><i id="health-fill"></i><b id="health-text"></b></div>
         <div class="bar" id="mana"><i id="mana-fill"></i><b id="mana-text"></b></div>
         <div class="bar" id="experience"><i id="experience-fill"></i><b id="experience-text"></b></div>
       </div>
-      <div id="attributes"></div>
-      <div id="abilities"></div>
-      <div id="pack">
+      <div id="belt">
+        <div id="abilities"></div>
         <div id="items"></div>
         <button id="shop-button"><kbd>B</kbd> Shop</button>
       </div>

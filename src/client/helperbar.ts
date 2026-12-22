@@ -2,8 +2,12 @@ import { HELPER, type HelperSpell } from '../data/helper';
 import { healAmount, whyNotHelp } from '../rules/helper';
 import { guardStats } from '../rules/stats';
 import { TICKS_PER_SECOND, type Hero } from '../rules/world';
+import { abilityIcon } from './abilityicons';
 import { ABILITY_KEYS } from './input';
 import { make, setText } from './panel';
+
+/** In the order of its spells. */
+const PICTURES = ['soothe', 'callGuard', 'mire', 'recall'] as const;
 
 /** What a spell does at the hero's present level, in words. */
 function facts(spell: HelperSpell, hero: Hero): string {
@@ -46,6 +50,7 @@ export class HelperBar {
       const box = make('div', 'spell', row);
       const button = make('button', '', box);
       make('kbd', '', button, ABILITY_KEYS[slot]);
+      make('span', 'icon drawn', button).innerHTML = abilityIcon(PICTURES[slot]!);
       make('span', '', button, spell.name);
       const wait = make('i', 'wait', button);
       const count = make('b', 'count', button);

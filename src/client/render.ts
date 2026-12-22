@@ -14,7 +14,6 @@ import {
   LineBasicMaterial,
   Mesh,
   MeshBasicMaterial,
-  MeshLambertMaterial,
   Object3D,
   PCFShadowMap,
   PerspectiveCamera,
@@ -23,11 +22,25 @@ import {
   Ray,
   Raycaster,
   RingGeometry,
+  ACESFilmicToneMapping,
+  AdditiveBlending,
+  CanvasTexture,
+  EquirectangularReflectionMapping,
+  HalfFloatType,
+  MeshStandardMaterial,
+  PMREMGenerator,
+  SRGBColorSpace,
+  WebGLRenderTarget,
+  type Texture,
   Scene,
   Vector2,
   Vector3,
   WebGLRenderer,
 } from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ABILITIES, type Ability, type AbilityId } from '../data/abilities';
 import { HELPER } from '../data/helper';
@@ -39,25 +52,30 @@ import { distance } from '../rules/geometry';
 import { guardStats, heroStats, monsterStats } from '../rules/stats';
 import { routeOfWave } from '../rules/step';
 import { goalOf, type GameEvent, type Monster, type Unit, type World } from '../rules/world';
-import { Effects, type Spot } from './scene/effects';
+import { Effects, HALO_LINE, type Spot } from './scene/effects';
 import { buildGround, type Ground } from './scene/ground';
+import { Lamps } from './scene/lamps';
+import { clock } from './scene/materials';
 import { makePuppet, type Fighting, type ModelId, type Puppet } from './scene/models';
 import { GESTURE_SECONDS, pose, type Gesture, type Motion } from './scene/poses';
 import { scatter } from './scene/scatter';
 import type { UprightJoint } from './scene/skeletons';
+import { halo, runes, spot } from './scene/textures';
+import { Rain } from './scene/weather';
 import { ball, cone, box, join, tube } from './scene/shapes';
 
 // The rules work on a flat map. Here map x is x, map y is z, and y is height, with
 // one map pixel to one unit.
 
 const COLOURS = {
-  sky: '#a9cfd6',
+  sky: '#0b1217',
   text: '#fffbe8',
   shield: '#a9dcff',
   frost: '#9fdcf5',
   aim: '#ffe28a',
   chasing: '#ff4a38',
-  mine: '#6fc3ff',
+  mine: '#4aa8ff',
+  foe: '#b59a7c',
   good: '#74d680',
   bad: '#ff6b57',
   gold: '#ffd766',
@@ -105,6 +123,14 @@ const LANDING = GESTURE_SECONDS.slam * 0.35;
 const WIND_UP_TICKS = 9;
 const ARROW_HEIGHT = 40;
 
+/** From the finest drawing to the plainest. */
+const QUALITY = [
+  { sharpness: 2, bloom: true, shadows: true },
+  { sharpness: 1.25, bloom: true, shadows: true },
+  { sharpness: 1, bloom: false, shadows: true },
+  { sharpness: 0.75, bloom: false, shadows: false },
+];
+
 export interface AimPreview {
   heroId: number;
   /** Null when it reaches everywhere. */
@@ -126,9 +152,12 @@ interface Figure extends Omit<Motion, 'time'> {
   facing: number;
   at: Point;
   sinceStruck: number;
+  shadow: Mesh;
   ring?: Mesh<BufferGeometry, MeshBasicMaterial>;
   bubble?: Mesh;
   stars?: Group;
+  /** In mid leap, with its shadow left on the ground. */
+  airborne?: boolean;
   bow?: { string: Line; arrow: Mesh };
 }
 
@@ -148,7 +177,7 @@ function nextRoute({ level, waves, wave, toSpawn }: World): number {
 }
 
 const flat = (g: BufferGeometry) => g.rotateX(-Math.PI / 2);
-const RING = flat(new RingGeometry(0.84, 1, 36));
+const SHEET = flat(new PlaneGeometry(2, 2));
 const THIN_RING = flat(new RingGeometry(0.985, 1, 72));
 const DISC = flat(new CircleGeometry(1, 56));
 /** From the origin along x. */
@@ -165,10 +194,21 @@ const ARROW = join(
   box([7, 4.6, 0.6], '#fff6e0', [-26, 0, 0]),
   box([7, 0.6, 4.6], '#fff6e0', [-26, 0, 0]),
 );
-const see = (color: string, opacity: number) =>
-  new MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: DoubleSide });
+/** Colours shine this much brighter than anything lit, so that they glow. */
+const GLOW = 1.8;
 
-const SHAFTS = new MeshLambertMaterial({ vertexColors: true, emissive: '#3a3020' });
+const see = (color: string, opacity: number, map: Texture | null = null) =>
+  new MeshBasicMaterial({
+    color: new Color(color).multiplyScalar(GLOW),
+    map,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+    side: DoubleSide,
+    blending: AdditiveBlending,
+  });
+
+const SHAFTS = new MeshStandardMaterial({ vertexColors: true, emissive: '#4a3a24', roughness: 0.6 });
 
 /** Its point is at the origin, facing along x. */
 const KNIFE = join(
@@ -194,11 +234,13 @@ const ZONE_LOOKS: Partial<
   tempest: { bolts: 'sky' },
 };
 
+const bright = (color: string) => new MeshBasicMaterial({ color: new Color(color).multiplyScalar(2.2) });
+
 /** What each ranged fighter sends flying. Anything not here shoots arrows. */
 const GLOWING: Partial<Record<ModelId, { shape: BufferGeometry; look: MeshBasicMaterial; trail: MeshBasicMaterial }>> = {
-  stormcaller: { shape: ball(5, '#ffffff'), look: new MeshBasicMaterial({ color: '#c9f3ff' }), trail: see('#6fd4ff', 0.6) },
-  wildkeeper: { shape: ball(4.6, '#ffffff'), look: new MeshBasicMaterial({ color: '#d3ff8f' }), trail: see('#8fdc4a', 0.55) },
-  spitter: { shape: ball(5, '#ffffff'), look: new MeshBasicMaterial({ color: '#b8f04a' }), trail: see('#7fb52c', 0.5) },
+  stormcaller: { shape: ball(5, '#ffffff'), look: bright('#c9f3ff'), trail: see('#6fd4ff', 0.6) },
+  wildkeeper: { shape: ball(4.6, '#ffffff'), look: bright('#d3ff8f'), trail: see('#8fdc4a', 0.55) },
+  spitter: { shape: ball(5, '#ffffff'), look: bright('#b8f04a'), trail: see('#7fb52c', 0.5) },
 };
 
 /** Draws the world in 3D. Reads game state, never changes it. */
@@ -207,9 +249,16 @@ export class Renderer {
   private readonly pen: CanvasRenderingContext2D;
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(LENS, 1, 100, 5000);
-  private readonly sun = new DirectionalLight('#fff1d6', 2.5);
+  private readonly sun = new DirectionalLight('#b4c8ea', 3.4);
+  private readonly lamps = new Lamps(8);
+  private readonly effects = new Effects(this.lamps);
+  private readonly rain = new Rain();
+  private readonly composer: EffectComposer;
+  private readonly bloom = new UnrealBloomPass(new Vector2(256, 256), 0.3, 0.45, 1);
+  private readonly halo = halo();
+  private readonly signs = runes(6);
+  private readonly underfoot = new MeshBasicMaterial({ color: '#000000', map: spot(), transparent: true, opacity: 0.8, depthWrite: false });
   private readonly caster = new Raycaster();
-  private readonly effects = new Effects();
   private ground: (Ground & { level: Level }) | null = null;
 
   /** Positions one tick ago, so movement can be drawn smoothly between ticks. */
@@ -225,14 +274,15 @@ export class Renderer {
   private readonly aim = {
     reach: new Mesh(DASHES, see(COLOURS.aim, 0.95)),
     edge: new Mesh(THIN_RING, see(COLOURS.aim, 1)),
-    area: new Mesh(DISC, see(COLOURS.aim, 0.25)),
-    strip: new Mesh(STRIP, see(COLOURS.aim, 0.3)),
+    area: new Mesh(DISC, see(COLOURS.aim, 0.07)),
+    strip: new Mesh(STRIP, see(COLOURS.aim, 0.1)),
   };
   private seconds = 0;
 
   /** Lowers the detail if frames are slow. Turned off by automated checks. */
   adaptive = true;
-  private sharpness = 2;
+  /** Steps down from the finest drawing. */
+  private level = 0;
   private slowness = { since: 0, frames: 0 };
 
   constructor(
@@ -246,11 +296,19 @@ export class Renderer {
     this.gl.shadowMap.type = PCFShadowMap;
     const { scene, sun } = this;
     scene.background = new Color(COLOURS.sky);
-    scene.fog = new Fog(COLOURS.sky, 1500, 3400);
-    scene.add(new HemisphereLight('#dcefff', '#5b6b45', 1.7), sun, sun.target, this.effects.group);
+    scene.fog = new Fog(COLOURS.sky, 900, 1900);
+    this.gl.toneMapping = ACESFilmicToneMapping;
+    this.gl.toneMappingExposure = 1.1;
+    scene.environment = nightSky(this.gl);
+    scene.add(new HemisphereLight('#8aa0bd', '#3a3630', 1.15), sun, sun.target, this.effects.group, this.lamps.group, this.rain.lines);
+    // More than one sample smooths edges, which drawing to a texture would otherwise lose.
+    this.composer = new EffectComposer(this.gl, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }));
+    this.composer.addPass(new RenderPass(scene, this.camera));
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(sun.shadow.camera, { left: -900, right: 900, top: 900, bottom: -900, near: 100, far: 2600 });
+    sun.shadow.mapSize.set(4096, 4096);
+    Object.assign(sun.shadow.camera, { left: -820, right: 820, top: 820, bottom: -820, near: 100, far: 2400 });
     sun.shadow.normalBias = 1.5;
     for (const mesh of Object.values(this.aim)) scene.add(mesh);
     this.helper = this.makeFigure('helper', { x: 0, y: 0 }, Math.PI / 2);
@@ -354,7 +412,8 @@ export class Renderer {
           const at = this.previous.get(e.targetId);
           if (at && figure && ![...world.heroes, ...world.guards].some((u) => u.id === e.targetId)) {
             this.say(at, String(e.damage), figure.puppet.height, 20, COLOURS.text, 0.6);
-            effects.burst(at, '#8f2f3a', 4, 22, 0, figure.puppet.height * 0.6);
+            effects.burst(at, '#5a0a10', 5, 30, 0, figure.puppet.height * 0.6);
+            effects.stain('blood', at, 13 + Math.min(22, e.damage / 9));
           }
           break;
         }
@@ -383,7 +442,8 @@ export class Renderer {
         case 'landed': {
           const { radius = 60 } = ABILITIES[e.ability] as Ability;
           effects.wave(e, LOOKS[e.ability].colour, radius);
-          effects.burst(e, '#b3945d', 22, radius * 0.8, 0, 4);
+          effects.burst(e, '#5d5348', 26, radius * 0.8, 0, 4);
+          effects.stain('crater', e, radius * 0.95);
           const figure = this.figures.get(e.heroId);
           // Picks up the slam from where it touches down.
           if (figure) Object.assign(figure, { gesture: 'slam', sinceGesture: LANDING });
@@ -437,7 +497,10 @@ export class Renderer {
     figure.leftHand = !figure.leftHand;
     const reach = SLASHES[fightingOf(figure.puppet)];
     if (reach) {
-      this.effects.slash(figure.at, this.facing.get(id) ?? figure.facing, reach, 34);
+      const facing = this.facing.get(id) ?? figure.facing;
+      this.effects.slash(figure.at, facing, reach, 34);
+      const edge = { x: figure.at.x + Math.cos(facing) * reach * 0.7, y: figure.at.y + Math.sin(facing) * reach * 0.7 };
+      this.effects.sparks(edge, 34, facing);
     }
   }
 
@@ -452,13 +515,16 @@ export class Renderer {
       if (distance(from, at) > 1) this.facing.set(heroId, Math.atan2(at.y - from.y, at.x - from.x));
     }
     if (ability.dash === 'leap') {
-      effects.burst(from, '#b3945d', 12, 40, 0, 4);
+      effects.burst(from, '#5d5348', 12, 40, 0, 4);
       return; // The rest is shown on landing.
     }
     const { radius = 60 } = ability;
     const delay = act === 'slam' ? LANDING : 0;
     if (ability.radius || ability.heal || ability.shield || ability.summon) effects.wave(at, colour, radius, delay);
-    if (act === 'slam') effects.burst(at, '#b3945d', 18, radius * 0.7, delay, 4);
+    if (act === 'slam') {
+      effects.burst(at, '#5d5348', 24, radius * 0.7, delay, 4);
+      effects.stain('crater', at, radius * 0.95);
+    }
     if (act === 'raise' && !ability.hide) effects.column(at, colour, 30);
     if (ability.slow && ability.radius && !ability.pulses) effects.burst(at, '#e6f8ff', 20, radius * 0.9, 0, 6);
     switch (id) {
@@ -482,7 +548,7 @@ export class Renderer {
         effects.beam({ ...pick(from), height: 34 }, { ...pick(at), height: 34 }, colour, { wild: 14, life: 0.3 });
         break;
       case 'sunder':
-        effects.spikes(from, at, ability.line!.width, ['#8d7450', '#6d583b', '#ff9a4a'], 46);
+        effects.spikes(from, at, ability.line!.width, ['#4d4a46', '#383532', '#ff9a4a'], 46);
         break;
       case 'thorns':
         effects.spikes(from, at, ability.line!.width, ['#5f8a34', '#7fae45', '#4b6b2a'], 34);
@@ -500,7 +566,7 @@ export class Renderer {
     this.figures.delete(id);
     figure.sinceDeath = 0;
     figure.gesture = null;
-    for (const extra of [figure.ring, figure.bubble, figure.stars]) extra?.removeFromParent();
+    for (const extra of [figure.shadow, figure.ring, figure.bubble, figure.stars]) extra?.removeFromParent();
     if (figure.bow) figure.bow.arrow.visible = false;
     this.fallen.push({ figure, lies });
   }
@@ -537,7 +603,12 @@ export class Renderer {
     this.drawZones(world, alpha);
     this.drawAim(world, aim, alpha);
     this.effects.update(dt);
-    this.gl.render(this.scene, this.camera);
+    const hero = this.drawnAt(world.heroes[0]!, alpha);
+    this.lamps.update(hero, this.seconds, dt);
+    this.rain.follow(hero);
+    clock.value = this.seconds;
+    if (QUALITY[this.level]!.bloom) this.composer.render();
+    else this.gl.render(this.scene, this.camera);
     this.drawOverlay(world, alpha, dt);
     this.watchSpeed();
   }
@@ -546,15 +617,18 @@ export class Renderer {
     if (this.ground) this.scene.remove(this.ground.group);
     this.ground = { ...buildGround(level), level };
     this.scene.add(this.ground.group);
+    this.lamps.set(this.ground.lamps);
   }
 
   private fitToWindow(): void {
     const { clientWidth: w, clientHeight: h } = this.canvas;
-    const ratio = Math.min(this.sharpness, window.devicePixelRatio || 1);
+    const ratio = Math.min(QUALITY[this.level]!.sharpness, window.devicePixelRatio || 1);
     const size = this.gl.getSize(new Vector2());
     if (size.x !== w || size.y !== h || this.gl.getPixelRatio() !== ratio) {
       this.gl.setPixelRatio(ratio);
       this.gl.setSize(w, h, false);
+      this.composer.setPixelRatio(ratio);
+      this.composer.setSize(w, h);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
     }
@@ -579,19 +653,27 @@ export class Renderer {
     const { camera, sun } = this;
     const away = this.canvas.clientHeight / this.zoom / (2 * Math.tan((LENS * Math.PI) / 360));
     const tilt = (TILT * Math.PI) / 180;
-    camera.position.set(x, 24 + Math.sin(tilt) * away, y + Math.cos(tilt) * away);
-    camera.lookAt(x, 24, y);
+    // Aims a little below the hero, to keep it clear of the bars along the bottom.
+    const south = y + 36;
+    camera.position.set(x, 24 + Math.sin(tilt) * away, south + Math.cos(tilt) * away);
+    camera.lookAt(x, 24, south);
     camera.updateMatrixWorld();
     // The light keeps up in jumps, as sliding would make the edges of shadows shimmer.
     const jump = 20;
     sun.target.position.set(Math.round(x / jump) * jump, 0, Math.round(y / jump) * jump);
-    sun.position.copy(sun.target.position).add(new Vector3(-520, 1050, 420));
+    sun.position.copy(sun.target.position).add(new Vector3(-700, 900, 190));
   }
 
   private makeFigure(id: ModelId, at: Point, facing: number): Figure {
     const puppet = makePuppet(id);
+    const shadow = new Mesh(SHEET, this.underfoot);
+    shadow.position.y = 0.9 / puppet.model.scale;
+    const wide = { upright: [17, 17], beast: [32, 17], spider: [30, 26] }[puppet.model.body];
+    shadow.scale.set(wide[0]!, 1, wide[1]!);
+    puppet.root.add(shadow);
     const figure: Figure = {
       puppet,
+      shadow,
       facing,
       at: { ...at },
       stride: scatter(at.x + at.y) * 6,
@@ -645,7 +727,7 @@ export class Renderer {
     for (const hero of world.heroes) {
       if (hero.respawnIn > 0) continue;
       const figure = show(hero, hero.type, Math.PI / 2);
-      this.ringUnder(figure, COLOURS.mine, HEROES[hero.type].radius + 8, 0.75);
+      this.ringUnder(figure, COLOURS.mine, HEROES[hero.type].radius + 12, 1);
       const under = (id: AbilityId) => hero.buffs.some((b) => b.ability === id);
       this.tint(figure, under('bloodrage') ? '#7a1408' : under('regrowth') ? '#1f5a1c' : null);
       const { material } = figure.puppet;
@@ -655,10 +737,17 @@ export class Renderer {
       }
       if (hero.dash?.landing) {
         const gone = 1 - (hero.dash.ticksLeft - alpha) / DASH_TICKS;
-        figure.puppet.root.position.y = Math.sin(Math.min(1, Math.max(0, gone)) * Math.PI) * 80;
+        const up = Math.sin(Math.min(1, Math.max(0, gone)) * Math.PI) * 80;
+        figure.puppet.root.position.y = up;
+        for (const flat of [figure.shadow, figure.ring]) if (flat) flat.position.y = 1.2 - up / figure.puppet.model.scale;
+        figure.airborne = true;
+      } else if (figure.airborne) {
+        figure.airborne = false;
+        figure.shadow.position.y = 0.9 / figure.puppet.model.scale;
+        if (figure.ring) figure.ring.position.y = 1.6 / figure.puppet.model.scale;
       }
       if (hero.shield > 0 && !figure.bubble) {
-        figure.bubble = new Mesh(new IcosahedronGeometry(42, 3), see(COLOURS.shield, 0.28));
+        figure.bubble = new Mesh(new IcosahedronGeometry(42, 3), see(COLOURS.shield, 0.07));
         figure.bubble.position.y = 34;
         figure.puppet.root.add(figure.bubble);
       }
@@ -675,7 +764,7 @@ export class Renderer {
       const chasing = monster.mood.type === 'chase';
       const hovered = monster.id === hoveredId;
       const { radius } = MONSTERS[monster.type];
-      this.ringUnder(figure, hovered ? '#ffffff' : COLOURS.chasing, radius + 6, hovered ? 0.95 : chasing ? 0.6 : 0);
+      this.ringUnder(figure, hovered ? '#ffffff' : chasing ? COLOURS.chasing : COLOURS.foe, radius + 7, hovered ? 0.95 : 0.6);
       this.tint(figure, monster.slowedFor > 0 ? '#1f6f9c' : hovered ? '#5a2018' : null);
       this.showStars(figure, monster);
     }
@@ -734,21 +823,21 @@ export class Renderer {
 
   private ringUnder(figure: Figure, colour: string, radius: number, opacity: number): void {
     if (!figure.ring) {
-      figure.ring = new Mesh(RING, see(colour, opacity));
+      figure.ring = new Mesh(SHEET, see(colour, opacity, this.halo));
       this.scene.add(figure.ring);
       figure.puppet.root.add(figure.ring);
       figure.ring.position.y = 1.6 / figure.puppet.model.scale;
-      const size = radius / figure.puppet.model.scale;
+      const size = radius / HALO_LINE / figure.puppet.model.scale;
       figure.ring.scale.set(size, 1, size);
     }
     figure.ring.visible = opacity > 0;
-    figure.ring.material.color.set(colour);
+    figure.ring.material.color.set(colour).multiplyScalar(colour === COLOURS.foe ? 0.7 : GLOW);
     figure.ring.material.opacity = opacity;
   }
 
   private tint(figure: Figure, colour: string | null): void {
     const { emissive } = figure.puppet.material;
-    if (figure.sinceStruck < 0.08) emissive.set('#c9c9c9');
+    if (figure.sinceStruck < 0.08) emissive.set('#54423a');
     else emissive.set(colour ?? '#000000');
   }
 
@@ -757,7 +846,7 @@ export class Renderer {
     if (monster.stunnedFor > 0 && !figure.stars) {
       figure.stars = new Group();
       for (let i = 0; i < 3; i++) {
-        const star = new Mesh(new IcosahedronGeometry(4, 0), new MeshBasicMaterial({ color: COLOURS.gold }));
+        const star = new Mesh(new IcosahedronGeometry(4, 0), bright(COLOURS.gold));
         const angle = (i * Math.PI * 2) / 3;
         star.position.set(Math.cos(angle) * 17, 0, Math.sin(angle) * 17);
         figure.stars.add(star);
@@ -838,9 +927,11 @@ export class Renderer {
       let shown = this.zones.get(zone.id);
       if (!shown) {
         const group = new Group();
-        const area = new Mesh(DISC, see(colour, 0.2));
-        const edge = new Mesh(THIN_RING, see(colour, 1));
+        const area = new Mesh(DISC, see(colour, 0.03));
+        const edge = new Mesh(SHEET, see(colour, 0.38, this.signs));
         for (const mesh of [area, edge]) mesh.scale.set(zone.radius, 1, zone.radius);
+        edge.scale.multiplyScalar(1.06);
+        edge.name = 'signs';
         area.position.y = 2;
         edge.position.y = 2.4;
         group.add(area, edge);
@@ -858,6 +949,7 @@ export class Renderer {
       const hero = zone.follows ? heroes.find((h) => h.id === zone.heroId) : undefined;
       const at = hero ? this.drawnAt(hero, alpha) : zone;
       shown.group.position.set(at.x, 0, at.y);
+      shown.group.getObjectByName('signs')!.rotation.y = this.seconds * 0.5;
       if (shown.pieces) placePieces(shown.pieces, look.motion!, zone.radius, tick + alpha);
       if (look.bolts && this.seconds >= shown.nextBolt) {
         shown.nextBolt = this.seconds + 0.09;
@@ -882,7 +974,7 @@ export class Renderer {
     };
     const to = spot(1);
     if (kind === 'sky') {
-      this.effects.beam({ x: to.x - 30, y: to.y - 40, height: 330 }, { ...to, height: 0 }, colour, { wild: 16, thick: 1.8 });
+      this.effects.beam({ x: to.x - 30, y: to.y - 40, height: 330 }, { ...to, height: 0 }, colour, { wild: 16, thick: 0.8 });
       this.effects.burst(to, '#c9f3ff', 5, 45, 0, 4);
     } else {
       this.effects.beam({ ...spot(2), height: 6 }, { ...to, height: 6 }, colour, { wild: 10, thick: 1 });
@@ -945,11 +1037,11 @@ export class Renderer {
   private write(text: string, x: number, y: number, size: number, colour: string, opacity: number): void {
     const { pen } = this;
     pen.globalAlpha = opacity;
-    pen.font = `bold ${size}px "Trebuchet MS", sans-serif`;
+    pen.font = `600 ${size * 1.15}px Cinzel, serif`;
     pen.textAlign = 'center';
     pen.lineJoin = 'round';
     pen.lineWidth = size / 5;
-    pen.strokeStyle = '#16221cd0';
+    pen.strokeStyle = '#050709d8';
     pen.strokeText(text, x, y);
     pen.fillStyle = colour;
     pen.fillText(text, x, y);
@@ -964,7 +1056,7 @@ export class Renderer {
     pen.fillRect(x - halfWidth, y, halfWidth * 2 * fraction, 5);
   }
 
-  /** Gives up sharpness, then shadows, on a computer that cannot keep up. */
+  /** Gives up sharpness, then glow, then shadows, on a computer that cannot keep up. */
   private watchSpeed(): void {
     const watch = this.slowness;
     const now = performance.now();
@@ -974,8 +1066,9 @@ export class Renderer {
     watch.frames = 0;
     // A very long average means the window was hidden for part of it.
     if (!this.adaptive || average < 28 || average > 400) return;
-    if (this.sharpness > 1) this.sharpness = 1;
-    else this.sun.castShadow = false;
+    if (this.level === QUALITY.length - 1) return;
+    this.level++;
+    this.sun.castShadow = QUALITY[this.level]!.shadows;
   }
 
   /** Draws a hero on the choice screen. */
@@ -984,16 +1077,19 @@ export class Renderer {
     canvas.width = w;
     canvas.height = h;
     const scene = new Scene();
-    const light = new DirectionalLight('#fff1d6', 2.8);
-    light.position.set(80, 130, 120);
+    scene.environment = this.scene.environment;
+    const light = new DirectionalLight('#ffd9a8', 3.4);
+    light.position.set(90, 110, 120);
+    const back = new DirectionalLight('#7fb0ff', 3);
+    back.position.set(-120, 90, -90);
     const figure = this.makeFigure(type, { x: 0, y: 0 }, 0);
     const archer = figure.bow !== undefined;
     Object.assign(figure, { stride: 0, aiming: archer ? 1 : 0, windUp: archer ? 0.9 : 0 });
     this.moveFigure(figure, { x: 0, y: 0 }, 0, 0);
     figure.puppet.root.rotation.y = type === 'warbrand' ? -1.15 : -0.75;
-    const floor = new Mesh(DISC, see('#1f3d2a', 0.6));
+    const floor = new Mesh(DISC, see('#2b3f55', 0.25));
     floor.scale.set(34, 1, 34);
-    scene.add(new HemisphereLight('#dcefff', '#5b6b45', 2), light, figure.puppet.root, floor);
+    scene.add(new HemisphereLight('#a9bdd8', '#33302b', 0.9), light, back, figure.puppet.root, floor);
     const camera = new PerspectiveCamera(27, w / h, 10, 1000);
     camera.position.set(0, 80, 200);
     camera.lookAt(0, 36, 0);
@@ -1007,7 +1103,7 @@ export class Renderer {
 }
 
 const TRAIL = flat(new CircleGeometry(1, 3)).scale(34, 1, 1.4).translate(-44, 0, 0);
-const TRAIL_LOOK = see('#fff6d8', 0.4);
+const TRAIL_LOOK = see('#fff6d8', 0.25);
 
 const pick = ({ x, y }: Point): Point => ({ x, y });
 
@@ -1049,6 +1145,37 @@ function placePieces(pieces: InstancedMesh, motion: 'fall' | 'circle' | 'grow', 
     pieces.setMatrixAt(i, place.matrix);
   }
   pieces.instanceMatrix.needsUpdate = true;
+}
+
+/** What wet stone and metal reflect: cloud lit from behind by the moon, above black trees. */
+function nightSky(gl: WebGLRenderer): Texture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const pen = canvas.getContext('2d')!;
+  const sky = pen.createLinearGradient(0, 0, 0, 256);
+  sky.addColorStop(0, '#33425a');
+  sky.addColorStop(0.35, '#3d4e66');
+  sky.addColorStop(0.5, '#1a232c');
+  sky.addColorStop(0.55, '#07090b');
+  pen.fillStyle = sky;
+  pen.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 46; i++) {
+    const [x, y, r] = [scatter(i) * 512, 10 + scatter(i + 50) * 95, 16 + scatter(i + 99) * 34];
+    const cloud = pen.createRadialGradient(x, y, 0, x, y, r);
+    cloud.addColorStop(0, i % 3 ? '#8ea6c638' : '#0a101866');
+    cloud.addColorStop(1, '#00000000');
+    pen.fillStyle = cloud;
+    pen.fillRect(0, 0, 512, 256);
+  }
+  const picture = new CanvasTexture(canvas);
+  picture.mapping = EquirectangularReflectionMapping;
+  picture.colorSpace = SRGBColorSpace;
+  const maker = new PMREMGenerator(gl);
+  const { texture } = maker.fromEquirectangular(picture);
+  maker.dispose();
+  picture.dispose();
+  return texture;
 }
 
 /** How far a line of sight passes from an upright body, at its closest. */
