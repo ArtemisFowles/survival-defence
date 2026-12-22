@@ -19,6 +19,7 @@ import {
   PCFShadowMap,
   PerspectiveCamera,
   Plane,
+  PlaneGeometry,
   Ray,
   Raycaster,
   RingGeometry,
@@ -29,19 +30,22 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ABILITIES, type Ability, type AbilityId } from '../data/abilities';
-import { GUARD, HELPER } from '../data/helper';
+import { HELPER } from '../data/helper';
+import { SUMMONS } from '../data/summons';
 import type { Level, Point } from '../data/level';
 import { HEROES, MONSTERS, type HeroTypeId } from '../data/units';
+import { DASH_TICKS } from '../rules/abilities';
 import { distance } from '../rules/geometry';
 import { guardStats, heroStats, monsterStats } from '../rules/stats';
 import { routeOfWave } from '../rules/step';
-import { goalOf, type Arrow, type GameEvent, type Monster, type Unit, type World, type Zone } from '../rules/world';
-import { Effects } from './scene/effects';
+import { goalOf, type GameEvent, type Monster, type Unit, type World } from '../rules/world';
+import { Effects, type Spot } from './scene/effects';
 import { buildGround, type Ground } from './scene/ground';
-import { makePuppet, type ModelId, type Puppet } from './scene/models';
+import { makePuppet, type Fighting, type ModelId, type Puppet } from './scene/models';
 import { GESTURE_SECONDS, pose, type Gesture, type Motion } from './scene/poses';
 import { scatter } from './scene/scatter';
-import { cone, box, join, tube } from './scene/shapes';
+import type { UprightJoint } from './scene/skeletons';
+import { ball, cone, box, join, tube } from './scene/shapes';
 
 // The rules work on a flat map. Here map x is x, map y is z, and y is height, with
 // one map pixel to one unit.
@@ -66,14 +70,34 @@ const LENS = 34;
 /** Degrees the camera looks down. 90 would be straight down. */
 const TILT = 54;
 
-/** How each ability is acted out. The rest are loosed from the bow. */
-const GESTURES: Partial<Record<AbilityId, Gesture>> = {
-  sweep: 'spin',
-  stomp: 'slam',
-  quake: 'slam',
-  guard: 'raise',
-  mend: 'raise',
+/** How each ability is acted out: a movement, or a shot from the bow. And its colour. */
+const LOOKS: Record<AbilityId, { act: Gesture | 'shoot'; colour: string }> = {
+  sweep: { act: 'spin', colour: '#ffab5e' },
+  stomp: { act: 'slam', colour: COLOURS.gold },
+  guard: { act: 'raise', colour: COLOURS.shield },
+  quake: { act: 'slam', colour: COLOURS.gold },
+  blast: { act: 'shoot', colour: '#ffab5e' },
+  frost: { act: 'shoot', colour: COLOURS.frost },
+  mend: { act: 'raise', colour: COLOURS.good },
+  storm: { act: 'shoot', colour: '#ffab5e' },
+  chains: { act: 'thrust', colour: '#c9d3dd' },
+  leap: { act: 'raise', colour: COLOURS.gold },
+  bloodrage: { act: 'raise', colour: '#ff4a3c' },
+  sunder: { act: 'chop', colour: '#ff9a4a' },
+  flicker: { act: 'spin', colour: '#ff7d9c' },
+  knives: { act: 'spin', colour: '#ff9db3' },
+  vanish: { act: 'raise', colour: '#8a78c9' },
+  cuts: { act: 'spin', colour: '#ff7d9c' },
+  fork: { act: 'thrust', colour: '#6fd4ff' },
+  field: { act: 'thrust', colour: '#6fd4ff' },
+  blink: { act: 'raise', colour: '#6fd4ff' },
+  tempest: { act: 'raise', colour: '#6fd4ff' },
+  thorns: { act: 'thrust', colour: '#9be05a' },
+  regrowth: { act: 'raise', colour: COLOURS.good },
+  treants: { act: 'raise', colour: '#9be05a' },
+  roots: { act: 'thrust', colour: '#9be05a' },
 };
+
 /** When a slam comes back to earth. */
 const LANDING = GESTURE_SECONDS.slam * 0.35;
 
@@ -87,6 +111,8 @@ export interface AimPreview {
   range: number | null;
   radius: number;
   at: Point | null;
+  /** Width of a strip from the hero to the place. */
+  strip?: number;
 }
 
 export interface Mouse {
@@ -115,15 +141,6 @@ interface Words extends Point {
   life: number;
 }
 
-/** What an ability looks like when cast. */
-function colourOf(ability: Ability): string {
-  if (ability.heal) return COLOURS.good;
-  if (ability.shield) return COLOURS.shield;
-  if (ability.slow) return COLOURS.frost;
-  if (ability.stunSeconds) return COLOURS.gold;
-  return '#ffab5e';
-}
-
 /** The route in use, or during a break the one the next wave will take. */
 function nextRoute({ level, waves, wave, toSpawn }: World): number {
   const coming = toSpawn.length > 0 ? wave : Math.min(wave + 1, waves.length);
@@ -134,6 +151,8 @@ const flat = (g: BufferGeometry) => g.rotateX(-Math.PI / 2);
 const RING = flat(new RingGeometry(0.84, 1, 36));
 const THIN_RING = flat(new RingGeometry(0.985, 1, 72));
 const DISC = flat(new CircleGeometry(1, 56));
+/** From the origin along x. */
+const STRIP = flat(new PlaneGeometry(1, 1)).translate(0.5, 0, 0);
 const DASHES = flat(
   mergeGeometries(
     Array.from({ length: 40 }, (_, i) => new RingGeometry(0.985, 1, 3, 1, (i * Math.PI) / 20, 0.09)),
@@ -146,10 +165,41 @@ const ARROW = join(
   box([7, 4.6, 0.6], '#fff6e0', [-26, 0, 0]),
   box([7, 0.6, 4.6], '#fff6e0', [-26, 0, 0]),
 );
-const SHAFTS = new MeshLambertMaterial({ vertexColors: true, emissive: '#3a3020' });
-
 const see = (color: string, opacity: number) =>
   new MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: DoubleSide });
+
+const SHAFTS = new MeshLambertMaterial({ vertexColors: true, emissive: '#3a3020' });
+
+/** Its point is at the origin, facing along x. */
+const KNIFE = join(
+  box([12, 1, 3], '#e9f0f7', [-9, 0, 0]),
+  cone(1.7, 6, '#e9f0f7', [-3, 0, 0], [0, 0, -Math.PI / 2], 4),
+  box([5, 1.4, 1.6], '#6b2438', [-17, 0, 0]),
+);
+/** A clawing root, growing up from the ground. */
+const ROOT = join(
+  tube(2.2, 3.4, 16, '#5d4027', [0, 8, 0], [0, 0, 0.15], 5),
+  tube(1.2, 2.2, 13, '#6f4d2f', [1, 21, 0], [0, 0, -0.55], 5),
+  cone(1.2, 11, '#87623d', [8.4, 27.6, 0], [0, 0, -1.5], 5),
+  cone(2, 6, '#8cc152', [-3, 15, 0], [0, 0, 1], 4),
+);
+/** What goes on inside a lasting area. Pieces fall, circle or grow; bolts strike at random. */
+const ZONE_LOOKS: Partial<
+  Record<AbilityId, { pieces?: BufferGeometry; motion?: 'fall' | 'circle' | 'grow'; bolts?: 'sky' | 'ground' }>
+> = {
+  storm: { pieces: ARROW, motion: 'fall' },
+  cuts: { pieces: KNIFE, motion: 'circle' },
+  roots: { pieces: ROOT, motion: 'grow' },
+  field: { bolts: 'ground' },
+  tempest: { bolts: 'sky' },
+};
+
+/** What each ranged fighter sends flying. Anything not here shoots arrows. */
+const GLOWING: Partial<Record<ModelId, { shape: BufferGeometry; look: MeshBasicMaterial; trail: MeshBasicMaterial }>> = {
+  stormcaller: { shape: ball(5, '#ffffff'), look: new MeshBasicMaterial({ color: '#c9f3ff' }), trail: see('#6fd4ff', 0.6) },
+  wildkeeper: { shape: ball(4.6, '#ffffff'), look: new MeshBasicMaterial({ color: '#d3ff8f' }), trail: see('#8fdc4a', 0.55) },
+  spitter: { shape: ball(5, '#ffffff'), look: new MeshBasicMaterial({ color: '#b8f04a' }), trail: see('#7fb52c', 0.5) },
+};
 
 /** Draws the world in 3D. Reads game state, never changes it. */
 export class Renderer {
@@ -170,12 +220,13 @@ export class Renderer {
   private fallen: { figure: Figure; lies: number }[] = [];
   private readonly helper: Figure;
   private arrows = new Map<number, { mesh: Mesh; total: number }>();
-  private zones = new Map<number, { group: Group; shafts: InstancedMesh }>();
+  private zones = new Map<number, { group: Group; pieces: InstancedMesh | null; nextBolt: number }>();
   private words: Words[] = [];
   private readonly aim = {
     reach: new Mesh(DASHES, see(COLOURS.aim, 0.95)),
     edge: new Mesh(THIN_RING, see(COLOURS.aim, 1)),
     area: new Mesh(DISC, see(COLOURS.aim, 0.25)),
+    strip: new Mesh(STRIP, see(COLOURS.aim, 0.3)),
   };
   private seconds = 0;
 
@@ -276,7 +327,7 @@ export class Renderer {
   /** Call just before each tick. */
   beforeTick(world: World): void {
     this.previous.clear();
-    for (const u of [...world.heroes, ...world.guards, ...world.monsters, ...world.arrows]) {
+    for (const u of [...world.heroes, ...world.guards, ...world.monsters, ...world.arrows, ...world.spits]) {
       this.previous.set(u.id, { x: u.x, y: u.y });
     }
   }
@@ -308,8 +359,36 @@ export class Renderer {
           break;
         }
         case 'cast':
-          this.showCast(e.heroId, e.ability, e);
+          this.showCast(e.heroId, e.ability, e, e.from);
           break;
+        case 'chain': {
+          const hero = world.heroes.find((h) => h.id === e.heroId);
+          if (!hero) break;
+          let from: Spot = { x: hero.x, y: hero.y, height: 44 };
+          e.points.forEach((p, i) => {
+            const to = { ...p, height: 24 };
+            effects.beam(from, to, LOOKS.fork.colour, { wild: 9, thick: 1.6, life: 0.32, delay: i * 0.05 });
+            effects.burst(p, '#c9f3ff', 6, 40, i * 0.05, 24);
+            from = to;
+          });
+          break;
+        }
+        case 'pulled': {
+          const hero = world.heroes.find((h) => h.id === e.heroId);
+          const monster = world.monsters.find((m) => m.id === e.monsterId);
+          if (!hero || !monster) break;
+          effects.beam({ ...pick(hero), height: 38 }, { ...pick(monster), height: 20 }, '#aeb9c4', { thick: 1.4, life: 0.35 });
+          break;
+        }
+        case 'landed': {
+          const { radius = 60 } = ABILITIES[e.ability] as Ability;
+          effects.wave(e, LOOKS[e.ability].colour, radius);
+          effects.burst(e, '#b3945d', 22, radius * 0.8, 0, 4);
+          const figure = this.figures.get(e.heroId);
+          // Picks up the slam from where it touches down.
+          if (figure) Object.assign(figure, { gesture: 'slam', sinceGesture: LANDING });
+          break;
+        }
         case 'helperCast': {
           const { radius = 60, heal, slow, guard } = HELPER.spells[e.slot]!;
           const colour = heal ? COLOURS.good : slow ? COLOURS.frost : COLOURS.magic;
@@ -355,38 +434,63 @@ export class Renderer {
     if (!figure) return;
     figure.sinceAttack = 0;
     figure.windUp = 0;
-    if (figure.puppet.model.fighting === 'sword') {
-      this.effects.slash(figure.at, this.facing.get(id) ?? figure.facing, 58, 34);
+    figure.leftHand = !figure.leftHand;
+    const reach = SLASHES[fightingOf(figure.puppet)];
+    if (reach) {
+      this.effects.slash(figure.at, this.facing.get(id) ?? figure.facing, reach, 34);
     }
   }
 
-  private showCast(heroId: number, id: AbilityId, at: Point): void {
+  private showCast(heroId: number, id: AbilityId, at: Point, from: Point): void {
     const { effects } = this;
     const ability: Ability = ABILITIES[id];
     const figure = this.figures.get(heroId);
-    const gesture = GESTURES[id];
-    const colour = colourOf(ability);
+    const { act, colour } = LOOKS[id];
+    if (figure) {
+      if (act === 'shoot') Object.assign(figure, { sinceAttack: 0, windUp: 0 });
+      else Object.assign(figure, { gesture: act, sinceGesture: 0 });
+      if (distance(from, at) > 1) this.facing.set(heroId, Math.atan2(at.y - from.y, at.x - from.x));
+    }
+    if (ability.dash === 'leap') {
+      effects.burst(from, '#b3945d', 12, 40, 0, 4);
+      return; // The rest is shown on landing.
+    }
     const { radius = 60 } = ability;
-    if (figure && gesture) {
-      figure.gesture = gesture;
-      figure.sinceGesture = 0;
-    } else if (figure) {
-      figure.sinceAttack = 0;
-      figure.windUp = 0;
-      if (distance(figure.at, at) > 1) {
-        this.facing.set(heroId, Math.atan2(at.y - figure.at.y, at.x - figure.at.x));
-      }
+    const delay = act === 'slam' ? LANDING : 0;
+    if (ability.radius || ability.heal || ability.shield || ability.summon) effects.wave(at, colour, radius, delay);
+    if (act === 'slam') effects.burst(at, '#b3945d', 18, radius * 0.7, delay, 4);
+    if (act === 'raise' && !ability.hide) effects.column(at, colour, 30);
+    if (ability.slow && ability.radius && !ability.pulses) effects.burst(at, '#e6f8ff', 20, radius * 0.9, 0, 6);
+    switch (id) {
+      case 'sweep':
+      case 'knives':
+        effects.slash(at, 0, radius, 30, true);
+        break;
+      case 'blast':
+        effects.blast(at, radius);
+        effects.burst(at, '#ffb35c', 14, radius, 0, 10);
+        break;
+      case 'flicker':
+        effects.beam({ ...pick(from), height: 30 }, { ...pick(at), height: 30 }, colour, { thick: 4, life: 0.4 });
+        effects.slash(at, 0, 60, 30, true);
+        break;
+      case 'vanish':
+        effects.smoke(at, '#4a4168');
+        break;
+      case 'blink':
+        effects.column(from, colour, 26);
+        effects.beam({ ...pick(from), height: 34 }, { ...pick(at), height: 34 }, colour, { wild: 14, life: 0.3 });
+        break;
+      case 'sunder':
+        effects.spikes(from, at, ability.line!.width, ['#8d7450', '#6d583b', '#ff9a4a'], 46);
+        break;
+      case 'thorns':
+        effects.spikes(from, at, ability.line!.width, ['#5f8a34', '#7fae45', '#4b6b2a'], 34);
+        break;
+      case 'treants':
+        effects.burst(at, '#7fae45', 20, 60, 0, 8);
+        break;
     }
-    const delay = gesture === 'slam' ? LANDING : 0;
-    effects.wave(at, colour, radius, delay);
-    if (gesture === 'spin') effects.slash(at, 0, radius, 30, true);
-    if (gesture === 'slam') effects.burst(at, '#b3945d', 18, radius * 0.7, delay, 4);
-    if (gesture === 'raise') effects.column(at, colour, 30);
-    if (id === 'blast') {
-      effects.blast(at, radius);
-      effects.burst(at, '#ffb35c', 14, radius, 0, 10);
-    }
-    if (ability.slow) effects.burst(at, '#e6f8ff', 20, radius * 0.9, 0, 6);
   }
 
   /** Takes a unit's figure out of play and lets it drop. */
@@ -430,7 +534,7 @@ export class Renderer {
     this.moveFigure(this.helper, world.level.helperSpot, dt, Math.PI / 2 + Math.sin(this.seconds * 0.5) * 0.3);
     this.helper.puppet.root.position.y = 11;
     this.drawArrows(world, alpha);
-    this.drawZones(world.zones, world.tick + alpha);
+    this.drawZones(world, alpha);
     this.drawAim(world, aim, alpha);
     this.effects.update(dt);
     this.gl.render(this.scene, this.camera);
@@ -493,6 +597,7 @@ export class Renderer {
       stride: scatter(at.x + at.y) * 6,
       walking: 0,
       sinceAttack: 99,
+      leftHand: false,
       windUp: 0,
       aiming: 0,
       gesture: null,
@@ -500,14 +605,14 @@ export class Renderer {
       sinceDeath: null,
       sinceStruck: 99,
     };
-    if (puppet.model.fighting === 'bow') {
+    if (puppet.model.body === 'upright' && puppet.model.fighting === 'bow') {
       const shape = new BufferGeometry();
       shape.setAttribute('position', new BufferAttribute(new Float32Array(9), 3));
       const string = new Line(shape, new LineBasicMaterial({ color: '#fdf6e3' }));
       string.frustumCulled = false;
       const arrow = new Mesh(ARROW, SHAFTS);
       arrow.rotation.z = -Math.PI / 2;
-      puppet.joints.toolL.add(string, arrow);
+      (puppet.joints as Record<UprightJoint, Object3D>).toolL.add(string, arrow);
       figure.bow = { string, arrow };
     }
     return figure;
@@ -541,7 +646,17 @@ export class Renderer {
       if (hero.respawnIn > 0) continue;
       const figure = show(hero, hero.type, Math.PI / 2);
       this.ringUnder(figure, COLOURS.mine, HEROES[hero.type].radius + 8, 0.75);
-      this.tint(figure, null);
+      const under = (id: AbilityId) => hero.buffs.some((b) => b.ability === id);
+      this.tint(figure, under('bloodrage') ? '#7a1408' : under('regrowth') ? '#1f5a1c' : null);
+      const { material } = figure.puppet;
+      const hidden = hero.hiddenFor > 0;
+      if (material.transparent !== hidden) {
+        Object.assign(material, { transparent: hidden, opacity: hidden ? 0.35 : 1, needsUpdate: true });
+      }
+      if (hero.dash?.landing) {
+        const gone = 1 - (hero.dash.ticksLeft - alpha) / DASH_TICKS;
+        figure.puppet.root.position.y = Math.sin(Math.min(1, Math.max(0, gone)) * Math.PI) * 80;
+      }
       if (hero.shield > 0 && !figure.bubble) {
         figure.bubble = new Mesh(new IcosahedronGeometry(42, 3), see(COLOURS.shield, 0.28));
         figure.bubble.position.y = 34;
@@ -550,7 +665,7 @@ export class Renderer {
       if (figure.bubble) figure.bubble.visible = hero.shield > 0;
     }
     for (const guard of world.guards) {
-      const figure = show(guard, 'guard', 0);
+      const figure = show(guard, guard.kind, 0);
       this.tint(figure, null);
       // Sinks away as its time runs out.
       figure.puppet.root.position.y = -Math.max(0, 1 - guard.leavesIn / 15) * figure.puppet.height;
@@ -592,7 +707,7 @@ export class Renderer {
     if (dt > 0) {
       const speed = moved > 60 ? 0 : moved / dt;
       figure.walking += (Math.min(1, speed / 45) - figure.walking) * Math.min(1, dt * 12);
-      if (moved < 60) figure.stride += (moved * Math.PI * 2) / (74 * puppet.model.scale);
+      if (moved < 60) figure.stride += (moved * Math.PI * 2) / (STRIDES[puppet.model.body] * puppet.model.scale);
       const turn = Math.atan2(Math.sin(facing - figure.facing), Math.cos(facing - figure.facing));
       figure.facing += turn * Math.min(1, dt * 16);
       figure.sinceAttack += dt;
@@ -647,7 +762,7 @@ export class Renderer {
         star.position.set(Math.cos(angle) * 17, 0, Math.sin(angle) * 17);
         figure.stars.add(star);
       }
-      figure.stars.position.set(8, 64, 0);
+      figure.stars.position.set(8, figure.puppet.model.tall, 0);
       figure.puppet.root.add(figure.stars);
     }
     if (!figure.stars) return;
@@ -669,16 +784,27 @@ export class Renderer {
     });
   }
 
+  /** Everything in flight, from both sides. */
   private drawArrows(world: World, alpha: number): void {
-    for (const arrow of world.arrows) {
-      const target = world.monsters.find((m) => m.id === arrow.targetId);
+    const flying = [
+      ...world.arrows.map((a) => ({ ...a, by: world.heroes.find((h) => h.id === a.heroId)?.type })),
+      ...world.spits.map((s) => ({ ...s, by: 'spitter' as const })),
+    ];
+    const targets = [...world.monsters, ...world.heroes, ...world.guards];
+    for (const arrow of flying) {
+      const target = targets.find((m) => m.id === arrow.targetId);
       const at = this.drawnAt(arrow, alpha);
       const left = target ? distance(at, this.drawnAt(target, alpha)) : 0;
       let shown = this.arrows.get(arrow.id);
       if (!shown) {
-        const mesh = new Mesh(ARROW, SHAFTS);
-        mesh.castShadow = true;
-        const trail = new Mesh(TRAIL, TRAIL_LOOK);
+        const glowing = arrow.by && GLOWING[arrow.by];
+        const mesh = new Mesh(glowing ? glowing.shape : ARROW, glowing ? glowing.look : SHAFTS);
+        mesh.castShadow = !glowing;
+        const trail = new Mesh(TRAIL, glowing ? glowing.trail : TRAIL_LOOK);
+        if (glowing) {
+          trail.position.x = 26;
+          trail.scale.z = 3;
+        }
         mesh.add(trail);
         this.scene.add(mesh);
         shown = { mesh, total: Math.max(1, left) };
@@ -687,14 +813,14 @@ export class Renderer {
       this.fly(shown, arrow, at, left, target);
     }
     for (const [id, { mesh }] of this.arrows) {
-      if (world.arrows.some((a) => a.id === id)) continue;
+      if (flying.some((a) => a.id === id)) continue;
       this.scene.remove(mesh);
       this.arrows.delete(id);
     }
   }
 
   /** An arrow rises a little and drops again on its way. */
-  private fly({ mesh, total }: { mesh: Mesh; total: number }, arrow: Arrow, at: Point, left: number, target?: Point): void {
+  private fly({ mesh, total }: { mesh: Mesh; total: number }, arrow: Point & { id: number }, at: Point, left: number, target?: Point): void {
     const along = 1 - Math.min(1, left / total);
     const rise = total * 0.07;
     mesh.position.set(at.x, ARROW_HEIGHT - along * 14 + Math.sin(along * Math.PI) * rise, at.y);
@@ -705,50 +831,66 @@ export class Renderer {
     mesh.rotation.set(0, -Math.atan2(to.y - from.y, to.x - from.x), Math.atan(slope), 'YZX');
   }
 
-  private drawZones(zones: readonly Zone[], tick: number): void {
-    const place = new Object3D();
+  private drawZones({ zones, heroes, tick }: World, alpha: number): void {
     for (const zone of zones) {
+      const look = ZONE_LOOKS[zone.ability] ?? {};
+      const { colour } = LOOKS[zone.ability];
       let shown = this.zones.get(zone.id);
       if (!shown) {
         const group = new Group();
-        const area = new Mesh(DISC, see('#ff9a4a', 0.22));
-        const edge = new Mesh(THIN_RING, see('#ffab5e', 1));
+        const area = new Mesh(DISC, see(colour, 0.2));
+        const edge = new Mesh(THIN_RING, see(colour, 1));
         for (const mesh of [area, edge]) mesh.scale.set(zone.radius, 1, zone.radius);
         area.position.y = 2;
         edge.position.y = 2.4;
-        const shafts = new InstancedMesh(ARROW, SHAFTS, 40);
-        shafts.frustumCulled = false;
-        shafts.castShadow = true;
-        group.add(area, edge, shafts);
-        group.position.set(zone.x, 0, zone.y);
+        group.add(area, edge);
+        let pieces: InstancedMesh | null = null;
+        if (look.pieces) {
+          pieces = new InstancedMesh(look.pieces, SHAFTS, 40);
+          pieces.frustumCulled = false;
+          pieces.castShadow = true;
+          group.add(pieces);
+        }
         this.scene.add(group);
-        shown = { group, shafts };
+        shown = { group, pieces, nextBolt: 0 };
         this.zones.set(zone.id, shown);
       }
-      for (let i = 0; i < shown.shafts.count; i++) {
-        // Each falls, sticks for a moment, then falls somewhere else.
-        const time = tick / 13 + i / shown.shafts.count;
-        const n = i * 7 + Math.floor(time) * 131;
-        const away = zone.radius * Math.sqrt(scatter(n));
-        const angle = scatter(n + 0.5) * Math.PI * 2;
-        const height = Math.max(0, 1 - (time % 1) * 1.6) * 300 + 3;
-        place.position.set(Math.cos(angle) * away - height * 0.2, height, Math.sin(angle) * away);
-        place.rotation.set(0, 0, -Math.PI / 2 + 0.2);
-        place.updateMatrix();
-        shown.shafts.setMatrixAt(i, place.matrix);
+      const hero = zone.follows ? heroes.find((h) => h.id === zone.heroId) : undefined;
+      const at = hero ? this.drawnAt(hero, alpha) : zone;
+      shown.group.position.set(at.x, 0, at.y);
+      if (shown.pieces) placePieces(shown.pieces, look.motion!, zone.radius, tick + alpha);
+      if (look.bolts && this.seconds >= shown.nextBolt) {
+        shown.nextBolt = this.seconds + 0.09;
+        this.throwBolt(at, zone.radius, look.bolts, colour);
       }
-      shown.shafts.instanceMatrix.needsUpdate = true;
     }
-    for (const [id, { group, shafts }] of this.zones) {
+    for (const [id, { group, pieces }] of this.zones) {
       if (zones.some((z) => z.id === id)) continue;
       this.scene.remove(group);
-      shafts.dispose();
+      pieces?.dispose();
       this.zones.delete(id);
     }
   }
 
+  /** One flash somewhere in an area: down from the sky, or across the ground. */
+  private throwBolt(centre: Point, radius: number, kind: 'sky' | 'ground', colour: string): void {
+    const n = this.seconds * 911;
+    const spot = (k: number): Point => {
+      const angle = scatter(n + k) * Math.PI * 2;
+      const away = radius * Math.sqrt(scatter(n + k + 0.5));
+      return { x: centre.x + Math.cos(angle) * away, y: centre.y + Math.sin(angle) * away };
+    };
+    const to = spot(1);
+    if (kind === 'sky') {
+      this.effects.beam({ x: to.x - 30, y: to.y - 40, height: 330 }, { ...to, height: 0 }, colour, { wild: 16, thick: 1.8 });
+      this.effects.burst(to, '#c9f3ff', 5, 45, 0, 4);
+    } else {
+      this.effects.beam({ ...spot(2), height: 6 }, { ...to, height: 6 }, colour, { wild: 10, thick: 1 });
+    }
+  }
+
   private drawAim(world: World, aim: AimPreview | null, alpha: number): void {
-    const { reach, edge, area } = this.aim;
+    const { reach, edge, area, strip } = this.aim;
     const hero = aim && world.heroes.find((h) => h.id === aim.heroId);
     const lay = (mesh: Mesh, p: Point | null | undefined, radius: number, height: number) => {
       mesh.visible = !!p;
@@ -759,6 +901,13 @@ export class Renderer {
     lay(reach, hero && aim.range !== null ? this.drawnAt(hero, alpha) : null, aim?.range ?? 0, 3);
     lay(edge, aim?.at, aim?.radius ?? 0, 3.2);
     lay(area, aim?.at, aim?.radius ?? 0, 2.8);
+    strip.visible = !!(hero && aim.strip && aim.at);
+    if (hero && aim.strip && aim.at) {
+      const from = this.drawnAt(hero, alpha);
+      strip.position.set(from.x, 2.6, from.y);
+      strip.rotation.y = -Math.atan2(aim.at.y - from.y, aim.at.x - from.x);
+      strip.scale.set(distance(from, aim.at), 1, aim.strip);
+    }
   }
 
   // --- Bars and words, drawn flat over the top ---
@@ -778,7 +927,7 @@ export class Renderer {
       const stats = monsterStats(m);
       if (m.health < stats.health) bar(m, stats.radius, m.health / stats.health, COLOURS.bad);
     }
-    for (const g of world.guards) bar(g, GUARD.radius + 4, g.health / guardStats(g).health, COLOURS.good);
+    for (const g of world.guards) bar(g, SUMMONS[g.kind].radius + 4, g.health / guardStats(g).health, COLOURS.good);
     for (const h of world.heroes) {
       if (h.respawnIn === 0) bar(h, HEROES[h.type].radius + 8, h.health / heroStats(h).health, COLOURS.good);
     }
@@ -831,21 +980,21 @@ export class Renderer {
 
   /** Draws a hero on the choice screen. */
   portrait(canvas: HTMLCanvasElement, type: HeroTypeId): void {
-    const [w, h] = [420, 400];
+    const [w, h] = [360, 380];
     canvas.width = w;
     canvas.height = h;
     const scene = new Scene();
     const light = new DirectionalLight('#fff1d6', 2.8);
     light.position.set(80, 130, 120);
     const figure = this.makeFigure(type, { x: 0, y: 0 }, 0);
-    const archer = HEROES[type].attackRange > 50;
+    const archer = figure.bow !== undefined;
     Object.assign(figure, { stride: 0, aiming: archer ? 1 : 0, windUp: archer ? 0.9 : 0 });
     this.moveFigure(figure, { x: 0, y: 0 }, 0, 0);
-    figure.puppet.root.rotation.y = -0.75;
+    figure.puppet.root.rotation.y = type === 'warbrand' ? -1.15 : -0.75;
     const floor = new Mesh(DISC, see('#1f3d2a', 0.6));
     floor.scale.set(34, 1, 34);
     scene.add(new HemisphereLight('#dcefff', '#5b6b45', 2), light, figure.puppet.root, floor);
-    const camera = new PerspectiveCamera(26, w / h, 10, 1000);
+    const camera = new PerspectiveCamera(27, w / h, 10, 1000);
     camera.position.set(0, 80, 200);
     camera.lookAt(0, 36, 0);
     this.gl.setPixelRatio(1);
@@ -859,6 +1008,48 @@ export class Renderer {
 
 const TRAIL = flat(new CircleGeometry(1, 3)).scale(34, 1, 1.4).translate(-44, 0, 0);
 const TRAIL_LOOK = see('#fff6d8', 0.4);
+
+const pick = ({ x, y }: Point): Point => ({ x, y });
+
+/** How far each kind of body goes in one round of steps. */
+const STRIDES = { upright: 74, beast: 96, spider: 44 };
+
+/** Reach of the track a blade leaves in the air. */
+const SLASHES: Partial<Record<Fighting, number>> = { sword: 58, axe: 76, daggers: 44 };
+
+const fightingOf = ({ model }: Puppet): Fighting => (model.body === 'upright' ? model.fighting : 'claws');
+
+/** Sets out the bits and pieces that fill a lasting area. */
+function placePieces(pieces: InstancedMesh, motion: 'fall' | 'circle' | 'grow', radius: number, tick: number): void {
+  const place = new Object3D();
+  for (let i = 0; i < pieces.count; i++) {
+    if (motion === 'fall') {
+      // Each falls, sticks for a moment, then falls somewhere else.
+      const time = tick / 13 + i / pieces.count;
+      const n = i * 7 + Math.floor(time) * 131;
+      const away = radius * Math.sqrt(scatter(n));
+      const angle = scatter(n + 0.5) * Math.PI * 2;
+      const height = Math.max(0, 1 - (time % 1) * 1.6) * 300 + 3;
+      place.position.set(Math.cos(angle) * away - height * 0.2, height, Math.sin(angle) * away);
+      place.rotation.set(0, 0, -Math.PI / 2 + 0.2);
+    } else if (motion === 'circle') {
+      const away = radius * (0.35 + 0.65 * scatter(i));
+      const angle = scatter(i + 50) * Math.PI * 2 + tick * (0.34 - (away / radius) * 0.12);
+      place.position.set(Math.cos(angle) * away, 14 + scatter(i + 90) * 42, Math.sin(angle) * away);
+      place.rotation.set(0, -angle - Math.PI / 2, 0);
+    } else {
+      const away = radius * Math.sqrt(scatter(i + 3));
+      const angle = i * 2.4;
+      const reach = 1 + Math.sin(tick * 0.3 + i) * 0.12;
+      place.position.set(Math.cos(angle) * away, 0, Math.sin(angle) * away);
+      place.rotation.set(0, i * 1.7 + Math.sin(tick * 0.12 + i) * 0.3, 0);
+      place.scale.setScalar((0.8 + scatter(i) * 0.7) * reach);
+    }
+    place.updateMatrix();
+    pieces.setMatrixAt(i, place.matrix);
+  }
+  pieces.instanceMatrix.needsUpdate = true;
+}
 
 /** How far a line of sight passes from an upright body, at its closest. */
 function missBy(ray: Ray, { x, y }: Point, height: number): number {

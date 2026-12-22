@@ -2,7 +2,7 @@ import { HELPER } from '../data/helper';
 import { ITEM_SLOTS } from '../data/items';
 import { experienceForNextLevel } from '../data/levelling';
 import { HEROES, type HeroTypeId } from '../data/units';
-import { abilityIn, whyNotCast } from '../rules/abilities';
+import { abilityIn, castPoint, whyNotCast } from '../rules/abilities';
 import { heroStats } from '../rules/stats';
 import { createWorld, TICKS_PER_SECOND, type Command } from '../rules/world';
 import { whyNotHelp } from '../rules/helper';
@@ -11,7 +11,7 @@ import { padUnder, reachable, step } from '../rules/step';
 import { HelperBar } from './helperbar';
 import { Input, type Caster } from './input';
 import { Minimap } from './minimap';
-import { AbilityBar, AttributePanel, buildHeroCards, setText } from './panel';
+import { AbilityBar, AttributePanel, buildHeroChoice, setText } from './panel';
 import { Renderer, type AimPreview } from './render';
 import { ItemBar, ShopPanel } from './shop';
 
@@ -129,7 +129,7 @@ element('minimap').addEventListener('pointerdown', (e) => {
   if (e.button === 0 && input.aim !== null) input.aimAt(minimap.toMap(e, world.level));
 });
 
-buildHeroCards(element('heroes'), (canvas, type) => renderer.portrait(canvas, type), startGame);
+buildHeroChoice(element('heroes'), (canvas, type) => renderer.portrait(canvas, type), startGame);
 abilityBar.build(myHero().type);
 
 ui.restart.addEventListener('click', () => {
@@ -212,8 +212,10 @@ function aimPreview(): AimPreview | null {
   const slot = input.aimedSlot('hero');
   const found = slot === null ? undefined : abilityIn(myHero(), slot);
   if (!found || myHero().respawnIn > 0) return null;
-  const { castRange = 0, radius = 0 } = found.ability;
-  return { heroId: HERO_ID, range: castRange, radius, at };
+  const { ability } = found;
+  const { castRange = 0, radius = 26, line } = ability;
+  // Lines and dashes only take the direction, so this shows where they really end.
+  return { heroId: HERO_ID, range: castRange, radius: line ? 0 : radius, at: at && castPoint(world, myHero(), ability, at), strip: line?.width };
 }
 
 function myHero() {
@@ -231,6 +233,7 @@ function frame(now: number): void {
     const events = step(world, waiting);
     waiting = [];
     renderer.afterTick(world, events);
+    if (events.some((e) => e.type === 'noTarget')) showHint('No monster there');
     if (events.some((e) => e.type === 'gameOver')) showEnd();
   }
   renderer.draw(world, alpha(), dt, input.hovered, aimPreview());

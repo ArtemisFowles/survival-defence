@@ -1,14 +1,15 @@
 import type { Level, Point } from '../data/level';
 import { MONSTERS, type MonsterTypeId } from '../data/units';
 import { WAVE_TIMING } from '../data/waves';
-import { castIfInRange, learn, updateZones } from './abilities';
-import { foes, heroFights, inReach, monsterFights, refill, updateArrows } from './combat';
+import { castIfInRange, continueDash, learn, slide, updateBuffs, updateZones } from './abilities';
+import { foes, heroFights, inReach, monsterFights, refill, updateArrows, updateSpits } from './combat';
 import { distance } from './geometry';
-import { castHelperSpell, clearGuards, sendHero, updateGuards, updateHelper } from './helper';
+import { castHelperSpell, sendHero, updateHelper } from './helper';
 import { buy, sell, useItem } from './items';
 import { steer, walkTowards } from './movement';
 import { nextRandom } from './random';
 import { heroStats, monsterStats } from './stats';
+import { clearGuards, updateGuards } from './summons';
 import { clearLine, joinRoute, lanePoint, nearestFit, roomEachSide } from './terrain';
 import {
   goalOf,
@@ -31,6 +32,7 @@ export function step(world: World, commands: readonly Command[] = []): GameEvent
   for (const hero of world.heroes) updateHero(world, hero, events);
   updateGuards(world, events);
   updateArrows(world, events);
+  updateSpits(world, events);
   updateZones(world, events);
   for (const monster of world.monsters) updateMonster(world, monster, events);
   world.monsters = world.monsters.filter((m) => m.health > 0);
@@ -180,6 +182,7 @@ function spawnMonster(world: World, type: MonsterTypeId, strength: number): void
     stunnedFor: 0,
     slowedFor: 0,
     slowedTo: 1,
+    pulledBy: null,
   });
 }
 
@@ -215,6 +218,12 @@ function updateHero(world: World, hero: Hero, events: GameEvent[]): void {
   hero.health = Math.min(stats.health, hero.health + stats.healthPerSecond / TICKS_PER_SECOND);
   if (hero.shieldFor > 0 && --hero.shieldFor === 0) hero.shield = 0;
 
+  updateBuffs(hero);
+  if (hero.dash) {
+    continueDash(world, hero, hero.dash, events);
+    return;
+  }
+
   const order = hero.order;
   switch (order.type) {
     case 'move':
@@ -240,6 +249,7 @@ function updateHero(world: World, hero: Hero, events: GameEvent[]): void {
       else if (walkTowards(world, hero, stats, order.at)) goIdle(hero); // Cannot get closer.
       break;
     case 'idle': {
+      if (hero.hiddenFor > 0) break; // Stays hidden until told to attack.
       const target = chooseTarget(world, hero, order.post);
       if (target) heroFights(world, hero, target, events);
       break;
@@ -287,6 +297,7 @@ function updateMonster(world: World, monster: Monster, events: GameEvent[]): voi
   if (monster.health <= 0) return;
   const stats = monsterStats(monster);
   if (monster.slowedFor > 0) monster.slowedFor--;
+  if (slide(world, monster)) return;
   if (monster.stunnedFor > 0) {
     monster.stunnedFor--;
     return;

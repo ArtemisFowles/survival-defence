@@ -45,23 +45,30 @@ function readyToStrike(
 export function heroFights(world: World, hero: Hero, target: Monster, events: GameEvent[]): void {
   const stats = heroStats(hero);
   if (!readyToStrike(world, hero, stats, target, monsterStats(target), events)) return;
+  const damage = stats.damage + hero.ambush;
+  reveal(hero);
   if (stats.arrowSpeed) {
     const { x, y } = hero;
-    const { damage } = stats;
     world.arrows.push({ id: world.nextId++, heroId: hero.id, targetId: target.id, x, y, damage });
   } else {
-    hurtMonster(world, hero, target, stats.damage, events);
-    stealLife(hero, stats.damage);
+    hurtMonster(world, hero, target, damage, events);
+    stealLife(hero, damage);
   }
 }
 
-/** Someone a monster can fight: a living hero or guard. */
+/** Ends hiding, which an attack or an ability always does. */
+export function reveal(hero: Hero): void {
+  hero.hiddenFor = 0;
+  hero.ambush = 0;
+}
+
+/** Someone a monster can see and fight: a living hero or guard. */
 export type Foe = { unit: Hero; isHero: true } | { unit: Guard; isHero: false };
 
 export function foes(world: World): Foe[] {
   return [
     ...world.heroes
-      .filter((h) => h.respawnIn === 0)
+      .filter((h) => h.respawnIn === 0 && h.hiddenFor === 0)
       .map((unit): Foe => ({ unit, isHero: true })),
     ...world.guards.filter((g) => g.health > 0).map((unit): Foe => ({ unit, isHero: false })),
   ];
@@ -71,12 +78,39 @@ export function monsterFights(world: World, monster: Monster, foe: Foe, events: 
   const stats = monsterStats(monster);
   const theirs = foe.isHero ? heroStats(foe.unit) : guardStats(foe.unit);
   if (!readyToStrike(world, monster, stats, foe.unit, theirs, events)) return;
-  if (foe.isHero) {
-    hurtHero(world, foe.unit, stats.damage, events);
+  if (monster.mood.type === 'chase') monster.mood.struck = true;
+  if (stats.spitSpeed) {
+    const { id: monsterId, x, y } = monster;
+    const { damage, spitSpeed: speed } = stats;
+    world.spits.push({ id: world.nextId++, monsterId, targetId: foe.unit.id, x, y, damage, speed });
   } else {
-    foe.unit.health = Math.max(0, foe.unit.health - stats.damage);
-    events.push({ type: 'hurt', targetId: foe.unit.id, damage: stats.damage });
+    hurtFoe(world, foe, stats.damage, events);
   }
+}
+
+function hurtFoe(world: World, foe: Foe, damage: number, events: GameEvent[]): void {
+  if (foe.isHero) {
+    hurtHero(world, foe.unit, damage, events);
+  } else {
+    foe.unit.health = Math.max(0, foe.unit.health - damage);
+    events.push({ type: 'hurt', targetId: foe.unit.id, damage });
+  }
+}
+
+/** What has been spat flies until it reaches its target, or until that is gone or out of sight. */
+export function updateSpits(world: World, events: GameEvent[]): void {
+  world.spits = world.spits.filter((spit) => {
+    const foe = foes(world).find((f) => f.unit.id === spit.targetId);
+    if (!foe) return false;
+    const flight = spit.speed / TICKS_PER_SECOND;
+    const left = distance(spit, foe.unit);
+    if (left <= flight) {
+      hurtFoe(world, foe, spit.damage, events);
+      return false;
+    }
+    Object.assign(spit, pointAlong(spit, foe.unit, flight / left));
+    return true;
+  });
 }
 
 export function guardFights(world: World, guard: Guard, target: Monster, events: GameEvent[]): void {
@@ -158,6 +192,9 @@ function hurtHero(world: World, hero: Hero, damage: number, events: GameEvent[])
   hero.autoTargetId = null;
   hero.shield = 0;
   hero.shieldFor = 0;
+  hero.buffs = [];
+  hero.dash = null;
+  reveal(hero);
   hero.deaths++;
   events.push({ type: 'heroDied', heroId: hero.id, x: hero.x, y: hero.y });
 }

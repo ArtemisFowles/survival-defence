@@ -1,8 +1,9 @@
 # Survival defence (working title)
 
 A browser game in 3D: control one hero, seen from above and behind, and stop waves of monsters
-reaching your goal. Built one stage at a time. **Stages 1 to 5 are done.** The
-rival team (stage 6) waits until there is multiplayer.
+reaching your goal. Built one stage at a time. **Stages 1 to 5 are done**, along with
+attributes, 3D, six heroes, seven kinds of monster and fifty waves. The rival team
+(stage 6) waits until there is multiplayer.
 
 ## Play a saved build
 
@@ -41,8 +42,19 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 | Agility | 1% attack speed |
 | Intellect | 8 mana, and 0.05 mana a second |
 
-Each hero has one primary attribute, which also adds 1 damage a point. All three
+Each hero has one primary attribute, which also adds 1 damage and 1% stronger abilities a point. All three
 grow with every level, by amounts set for each hero, and items can add more.
+
+### Heroes
+
+| Hero | Primary | Fights | Q | E | F | R |
+| --- | --- | --- | --- | --- | --- | --- |
+| Bulwark | Strength | Close | Sweep | Stomp | Guard | Quake |
+| Longshot | Agility | Afar | Blast | Frost | Mend | Arrow storm |
+| Warbrand | Strength | Close | Iron chains | Crushing leap | Blood rage | Sunder |
+| Nightblade | Agility | Close | Flicker strike | Fan of knives | Vanish | Thousand cuts |
+| Stormcaller | Intellect | Afar | Forked lightning | Static field | Blink | Tempest |
+| Wildkeeper | Intellect | Afar | Thorn wave | Regrowth | Wake the wood | Grasping roots |
 
 ### The helper
 
@@ -53,7 +65,7 @@ or the minimap. While the hero is dead, the ability keys belong to the helper.
 
 ## How a game goes
 
-Ten waves, 50 lives, one life lost per monster that gets through. A new wave
+Fifty waves, 50 lives, one life lost per monster that gets through. A new wave
 starts 20 seconds after the last monster of the one before has appeared,
 whether or not it has been dealt with. Odd waves come from the left and go round
 the right of the loop; even waves come from the right and go round the left. Kills give gold, to spend at the shop beside the goal, and
@@ -68,20 +80,28 @@ chases that hero, round bends too. Being hurt from afar also sets it off. It car
 it is (joining the other route if it was lured there) once the hero has been out of range for 30 seconds, or dies. The path is
 walled and units block each other.
 
+| Monster | What to expect |
+| --- | --- |
+| Standard, fast, tough | The basic three |
+| Hound | On four legs. Quick, and comes in packs |
+| Tusker | On four legs. Plods along, then charges, with a double-strength first blow |
+| Spitter | On eight legs. Attacks from a distance |
+| Golem | Huge and slow. Cannot be dragged. Appears every tenth wave, and more often later |
+
 ## Where things are
 
 - `src/data/`: every balance number. `units.ts` has heroes and monsters, `attributes.ts` what each attribute is worth,
-  `abilities.ts` what each ability does, `items.ts` what the shop sells, `helper.ts` the helper's spells and its guard,
+  `abilities.ts` what each ability does, `items.ts` what the shop sells, `helper.ts` the helper's spells, `summons.ts` guards and treants,
   `waves.ts` the waves and their timing, `level.ts` the map, path and lives,
   `levelling.ts` the experience needed for each level.
 - `src/rules/`: the game itself. Runs at 30 ticks a second with no screen.
   `step(world, commands)` advances one tick. Uses only the seeded random
   numbers in `random.ts`. `terrain.ts` has the walls, `movement.ts` the walking,
-  `combat.ts` the fighting, `abilities.ts` the casting, `items.ts` the shop and `helper.ts` the helper.
+  `combat.ts` the fighting, `abilities.ts` the casting, `items.ts` the shop, `helper.ts` the helper and `summons.ts` those it or a hero calls.
 - `src/client/`: drawing, mouse and keyboard. Reads the world and sends
   commands; never changes the world directly. `render.ts` draws each frame in 3D
   with [three.js](https://threejs.org). In `scene/`, `models.ts` builds every
-  figure out of simple solids on one shared skeleton, `poses.ts` moves that
-  skeleton (walking, swinging, shooting, falling), `ground.ts` builds the land and
+  figure out of simple solids, `skeletons.ts` has the joints they hang on (upright, four legs, eight legs),
+  `poses.ts` moves them (walking, swinging, shooting, falling), `ground.ts` builds the land and
   `effects.ts` the flashes and rings.
 - `tests/`: tests for the rules.

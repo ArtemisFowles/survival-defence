@@ -16,5 +16,5 @@ export const PER_POINT = {
   agility: { attackSpeed: 0.01 },
   intellect: { mana: 8, manaPerSecond: 0.05 },
   /** On top of the above, for a hero's primary attribute only. */
-  primary: { damage: 1 },
+  primary: { damage: 1, abilityPower: 0.01 },
 };

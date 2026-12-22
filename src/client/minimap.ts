@@ -1,3 +1,4 @@
+import { MONSTERS } from '../data/units';
 import type { Level, Point } from '../data/level';
 import { goalOf, type World } from '../rules/world';
 
@@ -43,7 +44,7 @@ export class Minimap {
       ctx.fillStyle = colour;
       ctx.fill();
     };
-    for (const m of world.monsters) dot(m, '#ff3b2f', m.type === 'tough' ? 3.5 : 2.5);
+    for (const m of world.monsters) dot(m, '#ff3b2f', MONSTERS[m.type].radius / 6);
     for (const g of world.guards) dot(g, '#bfe3ff', 3.5);
     for (const hero of world.heroes) {
       if (hero.respawnIn > 0) continue;

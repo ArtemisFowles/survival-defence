@@ -1,17 +1,17 @@
-import { GUARD, HELPER, type HelperSpell } from '../data/helper';
+import { HELPER, type HelperSpell } from '../data/helper';
 import type { Point } from '../data/level';
+import { SUMMONS } from '../data/summons';
 import { MONSTERS } from '../data/units';
-import { guardFights, inReach, provoke } from './combat';
+import { provoke } from './combat';
 import { distance } from './geometry';
-import { walkTowards } from './movement';
-import { guardStats, heroStats, monsterStats } from './stats';
-import { clearLine, nearestFit } from './terrain';
+import { heroStats } from './stats';
+import { callSummon } from './summons';
+import { nearestFit } from './terrain';
 import {
   goalOf,
   TICKS_PER_SECOND,
   toTicks,
   type GameEvent,
-  type Guard,
   type Hero,
   type World,
 } from './world';
@@ -44,7 +44,7 @@ export function castHelperSpell(
   let place: Point = { x: hero.x, y: hero.y };
   if (spell.aimed) {
     if (!Number.isFinite(at.x) || !Number.isFinite(at.y)) return;
-    place = spell.guard ? nearestFit(world.level, at, GUARD.radius) : { x: at.x, y: at.y };
+    place = spell.guard ? nearestFit(world.level, at, SUMMONS.guard.radius) : { x: at.x, y: at.y };
   }
   hero.helper.mana -= spell.mana;
   hero.helper.cooldowns[slot] = toTicks(spell.cooldownSeconds);
@@ -65,7 +65,7 @@ export function castHelperSpell(
     }
   }
   if (spell.guard) {
-    const guard = callGuard(world, hero, place);
+    const guard = callSummon(world, hero, 'guard', place);
     for (const monster of near) provoke(monster, guard, true);
   }
 }
@@ -81,59 +81,13 @@ export function sendHero(hero: Hero, to: Point, events: GameEvent[]): void {
   hero.x = to.x;
   hero.y = to.y;
   hero.autoTargetId = null;
+  hero.dash = null;
   // Steering carries on; anything else was about the place it left.
   if (hero.order.type !== 'steer') hero.order = { type: 'idle', post: { x: to.x, y: to.y } };
-}
-
-function callGuard(world: World, hero: Hero, place: Point): Guard {
-  const guard: Guard = {
-    id: world.nextId++,
-    heroId: hero.id,
-    heroLevel: hero.level,
-    ...place,
-    post: { ...place },
-    health: 0,
-    cooldown: 0,
-    detourSide: 1,
-    leavesIn: toTicks(GUARD.lastsSeconds),
-  };
-  guard.health = guardStats(guard).health;
-  world.guards.push(guard);
-  return guard;
 }
 
 export function updateHelper(hero: Hero): void {
   const { helper } = hero;
   helper.mana = Math.min(HELPER.mana, helper.mana + HELPER.manaPerSecond / TICKS_PER_SECOND);
   helper.cooldowns = helper.cooldowns.map((ticks) => Math.max(0, ticks - 1));
-}
-
-/** Guards fight what comes near their post, and go back to it afterwards. */
-export function updateGuards(world: World, events: GameEvent[]): void {
-  for (const guard of world.guards) {
-    if (guard.health <= 0) continue;
-    guard.leavesIn--;
-    if (guard.cooldown > 0) guard.cooldown--;
-    const stats = guardStats(guard);
-    const near = world.monsters
-      .filter(
-        (m) =>
-          m.health > 0 &&
-          distance(m, guard.post) <= GUARD.noticeRange &&
-          clearLine(world.level, guard.post, m, 0),
-      )
-      .sort((a, b) => distance(a, guard) - distance(b, guard));
-    const target = near.find((m) => inReach(world, guard, stats, m, monsterStats(m))) ?? near[0];
-    if (target) guardFights(world, guard, target, events);
-    else walkTowards(world, guard, stats, guard.post);
-  }
-}
-
-/** Takes away guards that have fallen or served their time. */
-export function clearGuards(world: World, events: GameEvent[]): void {
-  world.guards = world.guards.filter((guard) => {
-    const stays = guard.health > 0 && guard.leavesIn > 0;
-    if (!stays) events.push({ type: 'guardGone', x: guard.x, y: guard.y });
-    return stays;
-  });
 }

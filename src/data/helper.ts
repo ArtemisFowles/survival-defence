@@ -1,5 +1,3 @@
-import type { UnitStats } from './units';
-
 // The helper stands somewhere safe and casts from there, at any distance, with its
 // own mana. It has no levels: its spells grow with its hero's level instead.
 
@@ -65,24 +63,4 @@ export const HELPER: {
       recall: true,
     },
   ],
-};
-
-export const GUARD: UnitStats & {
-  noticeRange: number;
-  lastsSeconds: number;
-  healthPerHeroLevel: number;
-  damagePerHeroLevel: number;
-} = {
-  name: 'Guard',
-  health: 240,
-  damage: 12,
-  secondsPerAttack: 1,
-  speed: 130,
-  radius: 18,
-  attackRange: 14,
-  /** Fights what comes this close to the spot it was given. */
-  noticeRange: 130,
-  lastsSeconds: 25,
-  healthPerHeroLevel: 45,
-  damagePerHeroLevel: 3,
 };

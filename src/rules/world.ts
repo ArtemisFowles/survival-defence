@@ -1,4 +1,5 @@
 import type { AbilityId } from '../data/abilities';
+import type { SummonId } from '../data/summons';
 import { HELPER } from '../data/helper';
 import type { ItemId } from '../data/items';
 import { LEVEL, type Level, type Point } from '../data/level';
@@ -37,7 +38,15 @@ export type GameEvent =
   /** A blow struck or an arrow loosed. */
   | { type: 'attack'; attackerId: number; targetId: number }
   | { type: 'hurt'; targetId: number; damage: number }
-  | { type: 'cast'; heroId: number; ability: AbilityId; x: number; y: number }
+  /** `from` is where the hero stood. */
+  | { type: 'cast'; heroId: number; ability: AbilityId; x: number; y: number; from: Point }
+  /** A bolt that went from the hero to each of these places in turn. */
+  | { type: 'chain'; heroId: number; points: Point[] }
+  /** An ability that needs a monster found none, and was not used up. */
+  | { type: 'noTarget'; heroId: number }
+  /** The end of a leap. */
+  | { type: 'landed'; heroId: number; ability: AbilityId; x: number; y: number }
+  | { type: 'pulled'; heroId: number; monsterId: number }
   | { type: 'monsterKilled'; monsterId: number; x: number; y: number }
   | { type: 'leak'; monsterId: number }
   | { type: 'waveStarted'; wave: number }
@@ -86,6 +95,22 @@ export interface Unit extends Point {
   detourSide: number;
 }
 
+/** An ability's effect on its caster that lasts a while. */
+export interface Buff {
+  ability: AbilityId;
+  /** Counting from 0. */
+  rank: number;
+  ticksLeft: number;
+}
+
+/** A hero on its way through the air or through a crowd. It can do nothing else meanwhile. */
+export interface Dash {
+  to: Point;
+  ticksLeft: number;
+  /** What to do on landing, if anything. */
+  landing: { ability: AbilityId; rank: number } | null;
+}
+
 export interface Hero extends Unit {
   type: HeroTypeId;
   order: Order;
@@ -100,8 +125,13 @@ export interface Hero extends Unit {
   /** Damage the shield can still take, and ticks until it fades. */
   shield: number;
   shieldFor: number;
+  buffs: Buff[];
+  dash: Dash | null;
+  /** Ticks for which monsters cannot see it, and the extra damage of its next attack. */
+  hiddenFor: number;
+  ambush: number;
   skillPoints: number;
-  /** In the order Q, W, E, R. */
+  /** In the order Q, E, F, R. */
   abilities: AbilityState[];
   gold: number;
   items: (HeldItem | null)[];
@@ -109,8 +139,9 @@ export interface Hero extends Unit {
   deaths: number;
 }
 
-/** Called by a helper to hold a spot for a while. */
+/** Called by a helper or a hero to hold a spot for a while. */
 export interface Guard extends Unit {
+  kind: SummonId;
   heroId: number;
   /** Its hero's level when it was called, which sets its strength. */
   heroLevel: number;
@@ -122,7 +153,7 @@ export interface Guard extends Unit {
 export type MonsterMood =
   | { type: 'walk' }
   /** Fixed on a hero or guard. `lostFor` counts ticks since it was last in range. */
-  | { type: 'chase'; targetId: number; lostFor: number };
+  | { type: 'chase'; targetId: number; lostFor: number; /** Has landed a blow on it. */ struck?: boolean };
 
 export interface Monster extends Unit {
   type: MonsterTypeId;
@@ -140,6 +171,8 @@ export interface Monster extends Unit {
   slowedFor: number;
   /** Fraction of its speed while slowed. */
   slowedTo: number;
+  /** Being dragged to a hero. */
+  pulledBy: { heroId: number; ticksLeft: number } | null;
 }
 
 /** An arrow in flight. Follows its target. */
@@ -150,9 +183,22 @@ export interface Arrow extends Point {
   damage: number;
 }
 
+/** Something spat by a monster. Follows its target, a hero or guard. */
+export interface Spit extends Point {
+  id: number;
+  monsterId: number;
+  targetId: number;
+  damage: number;
+  speed: number;
+}
+
 /** A place where an ability keeps dealing damage. */
 export interface Zone extends Point {
   id: number;
+  ability: AbilityId;
+  /** Moves with its hero. */
+  follows: boolean;
+  slow: { toSpeed: number; ticks: number } | null;
   heroId: number;
   radius: number;
   damage: number;
@@ -179,6 +225,7 @@ export interface World {
   guards: Guard[];
   monsters: Monster[];
   arrows: Arrow[];
+  spits: Spit[];
   zones: Zone[];
   kills: number;
   leaks: number;
@@ -224,6 +271,10 @@ export function createWorld(
         mana,
         shield: 0,
         shieldFor: 0,
+        buffs: [],
+        dash: null,
+        hiddenFor: 0,
+        ambush: 0,
         skillPoints: 1,
         abilities: HEROES[heroType].abilities.map(() => ({ rank: 0, cooldown: 0 })),
         gold: 0,
@@ -235,6 +286,7 @@ export function createWorld(
     guards: [],
     monsters: [],
     arrows: [],
+    spits: [],
     zones: [],
     kills: 0,
     leaks: 0,

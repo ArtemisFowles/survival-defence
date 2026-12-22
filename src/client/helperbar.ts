@@ -1,4 +1,4 @@
-import { GUARD, HELPER, type HelperSpell } from '../data/helper';
+import { HELPER, type HelperSpell } from '../data/helper';
 import { healAmount, whyNotHelp } from '../rules/helper';
 import { guardStats } from '../rules/stats';
 import { TICKS_PER_SECOND, type Hero } from '../rules/world';
@@ -13,8 +13,8 @@ function facts(spell: HelperSpell, hero: Hero): string {
     parts.push(`Slows by ${Math.round((1 - spell.slow.toSpeed) * 100)}% for ${spell.slow.seconds} seconds.`);
   }
   if (spell.guard) {
-    const { health, damage } = guardStats({ heroLevel: hero.level });
-    parts.push(`${health} health, ${damage} damage, stays ${GUARD.lastsSeconds} seconds.`);
+    const { health, damage, lastsSeconds } = guardStats({ kind: 'guard', heroLevel: hero.level });
+    parts.push(`${health} health, ${damage} damage, stays ${lastsSeconds} seconds.`);
   }
   parts.push(`Mana ${spell.mana}, every ${spell.cooldownSeconds} seconds.`);
   return parts.join(' ');
