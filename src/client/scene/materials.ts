@@ -37,7 +37,7 @@ const patchy = () => (noise.value ??= patches());
 /** Worn stone, mossy on top and darkened to `foot` at ground level. Coloured by vertex or copy. */
 export function stoneMaterial(moss = 0.4, foot = 0.35): MeshStandardMaterial {
   const { colour, relief } = rock();
-  const material = new MeshStandardMaterial({ map: colour, normalMap: relief, normalScale: new Vector2(1.3, 1.3), vertexColors: true, roughness: 0.62, envMapIntensity: 0.7 });
+  const material = new MeshStandardMaterial({ map: colour, normalMap: relief, normalScale: new Vector2(2.1, 2.1), vertexColors: true, roughness: 0.62 });
   patchy();
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { patchMap: noise, mossy: { value: moss }, foot: { value: foot } });
@@ -51,13 +51,18 @@ export function stoneMaterial(moss = 0.4, foot = 0.35): MeshStandardMaterial {
       vec4 patchy = texture2D(patchMap, vWorldAt.xz / 170.0 + vWorldAt.y / 240.0);
       float moss = smoothstep(0.42, 0.62, patchy.r * 0.75 + max(vWorldUp.y, 0.0) * 0.32 - 0.04) * mossy;
       moss *= 0.35 + 0.65 * smoothstep(-0.2, 0.7, vWorldUp.y);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.056, 0.055, 0.022) * (0.5 + patchy.g * 1.1), moss * 0.62);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.041, 0.034) * (0.5 + patchy.g * 1.1), moss * 0.7);
+      // Grime runs in broad patches over many stones at once.
+      vec4 broad = texture2D(patchMap, vec2(vWorldAt.x + vWorldAt.y * 0.3, vWorldAt.z) / 620.0);
+      diffuseColor.rgb *= 0.62 + smoothstep(0.35, 0.65, broad.b) * 0.5;
       diffuseColor.rgb *= vec3(0.985, 0.975, 1.02);
       // Damp streaks, and no light reaching the very foot.
       wet = smoothstep(0.4, 0.65, patchy.b);
       diffuseColor.rgb *= (1.0 - wet * 0.4) * mix(foot, 1.0, smoothstep(-2.0, 20.0, vWorldAt.y));`,
     );
-    code = swap(code, 'roughnessmap_fragment', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor - wet * 0.36, 0.95, moss);');
+    code = swap(code, 'roughnessmap_fragment', `#include <roughnessmap_fragment>
+      // Slick on wet tops, gritty in moss.
+      roughnessFactor = mix(mix(roughnessFactor + 0.12, 0.2, wet * smoothstep(0.3, 0.9, vWorldUp.y) * 0.85), 0.88, moss);`);
     shader.fragmentShader = code;
   };
   return material;
@@ -65,7 +70,7 @@ export function stoneMaterial(moss = 0.4, foot = 0.35): MeshStandardMaterial {
 
 export function timberMaterial(): MeshStandardMaterial {
   const { colour, relief } = timber();
-  const material = new MeshStandardMaterial({ map: colour, normalMap: relief, vertexColors: true, roughness: 0.6, envMapIntensity: 0.6 });
+  const material = new MeshStandardMaterial({ map: colour, normalMap: relief, normalScale: new Vector2(1.1, 1.1), vertexColors: true, roughness: 0.6 });
   material.onBeforeCompile = (shader) => {
     addWorld(shader);
     shader.fragmentShader = swap(
@@ -267,7 +272,7 @@ function figureShader(shader: Shader): void {
     float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.5);
     totalEmissiveRadiance += (vec3(0.05, 0.065, 0.085) + diffuseColor.rgb * 0.45) * rim * smoothstep(-0.3, 0.7, vWorldUp.y) * vFeel.z;`,
   );
-  code = swap(code, 'aomap_fragment', 'reflectedLight.indirectDiffuse *= vFeel.z;\nreflectedLight.indirectSpecular *= vFeel.z * vFeel.z;');
+  code = swap(code, 'aomap_fragment', 'reflectedLight.indirectDiffuse *= vFeel.z;\nreflectedLight.indirectSpecular *= vFeel.z * vFeel.z * mix(1.0, 2.5, feelMetal);');
   shader.fragmentShader = code;
 }
 
@@ -330,8 +335,13 @@ export function landMaterial(ways: Texture, origin: Vector2, extent: Vector2): M
       float inside = (way.r - 0.5) * 200.0;
       vec4 big = texture2D(patchMap, at / 1150.0);
       vec4 mid = texture2D(patchMap, at / 260.0);
-      vec4 sc = texture2D(stoneColour, at / 470.0);
-      vec3 sr = texture2D(stoneRelief, at / 470.0).xyw;
+      // The same stones laid twice, at an angle and a scale of their own, in patches, so no eye finds the repeat.
+      vec2 there2 = mat2(0.0, -1.0, 1.0, 0.0) * at / 223.0 + 0.37;
+      float other = step(0.5, texture2D(patchMap, at / 830.0 + 0.21).a * 0.8 + mid.r * 0.2);
+      vec4 sc = mix(texture2D(stoneColour, at / 200.0), texture2D(stoneColour, there2), other);
+      vec3 sr = mix(texture2D(stoneRelief, at / 200.0).xyw, texture2D(stoneRelief, there2).xyw, other);
+      vec2 turned = sr.xy * 2.0 - 1.0;
+      sr.xy = mix(sr.xy, vec2(turned.y, -turned.x) * 0.5 + 0.5, other);
       vec4 ec = texture2D(earthColour, at / 390.0);
       vec3 er = texture2D(earthRelief, at / 390.0).xyw;
       vec4 tiny = texture2D(patchMap, at / 61.0);
@@ -347,11 +357,18 @@ export function landMaterial(ways: Texture, origin: Vector2, extent: Vector2): M
       bare *= mix(vec3(1.0), vec3(1.2, 1.08, 0.68), smoothstep(-24.0, -4.0, inside) * smoothstep(26.0, 18.0, inside));
       // A film of dirt dulls the stones, unevenly.
       vec3 slabs = sc.rgb * (0.6 + big.b * 0.75);
+      // Grime over many stones at once: soot, silt and old spills.
+      vec4 grime = texture2D(patchMap, at / 610.0 + 0.4);
+      slabs *= mix(0.42, 1.12, smoothstep(0.36, 0.62, grime.r * 0.65 + tiny.b * 0.35));
+      slabs = mix(slabs, slabs * vec3(0.8, 0.95, 0.92), smoothstep(0.5, 0.66, grime.g));
       slabs = mix(slabs, vec3(0.075, 0.062, 0.047) * (0.7 + tiny.a * 0.6), smoothstep(0.45, 0.72, mid.g) * 0.5);
       vec3 land = mix(bare, slabs, paved);
       float height = mix(ec.a * 0.62, sc.a, paved);
-      vec2 slope = mix(er.xy, sr.xy, paved) * 2.0 - 1.0;
-      landRough = mix(mix(er.z, 0.5 - (tiny.r - 0.5) * 0.3, onPath), sr.z, paved);
+      vec2 slope = (mix(er.xy, sr.xy, paved) * 2.0 - 1.0) * mix(1.15, 1.55, paved);
+      landRough = mix(mix(er.z, 0.62 - (tiny.r - 0.5) * 0.3, onPath), sr.z, paved);
+      // Joints hold grit and moss: rough, where the tops are worn smooth.
+      float crevice = smoothstep(0.5, 0.26, sc.a) * paved;
+      landRough = mix(landRough, 0.84, crevice);
 
       // Rain lies as a film over everything, and gathers in the low places.
       float damp = smoothstep(0.36, 0.6, big.r * 0.45 + mid.b * 0.55) * onPath;
@@ -361,15 +378,20 @@ export function landMaterial(ways: Texture, origin: Vector2, extent: Vector2): M
       float shore = smoothstep(-0.16, 0.0, depth);
       land *= mix(1.0, 0.5, max(shore, damp * 0.55));
       land = mix(land, vec3(0.03, 0.026, 0.021), landWater * smoothstep(0.0, 0.3, depth) * 0.85);
-      landRough = mix(landRough * mix(1.0, 0.62, damp), 0.24, shore * 0.7);
-      landRough = mix(landRough, 0.045, landWater);
+      float slick = damp * smoothstep(0.42, 0.62, sc.a) * paved;
+      landRough = mix(landRough, 0.15 + tiny.g * 0.08, max(slick * 0.9, shore * (1.0 - crevice) * 0.75));
+      landRough = mix(landRough, 0.09, landWater);
       vec2 rings = (ripple(at, 34.0) + ripple(at + 19.0, 47.0)) * 0.24
         + (texture2D(patchMap, at / 44.0 + clock * vec2(0.031, 0.017)).rg - 0.5) * 0.09;
       slope = mix(slope * mix(1.0, 0.75, shore), rings, landWater);
       landSheen = max(landWater, (1.0 - smoothstep(0.2, 0.62, landRough)) * 0.3 * onPath);
       landUp = normalize(vec3(slope.x, sqrt(max(0.05, 1.0 - dot(slope, slope))), slope.y));
-      landShade = way.g;
-      diffuseColor.rgb = land * mix(0.3, 1.0, landShade);`,
+      // Detail finer than a dot of the screen would sparkle, so it counts as roughness.
+      vec3 jump = fwidth(landUp);
+      landRough = sqrt(landRough * landRough + min(0.2, dot(jump, jump) * 0.35 * (1.0 - landWater)));
+      // Dark lines where the kerbstones sit.
+      landShade = way.g * (1.0 - 0.5 * exp(-abs(abs(inside - 23.0) - 3.4) / 1.8));
+      diffuseColor.rgb = land * mix(0.05, 1.0, landShade);`,
     );
     code = swap(code, 'roughnessmap_fragment', 'float roughnessFactor = clamp(landRough, 0.05, 1.0);');
     // Not true to life, but it gives water the mirror look that a still photograph has.
@@ -386,7 +408,7 @@ export function landMaterial(ways: Texture, origin: Vector2, extent: Vector2): M
         for (int i = 0; i < 5; i++) {
           vec4 there = texture2D(mirrorMap, spot + vec2(0.0, (float(i) - 2.0) * mix(0.014, 0.0012, landWater)), soft);
           // Where nothing stands there is torn, moonlit cloud.
-          vec3 cloud = vec3(0.05, 0.058, 0.066) * (0.25 + 1.9 * smoothstep(0.45, 0.68, texture2D(patchMap, spot * 0.8 + vWorldAt.xz / 2100.0).b));
+          vec3 cloud = vec3(0.026, 0.033, 0.042) * (0.25 + 1.9 * smoothstep(0.45, 0.68, texture2D(patchMap, spot * 0.8 + vWorldAt.xz / 2100.0).b));
           glint += min(mix(cloud, there.rgb, clamp(there.a, 0.0, 1.0)), vec3(5.0));
         }
         outgoingLight += glint * 0.2 * mix(landSheen, 0.7, landWater) * mix(0.35, 1.0, landShade) * mirrorPower;
@@ -394,7 +416,7 @@ export function landMaterial(ways: Texture, origin: Vector2, extent: Vector2): M
       #include <opaque_fragment>`,
     );
     code = swap(code, 'normal_fragment_maps', 'normal = normalize((viewMatrix * vec4(landUp, 0.0)).xyz);');
-    code = swap(code, 'aomap_fragment', 'reflectedLight.indirectDiffuse *= landShade;\nreflectedLight.indirectSpecular *= landShade;');
+    code = swap(code, 'aomap_fragment', 'reflectedLight.indirectDiffuse *= landShade;\nreflectedLight.indirectSpecular *= landShade;\nreflectedLight.directSpecular *= 1.0 + 2.6 * landSheen;');
     shader.fragmentShader = code;
   };
   return material;

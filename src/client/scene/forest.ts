@@ -131,13 +131,14 @@ export function buildForest(group: Group, level: Level, toPath: (p: Point) => nu
     { tall: 142, wide: 44 },
     { tall: 196, wide: 46 },
   ];
+  // Under so low a moon their shadows would cover every path, so they cast none.
   kinds.forEach(({ tall, wide }, kind) => {
     const copies: Copy[] = turned(trees.filter((p) => Math.floor(p.n * 331) % 3 === kind), 0.72, 1.18, ['#8b9088', '#7b827c', '#979a88', '#70786f'])
       .concat(turned(young.filter((p) => Math.floor(p.n * 331) % 3 === kind), 0.36, 0.58, ['#8d9388', '#80887e']))
       .map((c) => ({ ...c, lean: (scatter(c.x) - 0.5) * 0.09 }));
-    addCopies(group, pineBoughs(kind + 1, tall, wide), leaves, copies, true);
+    addCopies(group, pineBoughs(kind + 1, tall, wide), leaves, copies, false);
     const trunk = join(tube(1.2, 5.6, tall * 0.94, '#4a3d33', [0, tall * 0.46, 0], [0, 0, 0], 7), ...[0, 1, 2, 3].map((i) => hewn([4, 10, 4], '#43372e', [Math.cos(i * 1.6) * 5, 2, Math.sin(i * 1.6) * 5], [Math.sin(i * 1.6) * -0.7, 0, Math.cos(i * 1.6) * 0.7])));
-    addCopies(group, trunk, wood, copies.map((c) => ({ ...c, shade: '#ffffff' })), true);
+    addCopies(group, trunk, wood, copies.map((c) => ({ ...c, shade: '#ffffff' })), false);
   });
 
   // --- Forest floor ---

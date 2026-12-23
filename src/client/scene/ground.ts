@@ -22,10 +22,11 @@ import { BEYOND, buildForest } from './forest';
 import type { Lamp } from './lamps';
 import { landMaterial, stoneMaterial, timberMaterial } from './materials';
 import { UNMIRRORED } from './mirror';
+import { addCopies, type Copy } from './place';
 import { noise } from './scatter';
 import { cloth } from './sculpt';
 import { ball, boulder, cone, finish, hewn, hoop, join, METALS, tube, type Triple } from './shapes';
-import { field, runes } from './textures';
+import { contact, field, runes } from './textures';
 import { buildWalls, FIRE_HEIGHT, WALL } from './walls';
 import { mist } from './weather';
 
@@ -74,7 +75,8 @@ export function buildGround(level: Level): Ground {
     return mesh;
   };
 
-  const { fires } = buildWalls(group, level, stretches, toPath);
+  const { fires, standing } = buildWalls(group, level, stretches, toPath);
+  const walls = [...group.children];
   const walled = group.children.length;
   const shaded = buildForest(group, level, toPath, [
     { ...level.helperSpot, radius: 105 },
@@ -88,8 +90,9 @@ export function buildGround(level: Level): Ground {
     const p = { x: origin.x + u * extent.x, y: origin.y + v * extent.y };
     const inside = half - toPath(p);
     // Dark at the foot of the walls, on both sides, and under trees and rocks.
-    const wall = Math.max(0, 1 - Math.abs(inside + WALL / 2) / 30);
-    let light = 1 - wall * 0.6;
+    // Almost black where they meet the ground, and fading over a stride or two.
+    const away = Math.max(0, Math.abs(inside + WALL / 2) - WALL / 2);
+    let light = (1 - 0.8 * Math.exp(-away / 6)) * (1 - 0.42 * Math.exp(-away / 24));
     if (inside < -WALL) {
       for (const s of shaded) {
         const away = distance(p, s);
@@ -104,7 +107,23 @@ export function buildGround(level: Level): Ground {
   const land = lay(flat(new PlaneGeometry(size.x, size.y)), landMaterial(ways, origin, extent), middle, 0);
   const haze = mist(ways, origin, extent, size, middle);
   group.add(haze);
-  for (const thing of [...trees, land, ...haze.children]) thing.layers.set(UNMIRRORED);
+  // Drawing the walls again in the puddles would cost far more than it shows.
+  for (const thing of [...trees, ...walls, land, ...haze.children]) thing.layers.set(UNMIRRORED);
+
+  // Soft dark under everything that stands on the ground, whatever the lights are doing.
+  const stains = new MeshBasicMaterial({ color: '#000000', map: contact(), transparent: true, opacity: 0.88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  const footed: Copy[] = [
+    ...standing,
+    ...shaded.map((p) => ({ x: p.x, y: p.y, size: p.radius * 0.62 })),
+    ...stalls.map((p) => ({ x: p.x, y: p.y, size: 78, turn: -0.42 })),
+    { ...level.helperSpot, size: 92 },
+    ...[goal, ...level.teleports.flat()].map((p, i) => ({ ...p, size: (i ? level.padRadius + 5 : level.goalRadius + 17) * 1.16 })),
+    ...level.routes.flatMap(([p]) => [-60, 60].map((x) => ({ x: p!.x + x, y: p!.y - 36, size: 34 }))),
+  ];
+  const marks = new Group();
+  addCopies(marks, flat(new PlaneGeometry(2, 2)), stains, footed.map((p) => ({ ...p, height: 0.5 })), false);
+  for (const mark of marks.children) mark.layers.set(UNMIRRORED);
+  group.add(marks);
 
   // --- Places ---
   const glow = (shade: string, opacity = 1, map: Texture | null = null) =>
@@ -123,7 +142,7 @@ export function buildGround(level: Level): Ground {
     return mesh;
   };
   const turning: Mesh[] = [];
-  const lamps: Lamp[] = fires.map((p) => ({ ...p, height: FIRE_HEIGHT + 46, colour: '#ff853a', power: 1.9, fire: true }));
+  const lamps: Lamp[] = fires.map((p) => ({ ...p, height: FIRE_HEIGHT + 14, colour: '#ff9446', power: 2.3, fire: true }));
   const slab = (p: Point, radius: number, height: number) =>
     stand(join(tube(radius, radius + 5, height, '#5c6064', [0, height / 2, 0], [0, 0, 0], 20)), p, 0, stone);
 

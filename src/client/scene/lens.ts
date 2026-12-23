@@ -8,7 +8,7 @@ const vertexShader = 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = v
 
 /** A picture with room for bright light, smooth edges, and how far away everything is. */
 export const canvasFor = () =>
-  new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4, depthTexture: new DepthTexture(1, 1, UnsignedIntType) });
+  new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 2, depthTexture: new DepthTexture(1, 1, UnsignedIntType) });
 
 const FROM_DEPTH = `
   uniform sampler2D depthMap;
@@ -44,7 +44,7 @@ export class ShadePass extends Pass {
           vec3 n = normalize(cross(abs(l.z) < abs(r.z) ? l : r, abs(d.z) < abs(u.z) ? d : u));
           vec2 cell = mod(gl_FragCoord.xy, 4.0);
           float turn = fract(52.9829189 * fract(dot(cell, vec2(0.06711056, 0.00583715)) + 0.31 * cell.y)) * 6.2832;
-          const float FAR = 34.0;
+          const float FAR = 30.0;
           vec2 scale = FAR / (-p.z * lens * 2.0);
           float dark = 0.0;
           for (int i = 0; i < 18; i++) {
@@ -55,7 +55,7 @@ export class ShadePass extends Pass {
             float near = max(0.0, 1.0 - vv / (FAR * FAR));
             dark += near * near * max(0.0, dot(v, n) - 0.35) / (sqrt(vv) + 0.6);
           }
-          gl_FragColor = vec4(clamp(1.0 - dark / 18.0 * 2.5, 0.0, 1.0));
+          gl_FragColor = vec4(clamp(1.0 - dark / 18.0 * 3.4, 0.0, 1.0));
         }`,
     }),
   );
@@ -144,16 +144,22 @@ export class FilmPass extends Pass {
           c = max(c + clamp((c - round) * 0.55, -0.06, 0.06), c * 0.4);
           c = film(c * EXPOSURE);
           float l = bright(c);
-          c = mix(vec3(l), c, 0.86);
+          c = mix(vec3(l), c, 0.9);
+          // Greens and browns lose a third of their colour, and greens turn to damp teal. Fire, blood and spells keep theirs.
+          float most = max(c.r, max(c.g, c.b)) + 0.0001;
+          float earthy = smoothstep(0.04, 0.3, (min(c.r, c.g) - c.b) / most) * (1.0 - smoothstep(0.3, 0.6, l)) * smoothstep(0.3, 0.55, c.g / most);
+          c = mix(c, vec3(l), 0.36 * earthy);
+          float green = smoothstep(0.0, 0.2, (c.g - max(c.r, c.b)) / most) * (1.0 - smoothstep(0.25, 0.5, l));
+          c = mix(c, vec3(c.g * 0.72, c.g * 0.92, c.g * 0.84), green * 0.7);
           // Shadows lean to slate, and lights to candle.
           c = mix(c * vec3(0.9, 1.0, 1.1), c * vec3(1.02, 1.0, 0.95), smoothstep(0.04, 0.5, l));
           c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
           vec2 out2 = (vUv - vec2(0.5, 0.53)) * vec2(1.0, 0.92);
-          c *= mix(1.0, 0.34, smoothstep(0.32, 0.78, length(out2)));
+          c *= mix(1.0, 0.34, smoothstep(0.4, 0.85, length(out2)));
           c = mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
           float grain = fract(sin(dot(gl_FragCoord.xy + fract(time) * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
           gl_FragColor = vec4(c + grain * 0.022, 1.0);
-        }`.replace('EXPOSURE', '2.7'),
+        }`.replace('EXPOSURE', '3.5'),
     }),
   );
 

@@ -60,7 +60,7 @@ import { makePuppet, type Fighting, type ModelId, type Puppet, type Upright } fr
 import { GESTURE_SECONDS, pose, type Gesture, type Motion } from './scene/poses';
 import { scatter } from './scene/scatter';
 import type { UprightJoint } from './scene/skeletons';
-import { halo, runes, spot } from './scene/textures';
+import { halo, runes, contact } from './scene/textures';
 import { Rain } from './scene/weather';
 import { ball, cone, box, join, tube } from './scene/shapes';
 
@@ -86,7 +86,11 @@ const COLOURS = {
 const VIEW = { width: 860, height: 465 };
 const LENS = 34;
 /** Degrees the camera looks down. 90 would be straight down. */
-const TILT = 54;
+const TILT = 45;
+/** How much light comes from the sky all round. Metal gets more of it, in its own shader. */
+const DIM = 0.4;
+/** Where the moon stands: low, and off to one side, so that every edge catches it. */
+const MOON = [-800, 610, 370] as const;
 
 /** How each ability is acted out: a movement, or a shot from the bow. And its colour. */
 const LOOKS: Record<AbilityId, { act: Gesture | 'shoot'; colour: string }> = {
@@ -133,11 +137,11 @@ const BARS = {
 
 /** From the finest drawing to the plainest. */
 const QUALITY = [
-  { sharpness: 2, mirror: true, shade: true, bloom: true, shadows: true },
-  { sharpness: 1.4, mirror: true, shade: true, bloom: true, shadows: true },
-  { sharpness: 1.1, mirror: false, shade: true, bloom: true, shadows: true },
-  { sharpness: 1, mirror: false, shade: false, bloom: false, shadows: true },
-  { sharpness: 0.75, mirror: false, shade: false, bloom: false, shadows: false },
+  { sharpness: 1.5, mirror: true, shade: true, bloom: true, shadows: true },
+  { sharpness: 1.1, mirror: true, shade: true, bloom: true, shadows: true },
+  { sharpness: 0.9, mirror: false, shade: true, bloom: true, shadows: true },
+  { sharpness: 0.8, mirror: false, shade: false, bloom: false, shadows: true },
+  { sharpness: 0.6, mirror: false, shade: false, bloom: false, shadows: false },
 ];
 
 export interface AimPreview {
@@ -260,7 +264,7 @@ export class Renderer {
   private readonly pen: CanvasRenderingContext2D;
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(LENS, 1, 100, 5000);
-  private readonly sun = new DirectionalLight('#c3ccd6', 3.6);
+  private readonly sun = new DirectionalLight('#b9cdec', 4.6);
   private readonly lamps = new Lamps(8);
   private readonly effects = new Effects(this.lamps);
   private readonly rain = new Rain();
@@ -270,7 +274,7 @@ export class Renderer {
   private readonly bloom = new UnrealBloomPass(new Vector2(256, 256), 0.3, 0.45, 1);
   private readonly halo = halo();
   private readonly signs = runes(6);
-  private readonly underfoot = new MeshBasicMaterial({ color: '#000000', map: spot(), transparent: true, opacity: 0.8, depthWrite: false });
+  private readonly underfoot = new MeshBasicMaterial({ color: '#000000', map: contact(), transparent: true, opacity: 0.95, depthWrite: false });
   private readonly caster = new Raycaster();
   private ground: (Ground & { level: Level }) | null = null;
 
@@ -296,7 +300,7 @@ export class Renderer {
   adaptive = true;
   /** Steps down from the finest drawing. */
   private level = 0;
-  private slowness = { since: 0, frames: 0 };
+  private slowness = { last: 0, times: [] as number[] };
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -304,7 +308,7 @@ export class Renderer {
     private readonly overlay: HTMLCanvasElement,
   ) {
     this.pen = overlay.getContext('2d')!;
-    this.gl = new WebGLRenderer({ canvas, antialias: true, alpha: true });
+    this.gl = new WebGLRenderer({ canvas, antialias: false, alpha: true });
     this.gl.shadowMap.enabled = true;
     this.gl.shadowMap.type = PCFShadowMap;
     const { scene, sun } = this;
@@ -315,7 +319,8 @@ export class Renderer {
     this.gl.toneMapping = ACESFilmicToneMapping;
     this.gl.toneMappingExposure = 1.5;
     scene.environment = nightSky(this.gl);
-    scene.add(new HemisphereLight('#8f9ca6', '#4d4334', 1.7), sun, sun.target, this.effects.group, this.lamps.group, this.rain.lines);
+    scene.environmentIntensity = DIM;
+    scene.add(new HemisphereLight('#6f8096', '#1d2229', 0.55), sun, sun.target, this.effects.group, this.lamps.group, this.rain.lines);
     // More than one sample smooths edges, which drawing to a texture would otherwise lose.
     this.composer = new EffectComposer(this.gl, canvasFor());
     this.composer.addPass(new RenderPass(scene, this.camera));
@@ -323,8 +328,8 @@ export class Renderer {
     this.composer.addPass(this.bloom);
     this.composer.addPass(new FilmPass());
     sun.castShadow = true;
-    sun.shadow.mapSize.set(4096, 4096);
-    Object.assign(sun.shadow.camera, { left: -820, right: 820, top: 820, bottom: -820, near: 100, far: 2400 });
+    sun.shadow.mapSize.set(3072, 3072);
+    Object.assign(sun.shadow.camera, { left: -680, right: 680, top: 680, bottom: -680, near: 100, far: 2100 });
     sun.shadow.normalBias = 1.5;
     for (const mesh of Object.values(this.aim)) scene.add(mesh);
     this.helper = this.makeFigure('helper', { x: 0, y: 0 }, Math.PI / 2);
@@ -683,7 +688,7 @@ export class Renderer {
     // The light keeps up in jumps, as sliding would make the edges of shadows shimmer.
     const jump = 20;
     sun.target.position.set(Math.round(x / jump) * jump, 0, Math.round(y / jump) * jump);
-    sun.position.copy(sun.target.position).add(new Vector3(-700, 900, 190));
+    sun.position.copy(sun.target.position).add(new Vector3(...MOON));
   }
 
   private makeFigure(id: ModelId, at: Point, facing: number): Figure {
@@ -691,7 +696,7 @@ export class Renderer {
     const puppet = makePuppet(id, id in HEROES || id === 'helper' ? 'fine' : 'plain');
     const shadow = new Mesh(SHEET, this.underfoot);
     shadow.position.y = 0.9 / puppet.model.scale;
-    const wide = { upright: [17, 17], beast: [32, 17], spider: [30, 26] }[puppet.model.body];
+    const wide = { upright: [23, 23], beast: [40, 23], spider: [38, 34] }[puppet.model.body];
     shadow.scale.set(wide[0]!, 1, wide[1]!);
     puppet.root.add(shadow);
     const figure: Figure = {
@@ -1158,14 +1163,18 @@ export class Renderer {
   private watchSpeed(): void {
     const watch = this.slowness;
     const now = performance.now();
-    if (watch.frames === 0) watch.since = now;
-    if (++watch.frames <= 90) return;
-    const average = (now - watch.since) / 90;
-    watch.frames = 0;
-    // A very long average means the window was hidden for part of it.
-    if (!this.adaptive || average < 28 || average > 400) return;
-    if (this.level === QUALITY.length - 1) return;
-    this.level++;
+    const took = now - watch.last;
+    watch.last = now;
+    // A gap this long means the window was hidden.
+    if (!this.adaptive || took > 3000) return void (watch.times = []);
+    watch.times.push(took);
+    // Judged by the middle one, so that a hitch or two counts for nothing, and soon when it is very slow.
+    const total = watch.times.reduce((a, b) => a + b, 0);
+    if (watch.times.length < 90 && (total < 2500 || watch.times.length < 5)) return;
+    const usual = watch.times.sort((a, b) => a - b)[watch.times.length >> 1]!;
+    watch.times = [];
+    if (usual < 28) return;
+    this.level = Math.min(QUALITY.length - 1, this.level + (usual > 70 ? 2 : 1));
     this.sun.castShadow = QUALITY[this.level]!.shadows;
   }
 
@@ -1176,6 +1185,7 @@ export class Renderer {
     canvas.height = h;
     const scene = new Scene();
     scene.environment = this.scene.environment;
+    scene.environmentIntensity = DIM;
     const light = new DirectionalLight('#ffd9a8', 3.4);
     light.position.set(90, 110, 120);
     const back = new DirectionalLight('#7fb0ff', 3);
@@ -1191,11 +1201,12 @@ export class Renderer {
     const camera = new PerspectiveCamera(27, w / h, 10, 1000);
     camera.position.set(0, 88, 226);
     camera.lookAt(0, 43, 0);
-    this.gl.setPixelRatio(1);
+    // Drawn at twice the size and shrunk, for smooth edges.
+    this.gl.setPixelRatio(2);
     this.gl.setSize(w, h, false);
     this.gl.setClearColor(0, 0);
     this.gl.render(scene, camera);
-    canvas.getContext('2d')!.drawImage(this.canvas, 0, 0);
+    canvas.getContext('2d')!.drawImage(this.canvas, 0, 0, w, h);
     this.discard(figure.puppet);
   }
 }

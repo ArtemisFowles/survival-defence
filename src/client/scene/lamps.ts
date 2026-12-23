@@ -19,7 +19,8 @@ interface Flash extends Lamp {
 }
 
 /** How far a light carries. */
-const REACH = 340;
+const REACH = 175;
+const FLASH_REACH = 300;
 const FLASHES = 2;
 
 /**
@@ -37,7 +38,7 @@ export class Lamps {
 
   constructor(count: number) {
     for (let i = 0; i < count + FLASHES; i++) {
-      const light = new PointLight('#ffffff', 0, REACH, 1.7);
+      const light = new PointLight('#ffffff', 0, i < count ? REACH : FLASH_REACH, 2);
       (i < count ? this.lights : this.flashLights).push(light);
       this.group.add(light);
     }
@@ -80,7 +81,7 @@ export class Lamps {
   private shine(light: PointLight, lamp: Lamp, power: number): void {
     light.position.set(lamp.x, lamp.height, lamp.y);
     light.color.copy(this.colour.set(lamp.colour));
-    light.intensity = power * 6500;
+    light.intensity = power * 15000;
   }
 }
 

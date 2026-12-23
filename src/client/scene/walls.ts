@@ -4,7 +4,7 @@ import { distance, pointAlong } from '../../rules/geometry';
 import { iron, stoneMaterial, timberMaterial } from './materials';
 import { addCopies, type Copy } from './place';
 import { scatter } from './scatter';
-import { box, cone, hewn, hoop, join, outside, tube, type Triple } from './shapes';
+import { box, brick, cone, hewn, hoop, join, tube, type Triple } from './shapes';
 
 // Battlements along both sides of every path, made of a few kinds of segment
 // between stone pillars, some of which carry a brazier.
@@ -21,44 +21,55 @@ const STONE = ['#6d706e', '#5d605f', '#7a7c78', '#525556', '#6b675e'];
 const WOOD = ['#5c4a3a', '#4a3b2e', '#665443', '#3f3227'];
 const shade = (list: string[], n: number) => list[Math.floor(scatter(n) * list.length)]!;
 
-const ROWS = 5;
-const ROW = 8.2;
+const ROWS = 8;
+const ROW = 5.15;
+const CORE = '#26292a';
 
-/** Courses of masonry two stones deep. `top` gives how many courses stand at each place along it, from 0 to 1. */
+/** Courses of small masonry on both faces of a rubble core. `top` gives how many courses stand at each place along it, from 0 to 1. */
 function courses(seed: number, top: (t: number) => number): BufferGeometry[] {
   const blocks: BufferGeometry[] = [];
   for (let row = 0; row < ROWS; row++) {
     for (const face of [-1, 1]) {
       let x = -SEGMENT / 2;
       let i = 0;
-      while (x < SEGMENT / 2 - 1) {
+      while (x < SEGMENT / 2 - 0.5) {
         const n = seed * 100 + row * 17 + face * 41 + i++;
         const rest = SEGMENT / 2 - x;
         // Joints never fall one above another for long.
-        let wide = (i === 1 && row % 2 ? 7 : 11) + scatter(n) * 8;
-        if (rest - wide < 7) wide = rest;
+        let wide = (i === 1 && row % 2 ? 4 : 6.4) + scatter(n) * 5;
+        if (rest - wide < 4) wide = rest;
         const middle = x + wide / 2;
         x += wide;
-        if (row >= top(middle / SEGMENT + 0.5) + (scatter(n + 2) - 0.5) * 0.5) continue;
-        blocks.push(hewn([wide - 0.7, ROW - 0.5, WALL / 2 + scatter(n + 0.5) * 1.6], shade(STONE, n + 3), [middle, row * ROW + ROW / 2, face * (WALL / 4 + scatter(n + 7) * 0.6)], [0, (scatter(n + 9) - 0.5) * 0.06, 0], 0.6));
+        if (row >= top(middle / SEGMENT + 0.5) + (scatter(n + 2) - 0.5) * 0.8) continue;
+        blocks.push(brick([wide - 0.5, ROW - 0.45, WALL / 2 + (scatter(n + 0.5) - 0.35) * 1.5], shade(STONE, n + 3), [middle, row * ROW + ROW / 2, 0], [0, (face < 0 ? Math.PI : 0) + (scatter(n + 9) - 0.5) * 0.05, 0]));
       }
     }
   }
-  return [outside(join(...blocks), 'wall')];
+  const steps = 11;
+  for (let i = 0; i < steps; i++) {
+    const t = (i + 0.5) / steps;
+    const tall = Math.min(ROWS, Math.floor(Math.max(0, Math.min(top(t - 0.05), top(t + 0.05)) - 0.5))) * ROW;
+    if (tall > 0) blocks.push(box([SEGMENT / steps, tall, WALL - 4.6], CORE, [(t - 0.5) * SEGMENT, tall / 2, 0]));
+  }
+  return blocks;
 }
 
-/** Broad, uneven slabs along the top. */
+/** Uneven slabs along the top, two deep. */
 function capstones(seed: number, from = -1, to = 1): BufferGeometry[] {
   const slabs: BufferGeometry[] = [];
-  let x = -SEGMENT / 2;
-  for (let i = 0; x < SEGMENT / 2 - 1; i++) {
-    const rest = SEGMENT / 2 - x;
-    let wide = 13 + scatter(seed + i) * 9;
-    if (rest - wide < 9) wide = rest;
-    const middle = x + wide / 2;
-    x += wide;
-    if (middle / SEGMENT < from || middle / SEGMENT > to) continue;
-    slabs.push(hewn([wide - 0.6, 5.4, WALL + 4 + scatter(seed + i + 3) * 2], shade(STONE, seed + i), [middle, ROWS * ROW + 2.4 + scatter(seed + i) * 0.8, 0], [(scatter(seed + i + 7) - 0.5) * 0.05, (scatter(seed + i + 5) - 0.5) * 0.09, (scatter(seed + i + 9) - 0.5) * 0.04], 0.8));
+  for (const face of [-1, 1]) {
+    let x = -SEGMENT / 2;
+    for (let i = 0; x < SEGMENT / 2 - 1; i++) {
+      const n = seed + i + face * 13;
+      const rest = SEGMENT / 2 - x;
+      let wide = 8 + scatter(n) * 6;
+      if (rest - wide < 6) wide = rest;
+      const middle = x + wide / 2;
+      x += wide;
+      if (middle / SEGMENT < from || middle / SEGMENT > to) continue;
+      const deep = WALL / 2 + 1.2 + scatter(n + 3) * 1.6;
+      slabs.push(hewn([wide - 0.5, 4, deep], shade(STONE, n), [middle, ROWS * ROW + 1.7 + scatter(n) * 0.9, (face * (deep + 0.4)) / 2], [(scatter(n + 7) - 0.5) * 0.07, (scatter(n + 5) - 0.5) * 0.08, (scatter(n + 9) - 0.5) * 0.05], 0.7));
+    }
   }
   return slabs;
 }
@@ -84,16 +95,16 @@ interface Segment {
 }
 
 function segments(): Segment[] {
-  const whole = { stone: join(...courses(1, () => 9), ...capstones(11)) };
+  const whole = { stone: join(...courses(1, () => 99), ...capstones(11)) };
   // The cap has gone at one end, and the course under it is going.
-  const worn = { stone: join(...courses(2, (t) => (t < 0.5 ? 9 : 5.6 - (t - 0.5) * 4)), ...capstones(21, -1, 0.02), hewn([10, 6, 8], STONE[1]!, [20, 3, 14], [0.2, 0.7, 0.1])) };
+  const worn = { stone: join(...courses(2, (t) => (t < 0.5 ? 99 : 9 - (t - 0.5) * 6.4)), ...capstones(21, -1, 0.02), hewn([7, 4, 5], STONE[1]!, [20, 3, 14], [0.2, 0.7, 0.1])) };
   // Fallen in: the top steps down and rubble lies at the foot.
   const broken = {
     stone: join(
-      ...courses(3, (t) => 1.8 + Math.abs(t - 0.52) * 8),
-      ...Array.from({ length: 11 }, (_, i) => {
+      ...courses(3, (t) => 2.9 + Math.abs(t - 0.52) * 12.8),
+      ...Array.from({ length: 17 }, (_, i) => {
         const [a, b, c] = [scatter(i + 300), scatter(i + 320), scatter(i + 340)];
-        return hewn([6 + a * 6, 5 + b * 3, 5 + c * 4], shade(STONE, i + 350), [(a - 0.5) * 44, 2 + b * 1.5, (i % 2 ? 1 : -1) * (12 + c * 8)], [a * 0.7, b * 3, c * 0.6], 1);
+        return hewn([3.6 + a * 4, 3 + b * 2, 3 + c * 3], shade(STONE, i + 350), [(a - 0.5) * 46, 1.4 + b, (i % 2 ? 1 : -1) * (12 + c * 8)], [a * 0.7, b * 3, c * 0.6], 1);
       }),
     ),
   };
@@ -107,27 +118,35 @@ function segments(): Segment[] {
     );
   });
   const shored = {
-    stone: join(...courses(4, () => 2.4)),
+    stone: join(...courses(4, () => 3.8)),
     wood: join(...stakes, plank([5, SEGMENT, 3], 81, [0, 30, 4.4], [0, 0, Math.PI / 2]), plank([5, SEGMENT, 3], 82, [0, 30, -4.4], [0, 0, Math.PI / 2])),
   };
   return [whole, worn, broken, shored];
 }
 
 function pillar(): BufferGeometry {
-  const rows = [0, 1, 2, 3, 4, 5].flatMap((row) => {
-    const at = row * 8.4 + 7;
-    const across = row % 2 === 0;
-    return [-1, 1].flatMap((side) => [
-      hewn(across ? [13, 8, 14] : [14, 8, 13], shade(STONE, row * 5 + side), across ? [side * 6.6, at, -6.4] : [-6.4, at, side * 6.6], [0, 0, 0], 0.6),
-      hewn(across ? [13, 8, 11.6] : [11.6, 8, 13], shade(STONE, row * 7 + side + 2), across ? [side * 6.6, at, 7] : [7, at, side * 6.6], [0, 0, 0], 0.6),
-    ]);
-  });
-  return outside(join(
-    hewn([31, 6, 31], STONE[3]!, [0, 2, 0], [0, 0, 0], 0.8),
-    ...rows,
-    hewn([33, 5, 33], STONE[1]!, [0, PILLAR_HEIGHT - 3, 0], [0, 0.03, 0], 0.9),
-    hewn([27, 4.6, 27], STONE[2]!, [0, PILLAR_HEIGHT + 1.4, 0], [0, -0.04, 0.02], 1),
-  ), 'pillar');
+  const blocks: BufferGeometry[] = [];
+  for (let row = 0; row < 10; row++) {
+    for (let side = 0; side < 4; side++) {
+      const turn = (side * Math.PI) / 2;
+      const n = row * 19 + side * 7;
+      // Long and short by turns, so the corners are bonded.
+      const cuts = row % 2 === side % 2 ? [-13.4, -2 + scatter(n) * 5, 13.4] : [-13.4, -6 + scatter(n) * 3, 3 + scatter(n + 1) * 3, 13.4];
+      cuts.slice(1).forEach((to, i) => {
+        const from = cuts[i]!;
+        const [x, y] = [(from + to) / 2, 6.6 + row * 5.05];
+        blocks.push(brick([to - from - 0.5, 4.6, 13 + scatter(n + i + 3) * 1.2], shade(STONE, n + i * 3), [Math.cos(turn) * x, y, -Math.sin(turn) * x], [0, turn, 0]));
+      });
+    }
+  }
+  const slabs = (y: number, wide: number, tall: number, seed: number) => [-1, 1].flatMap((x) => [-1, 1].map((z) => hewn([wide / 2 - 0.5, tall, wide / 2 - 0.5], shade(STONE, seed + x + z * 2), [(x * wide) / 4, y, (z * wide) / 4], [0, 0, 0], 0.6)));
+  return join(
+    ...slabs(1.8, 32, 5, 5),
+    box([23, 50, 23], CORE, [0, 29, 0]),
+    ...blocks,
+    ...slabs(PILLAR_HEIGHT - 2, 32, 4, 9),
+    ...slabs(PILLAR_HEIGHT + 1.6, 25, 3.6, 14),
+  );
 }
 
 /** An iron basket on three legs, standing on the ground. */
@@ -172,6 +191,8 @@ function barricade(): BufferGeometry {
 export interface Walls {
   /** Where fires burn, just inside the walls. */
   fires: Point[];
+  /** Everything else that stands apart, for the dark under it. */
+  standing: Copy[];
 }
 
 /** `toPath` is the distance from a place to the nearest centre line. */
@@ -268,7 +289,7 @@ export function buildWalls(group: Group, level: Level, stretches: { a: Point; b:
   };
   fires.splice(0, fires.length, ...fires.map(inward));
   addCopies(group, brazier(), iron(), fires, true);
-  addCopies(group, join(hewn([10.4, 6.4, 7.6], '#8b8d88', [-5.6, 1, 0], [0, 0.02, 0], 0.7), hewn([10.4, 6.4, 7.6], '#7c7e79', [5.6, 1, 0], [0, -0.03, 0], 0.7)), bare, kerbs, false);
+  addCopies(group, join(...['#80837f', '#717470', '#898b85'].map((colour, i) => hewn([6.9, 5, 5.4], colour, [(i - 1) * 7.4, 0.9, 0], [0, (i - 1) * 0.03, 0], 0.55))), bare, kerbs, false);
 
   const spikes: Copy[] = [];
   for (const { x, y, turn = 0, kind } of parts) {
@@ -279,5 +300,10 @@ export function buildWalls(group: Group, level: Level, stretches: { a: Point; b:
     if (away) spikes.push({ ...away, turn: turn + (n - 0.93) * 3 });
   }
   addCopies(group, barricade(), wood, spikes, true);
-  return { fires };
+  const standing: Copy[] = [
+    ...spikes.map((p) => ({ ...p, size: 34, long: 1.5 })),
+    ...fires.map((p) => ({ ...p, size: 17 })),
+    ...pillars.map((p) => ({ ...p, size: 30 })),
+  ];
+  return { fires, standing };
 }

@@ -10,7 +10,7 @@ import {
   Quaternion,
   TorusGeometry,
   Vector3,
-  type BufferGeometry,
+  BufferGeometry,
 } from 'three';
 import { DETAIL, fine, FINER } from './detail';
 import { noise, scatter } from './scatter';
@@ -31,7 +31,7 @@ export const METALS = {
 const METALLIC = new Set<string>(Object.values(METALS));
 
 /** Texture repeats every this many units. */
-const REPEAT = 80;
+const REPEAT = 56;
 
 /** Lays a texture over every face from the side it faces most, before the piece is turned. */
 function coverFaces(g: BufferGeometry, offset: number): void {
@@ -153,6 +153,32 @@ export function hewn(size: Triple, colour: string, at: Triple = NONE, turn: Trip
   return finish(smoothed(g), colour, at, turn, SAME);
 }
 
+/** The seen side of a small stone set in a wall, facing z: a chipped face standing out from the joints round it. */
+export function brick([wide, tall, deep]: Triple, colour: string, at: Triple, turn: Triple = NONE): BufferGeometry {
+  const seed = at[0] * 1.9 + at[1] * 4.3 + at[2] * 2.3 + wide;
+  const n = (i: number) => scatter(seed + i * 0.37);
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
+  // Now and then a corner has broken off.
+  const face = corners.map(([x, y], i) => {
+    const cut = 0.5 + n(i) * 0.55 + (n(i + 20) > 0.86 ? 1.1 : 0);
+    return [x * (wide / 2 - cut), y * (tall / 2 - cut * 0.8), deep + (n(i + 9) - 0.5) * 0.9];
+  });
+  const rim = corners.map(([x, y], i) => [x * (wide / 2 - n(i + 30) * 0.2), y * (tall / 2 - n(i + 40) * 0.2), deep - 1.1 - n(i + 50) * 0.5]);
+  const root = corners.map(([x, y]) => [(x * wide) / 2, (y * tall) / 2, 0]);
+  const points: number[] = [];
+  const quad = (...q: number[][]) => [0, 1, 2, 0, 2, 3].forEach((k) => points.push(...q[k]!));
+  quad(face[0]!, face[1]!, face[2]!, face[3]!);
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    quad(rim[i]!, rim[j]!, face[j]!, face[i]!);
+    if (i > 0) quad(root[i]!, root[j]!, rim[j]!, rim[i]!);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(points), 3));
+  g.computeVertexNormals();
+  return finish(g, colour, at, turn, SAME);
+}
+
 /** A boulder: a ball dented at random and flattened underneath. */
 export function boulder(radius: number, colour: string, seed: number, detail = 6): BufferGeometry {
   const g = new IcosahedronGeometry(radius, fine(detail + 1) - 1);
@@ -177,20 +203,4 @@ export function boulder(radius: number, colour: string, seed: number, detail = 6
 
 export function join(...pieces: BufferGeometry[]): BufferGeometry {
   return mergeGeometries(pieces);
-}
-
-/** Leaves out the faces of stacked stones that can never be seen: those below, and those turned to the middle. */
-export function outside(g: BufferGeometry, along: 'wall' | 'pillar'): BufferGeometry {
-  const at = g.getAttribute('position');
-  const keep: number[] = [];
-  const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
-  for (let i = 0; i < at.count; i += 3) {
-    [a, b, c].forEach((v, k) => v.fromBufferAttribute(at, i + k));
-    const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
-    const middle = a.add(b).add(c).divideScalar(3);
-    const inward = along === 'wall' ? n.z * Math.sign(middle.z) : (n.x * middle.x + n.z * middle.z) / Math.max(1, Math.hypot(middle.x, middle.z));
-    if (n.y > -0.7 && inward > -0.7) keep.push(i, i + 1, i + 2);
-  }
-  g.setIndex(keep);
-  return g.toNonIndexed();
 }

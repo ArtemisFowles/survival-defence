@@ -132,7 +132,7 @@ function pebbles(size: number, across: number, seed: number): { height: Float32A
 
 /** Old paving: uneven courses of worn stones, each settled at its own angle, some cracked, some gone. */
 export function paving(): Surface {
-  const size = 1536;
+  const size = 1024;
   const courses = 24;
   const deep = size / courses;
   const warpX = clouds(size, 20, 20, 2, 1);
@@ -156,10 +156,10 @@ export function paving(): Surface {
   const shift = joints.map((_, row) => scatter(row + 0.5) * size);
   const speck: Speck = { colour: [0, 0, 0], height: 0, roughness: 0 };
   return surface(size, 10, (x, y, i) => {
-    const v = (y + (warpY[i]! - 0.5) * 24 + size) % size;
+    const v = (y + (warpY[i]! - 0.5) * 15 + size) % size;
     const row = Math.floor(v / deep) % courses;
     const starts = joints[row]!;
-    const u = (x + (warpX[i]! - 0.5) * 24 - shift[row]! + size * 2) % size;
+    const u = (x + (warpX[i]! - 0.5) * 15 - shift[row]! + size * 2) % size;
     let stone = starts.length - 1;
     while (stone > 0 && starts[stone]! > u) stone--;
     const from = starts[stone]!;
@@ -168,13 +168,13 @@ export function paving(): Surface {
     const dx = Math.min(u - from, to - u);
     const dy = Math.min(down, deep - down);
     // Rounded corners: two near edges together count as nearer. And edges are chipped.
-    const edge = Math.min(dx, dy, 24 - Math.hypot(24 - Math.min(dx, 24), 24 - Math.min(dy, 24))) - Math.max(0, chips[i]! - 0.42) * 30;
+    const edge = Math.min(dx, dy, 15 - Math.hypot(15 - Math.min(dx, 15), 15 - Math.min(dy, 15))) - Math.max(0, chips[i]! - 0.42) * 19;
     const own = scatter(row * 17.3 + stone * 5.1);
     const [a, b, c] = [scatter(own * 311), scatter(own * 523), scatter(own * 907)];
     const gone = own < 0.055 ? 0.15 : own < 0.14 ? 0.72 : 1;
     const split = own > 0.62 ? step(0.014, 0, Math.abs(crack[i]! - 0.5)) : 0;
-    const top = step(2.5, 11, edge) * gone * (1 - split * 0.75);
-    const worn = step(8, 34, edge);
+    const top = step(1.6, 6, edge) * gone * (1 - split * 0.75);
+    const worn = step(5, 21, edge);
     const tilt = ((u - from) / (to - from) - 0.5) * (a - 0.5) + (down / deep - 0.5) * (b - 0.5);
     const pit = step(0.62, 0.72, chips[i]!) * 0.13;
     const pebble = gravel.height[i]! * (gravel.own[i]! > 0.45 ? 1 : 0.35);
@@ -257,6 +257,17 @@ export function patches(): Texture {
   const layers = [41, 42, 43, 44].map((seed) => clouds(size, 5, 5, 5, seed));
   const data = new Uint8Array(size * size * 4);
   for (let i = 0; i < size * size; i++) layers.forEach((l, c) => (data[i * 4 + c] = l[i]! * 255));
+  return asTexture(data, size, false);
+}
+
+/** The dark that gathers under something standing: black in the middle, gone at the rim. */
+export function contact(): Texture {
+  const size = 128;
+  const data = new Uint8Array(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    const away = Math.hypot((i % size) - 63.5, Math.floor(i / size) - 63.5) / 63.5;
+    data[i * 4 + 3] = clamp(1 - away) ** 1.3 * (1 - 0.35 * clamp(1 - away)) * 330;
+  }
   return asTexture(data, size, false);
 }
 
@@ -362,25 +373,13 @@ export const grass = () =>
     }
   });
 
-/** A soft round spot, white in the middle. */
-export const spot = () =>
-  drawn(128, (pen) => {
-    const fade = pen.createRadialGradient(64, 64, 0, 64, 64, 64);
-    fade.addColorStop(0, '#fff');
-    fade.addColorStop(0.35, '#ffffffa8');
-    fade.addColorStop(0.7, '#ffffff30');
-    fade.addColorStop(1, '#ffffff00');
-    pen.fillStyle = fade;
-    pen.fillRect(0, 0, 128, 128);
-  });
-
 /** A bright ring with a soft glow either side, filling the picture to its edges. */
 export const halo = () =>
   drawn(256, (pen) => {
     const fade = pen.createRadialGradient(128, 128, 70, 128, 128, 128);
     fade.addColorStop(0, '#ffffff00');
-    fade.addColorStop(0.5, '#ffffff2a');
-    fade.addColorStop(0.7, '#ffffff38');
+    fade.addColorStop(0.5, '#ffffff06');
+    fade.addColorStop(0.7, '#ffffff24');
     fade.addColorStop(0.772, '#ffffffd0');
     fade.addColorStop(0.783, '#ffffff');
     fade.addColorStop(0.794, '#ffffffd0');
