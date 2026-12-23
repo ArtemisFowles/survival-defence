@@ -42,12 +42,13 @@ function facts(ability: Ability, power: number, sooner = 0, fuel = 'Mana'): stri
     lines.push(`Damage ${powered(ability.damage)}${plus}${often}${lasting}`);
   }
   if (ability.chain && ability.chain.targets[0]! > 1) lines.push(`Hits up to ${list(ability.chain.targets)} monsters`);
+  if (ability.onHitChance) lines.push(`${Math.round(ability.onHitChance * 100)}% chance for each strike to set off your on-hit effect`);
   if (ability.stunSeconds) lines.push(`Stun ${list(ability.stunSeconds)} seconds`);
   if (ability.slow) {
     const less = Math.round((1 - ability.slow.toSpeed) * 100);
     lines.push(`Slows by ${less}%${ability.pulses ? '' : ` for ${list(ability.slow.seconds)} seconds`}`);
   }
-  if (ability.hamper) lines.push(`They attack ${Math.round((1 - ability.hamper.toSpeed) * 100)}% slower for ${ability.hamper.seconds} seconds`);
+  if (ability.hamper) lines.push(`Their attacks do ${Math.round((1 - ability.hamper.toDamage) * 100)}% less damage for ${ability.hamper.seconds} seconds`);
   if (ability.rootSeconds) lines.push(`Holds them for ${list(ability.rootSeconds)} seconds`);
   if (ability.weaken) {
     lines.push(`They take ${list(ability.weaken.more.map((v) => Math.round(v * 100)))}% more damage for ${ability.weaken.seconds} seconds`);
@@ -86,6 +87,8 @@ function statLines(stats: AbilityStats[], power: number): string[] {
     ['moreTargets', () => `${each('moreTargets')} more targets, for ${Math.round(EXTRA_ARROW * 100)}% damage each`],
     ['frenzy', () => `Each blow in a row makes attacks ${percent('frenzy')}% faster, up to ${MOST_FRENZY} times`],
     ['lifeSteal', () => `Heals for ${percent('lifeSteal')}% of attack damage`],
+    ['allDamage', () => `All your damage is ${percent('allDamage')}% higher`],
+    ['allLeech', () => `Heals for ${percent('allLeech')}% of all damage you do`],
     ['toughness', () => `Takes ${percent('toughness')}% less damage`],
     ['farDamage', () => `Up to ${percent('farDamage')}% more damage at full range`],
     ['thorns', () => `Burns whoever strikes you for ${list(stats.map((s) => Math.round((s.thorns ?? 0) * (1 + power))))}`],

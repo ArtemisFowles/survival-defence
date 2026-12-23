@@ -1294,25 +1294,76 @@ describe('the newer heroes', () => {
     expect(hero.x).toBeCloseTo(200 + ABILITIES.leap.castRange);
   });
 
-  it('Blood rage speeds attacks and heals from them, for a while', () => {
+  it('Blood rage raises all damage and heals from all of it, for a while', () => {
     const { world, hero, base } = ready('warbrand');
+    const monster = still(world, 640, 350);
     step(world, [cast(2)]);
-    expect(heroStats(hero).secondsPerAttack).toBeLessThan(base.secondsPerAttack);
-    expect(heroStats(hero).lifeSteal).toBe(0.15);
+    expect(heroStats(hero).secondsPerAttack).toBe(base.secondsPerAttack);
+    hero.health = 50;
+    hero.cooldown = 30;
+    const before = monster.health;
+    // An ability gains from it just as an attack does.
+    step(world, [cast(0)]);
+    const dealt = Math.round(powered(base, ABILITIES.chains.damage[0]!) * 1.3);
+    expect(before - monster.health).toBe(dealt);
+    expect(hero.health).toBeCloseTo(50 + dealt * 0.15 + base.healthPerSecond / 30, 5);
     run(world, ABILITIES.bloodrage.buff.seconds[0]!);
-    expect(heroStats(hero)).toMatchObject({ lifeSteal: 0, secondsPerAttack: base.secondsPerAttack });
+    expect(heroStats(hero)).toMatchObject({ allDamage: 0, allLeech: 0 });
   });
 
-  it('Iron chains make monsters attack at half their pace for five seconds', () => {
+  it('Blood rage does nothing for the blows of a guard', () => {
+    const { world, hero } = ready('warbrand');
+    const monster = still(world, 900, 350);
+    step(world, [{ type: 'helperCast', heroId: 1, slot: HELPER.spells.findIndex((s) => s.guard), x: 865, y: 350 }]);
+    hero.health = 50;
+    const guard = world.guards[0]!;
+    const blow = () => {
+      const before = monster.health;
+      guard.cooldown = 0;
+      step(world, []);
+      return before - monster.health;
+    };
+    run(world, 1);
+    const usual = blow();
+    expect(usual).toBeGreaterThan(0);
+    hero.mana = 100;
+    step(world, [cast(2)]);
+    expect(blow()).toBe(usual);
+  });
+
+  it('Whirlwind sets off the on-hit effect of an item on about a third of its strikes', () => {
+    const { world, hero } = ready('warbrand');
+    hero.items[0] = { id: 'thirstingBlade', count: 1 };
+    const monster = still(world, 640, 350);
+    step(world, [cast(1)]);
+    let strikes = 0;
+    let healed = 0;
+    for (let i = 0; i < 9000; i++) {
+      hero.mana = 100;
+      hero.health = 50;
+      monster.health = 9999;
+      if (step(world, []).some((e) => e.type === 'whirl')) {
+        strikes++;
+        if (hero.health > 51) healed++;
+      }
+    }
+    expect(strikes).toBeGreaterThan(900);
+    expect(healed / strikes).toBeGreaterThan(0.28);
+    expect(healed / strikes).toBeLessThan(0.39);
+  });
+
+  it('Iron chains halve the damage of monsters for five seconds', () => {
     const { world, hero } = ready('warbrand');
     hero.health = 99999;
     const monster = Object.assign(addMonster(world, 636, 350), { health: 9999 });
-    const blows = (seconds: number) => run(world, seconds).filter((e) => e.type === 'attack' && e.attackerId === monster.id).length;
     step(world, [cast(0)]);
     expect(monster.slowedFor).toBe(0);
-    expect(monsterStats(monster).secondsPerAttack).toBe(M.secondsPerAttack * 2);
-    expect(blows(5)).toBeLessThanOrEqual(3);
-    expect(monsterStats(monster).secondsPerAttack).toBe(M.secondsPerAttack);
+    expect(monsterStats(monster)).toMatchObject({ damage: M.damage / 2, secondsPerAttack: M.secondsPerAttack });
+    const hurt = run(world, 4.9).filter((e) => e.type === 'hurt' && e.targetId === hero.id);
+    expect(hurt.length).toBeGreaterThan(0);
+    expect(hurt.every((e) => e.type === 'hurt' && e.damage === M.damage / 2)).toBe(true);
+    run(world, 0.2);
+    expect(monsterStats(monster).damage).toBe(M.damage);
   });
 
   it('fury starts empty, comes from blows, chains and leaps, and never from time, levels or potions', () => {

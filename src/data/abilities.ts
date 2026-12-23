@@ -18,6 +18,10 @@ export interface AbilityStats extends ItemStats {
   thorns?: number;
   /** 0.05 means each ability cast makes those that follow soon after 5% stronger. */
   flow?: number;
+  /** 0.3 means everything the hero does to monsters, by any means, does 30% more damage. */
+  allDamage?: number;
+  /** Fraction of all that damage returned as health. */
+  allLeech?: number;
   /** Fraction of ability damage returned as health. */
   abilityLeech?: number;
   manaPerKill?: number;
@@ -74,8 +78,10 @@ export interface Ability {
   attackShare?: number[];
   stunSeconds?: number[];
   slow?: { toSpeed: number; seconds: number[] };
-  /** They attack at this fraction of their usual pace. */
-  hamper?: { toSpeed: number; seconds: number };
+  /** Their attacks do this fraction of their usual damage. */
+  hamper?: { toDamage: number; seconds: number };
+  /** Each strike has this chance to set off the hero's on-hit effect, as an attack always does. */
+  onHitChance?: number;
   /** Holds them where they are. They can still fight what is in reach. */
   rootSeconds?: number[];
   /** They take more damage from everything. 0.2 means 20% more. */
@@ -200,14 +206,14 @@ export const ABILITIES = {
   // --- Warbrand ---
   chains: {
     name: 'Iron chains',
-    text: 'Drags everything around you into reach. Tangled in chain, they attack at half their pace.',
+    text: 'Drags everything around you into reach. Tangled in chain, their blows do half damage.',
     mana: 0,
     cooldownSeconds: 13,
     levelNeeded: BASIC,
     radius: 240,
     pull: 'toHero',
-    damage: [30, 50, 70, 90],
-    hamper: { toSpeed: 0.5, seconds: 5 },
+    damage: [10, 15, 20, 25],
+    hamper: { toDamage: 0.5, seconds: 5 },
     fury: { perMonster: 10, most: 40 },
   },
   whirlwind: {
@@ -219,21 +225,22 @@ export const ABILITIES = {
     radius: 100,
     damage: [6, 9, 12, 15],
     attackShare: [0.16, 0.2, 0.24, 0.28],
+    onHitChance: 1 / 3,
     hold: { perSecond: 22, everySeconds: 0.3, speed: 1.2 },
   },
   bloodrage: {
     name: 'Blood rage',
-    text: 'Attacks faster and heals from every blow.',
+    text: 'Everything you do hurts more, and heals you.',
     mana: 20,
-    cooldownSeconds: 18,
+    cooldownSeconds: 30,
     levelNeeded: BASIC,
     buff: {
       seconds: [7, 7, 8, 8],
       stats: [
-        { attackSpeed: 0.3, lifeSteal: 0.15 },
-        { attackSpeed: 0.45, lifeSteal: 0.2 },
-        { attackSpeed: 0.6, lifeSteal: 0.25 },
-        { attackSpeed: 0.75, lifeSteal: 0.3 },
+        { allDamage: 0.3, allLeech: 0.15 },
+        { allDamage: 0.45, allLeech: 0.2 },
+        { allDamage: 0.6, allLeech: 0.25 },
+        { allDamage: 0.75, allLeech: 0.3 },
       ],
     },
   },

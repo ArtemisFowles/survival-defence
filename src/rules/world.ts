@@ -197,7 +197,7 @@ export interface Monster extends Unit {
   slowedFor: number;
   /** Fraction of its speed while slowed. */
   slowedTo: number;
-  /** Ticks for which it attacks more slowly, and the fraction of its pace it keeps. */
+  /** Ticks for which its blows are weaker, and the fraction of its damage it keeps. */
   hamperedFor: number;
   hamperedTo: number;
   /** Ticks for which it takes more damage, and how many times as much. */

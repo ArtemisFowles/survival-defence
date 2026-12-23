@@ -5,7 +5,7 @@ import { ITEMS, MOST_COOLDOWN_REDUCTION, type Item, type ItemStats } from '../da
 import { HEROES, MONSTERS, type HeroType, type MonsterType } from '../data/units';
 import type { Guard, Hero, Monster } from './world';
 
-const TRAITS = ['cleave', 'moreTargets', 'thorns', 'abilityLeech', 'manaPerKill', 'flow', 'farDamage'] as const;
+const TRAITS = ['cleave', 'moreTargets', 'thorns', 'abilityLeech', 'manaPerKill', 'flow', 'farDamage', 'allDamage', 'allLeech'] as const;
 
 export type HeroStats = HeroType &
   Required<
@@ -113,8 +113,9 @@ export function monsterStats(
   return {
     ...base,
     health: Math.round(base.health * monster.strength),
-    damage: Math.round(base.damage * monster.strength * (charging ? base.charge!.damage : 1)),
-    secondsPerAttack: base.secondsPerAttack / (monster.hamperedFor ? (monster.hamperedTo ?? 1) : 1),
+    damage: Math.round(
+      base.damage * monster.strength * (charging ? base.charge!.damage : 1) * (monster.hamperedFor ? (monster.hamperedTo ?? 1) : 1),
+    ),
     speed: monster.rootedFor ? 0 : monster.slowedFor ? pace * (monster.slowedTo ?? 1) : pace,
   };
 }

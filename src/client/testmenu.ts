@@ -14,7 +14,7 @@ export class TestMenu {
   private readonly body: HTMLElement;
   private readonly picture: HTMLElement;
 
-  constructor(root: HTMLElement, heroId: number, send: Send, private readonly renderer: Renderer) {
+  constructor(root: HTMLElement, heroId: number, send: Send, private readonly renderer: Renderer, chooseHero: () => void) {
     const open = make('button', 'open', root, 'Dev menu');
     const body = make('div', 'body', root);
     this.body = body;
@@ -26,6 +26,12 @@ export class TestMenu {
     open.addEventListener('click', () => {
       open.blur();
       show(body.hidden !== false);
+    });
+
+    const again = make('button', '', body, 'Choose another hero');
+    again.addEventListener('click', () => {
+      again.blur();
+      chooseHero();
     });
 
     const row = (title: string, choices: number[], command: (n: number) => Command) => {

@@ -2,8 +2,9 @@ import { ABILITIES, FLOW, type Ability, type AbilityId } from '../data/abilities
 import type { Point } from '../data/level';
 import { SUMMONS } from '../data/summons';
 import { HEROES, MONSTERS, type MonsterType } from '../data/units';
-import { gainFury, hurtMonster, provoke, reveal } from './combat';
+import { applyOnHit, gainFury, hurtMonster, provoke, reveal } from './combat';
 import { distance, pointAlong, progressAlong } from './geometry';
+import { nextRandom } from './random';
 import { formOf, heroStats } from './stats';
 import { callSummon } from './summons';
 import { alive, chainFrom } from './targets';
@@ -262,17 +263,20 @@ function strike(
   }
   if (ability.hamper) {
     monster.hamperedFor = toTicks(ability.hamper.seconds);
-    monster.hamperedTo = ability.hamper.toSpeed;
+    monster.hamperedTo = ability.hamper.toDamage;
   }
   if (ability.pull) pull(world, hero, monster, id, middle, events);
   const damage = damageOf(hero, ability, rank);
-  if (damage > 0) hurtByAbility(world, hero, monster, damage, events);
+  if (damage <= 0) return;
+  const dealt = hurtByAbility(world, hero, monster, damage, events);
+  if (ability.onHitChance && nextRandom(world) < ability.onHitChance) applyOnHit(world, hero, monster, dealt, events);
 }
 
-function hurtByAbility(world: World, hero: Hero, monster: Monster, damage: number, events: GameEvent[], striker: Hero | null = hero): void {
+function hurtByAbility(world: World, hero: Hero, monster: Monster, damage: number, events: GameEvent[], striker: Hero | null = hero): number {
   const dealt = hurtMonster(world, hero, monster, damage, events, striker);
   const { health, abilityLeech } = heroStats(hero);
   if (hero.respawnIn === 0) hero.health = Math.min(health, hero.health + dealt * abilityLeech);
+  return dealt;
 }
 
 function damageOf(hero: Hero, ability: Ability, rank: number): number {

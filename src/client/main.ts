@@ -55,7 +55,7 @@ let world = createWorld(Date.now());
 const renderer = startRenderer();
 const minimap = new Minimap(element('minimap') as HTMLCanvasElement);
 const shop = new ShopPanel(element('shop'), element('shop-gold'), element('shop-tabs'), element('goods'), HERO_ID, send);
-const testMenu = new TestMenu(element('test'), HERO_ID, send, renderer);
+const testMenu = new TestMenu(element('test'), HERO_ID, send, renderer, chooseHero);
 const itemBar = new ItemBar(element('items'), ITEM_SLOTS, HERO_ID, send);
 
 function startRenderer(): Renderer {
@@ -191,10 +191,13 @@ showReady();
 setTimeout(getReady, 60);
 abilityBar.build(HEROES[myHero().type].abilities);
 
-ui.restart.addEventListener('click', () => {
+/** Back to the choice screen. The game now under way ends when a hero is picked. */
+function chooseHero(): void {
   choosing = true;
   ui.choose.hidden = false;
-});
+  showReady();
+}
+ui.restart.addEventListener('click', chooseHero);
 
 function startGame(type: HeroTypeId): void {
   wanted = type;
@@ -210,6 +213,8 @@ function startGame(type: HeroTypeId): void {
   chosenCaster = 'hero';
   waiting = [];
   unspent = 0;
+  paused = false;
+  clickedSlot = null;
   choosing = false;
   ui.choose.hidden = true;
   ui.end.hidden = true;

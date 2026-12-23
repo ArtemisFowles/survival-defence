@@ -167,15 +167,13 @@ export function gainFury(hero: Hero, amount: number): void {
 
 /** A hero's own attack reaching a monster, with whatever its items and abilities add to that. */
 function landHit(world: World, hero: Hero, target: Monster, damage: number, events: GameEvent[]): void {
-  const active = activeOnHit(hero);
-  const { leech = 0, slow, lightning, vulnerable }: OnHit = (active && itemOf(active).onHit) || {};
   const dealt = hurtMonster(world, hero, target, damage, events);
   const stats = heroStats(hero);
   gainFury(hero, stats.fury?.perAttack ?? 0);
   const { streak } = hero;
   hero.streak = { targetId: target.id, blows: streak.targetId === target.id ? streak.blows + 1 : 1 };
-  const { health, lifeSteal, abilityPower, cleave } = stats;
-  if (hero.respawnIn === 0) hero.health = Math.min(health, hero.health + dealt * (lifeSteal + leech));
+  const { health, lifeSteal, cleave } = stats;
+  if (hero.respawnIn === 0) hero.health = Math.min(health, hero.health + dealt * lifeSteal);
 
   if (cleave > 0) {
     const beside = world.monsters.filter(
@@ -184,6 +182,17 @@ function landHit(world: World, hero: Hero, target: Monster, damage: number, even
     if (beside.length > 0) events.push({ type: 'cleave', heroId: hero.id, x: target.x, y: target.y });
     for (const m of beside) hurtMonster(world, hero, m, Math.round(damage * cleave), events);
   }
+
+  applyOnHit(world, hero, target, dealt, events);
+}
+
+/** What the item whose effect is working adds to a blow that did `dealt` damage. */
+export function applyOnHit(world: World, hero: Hero, target: Monster, dealt: number, events: GameEvent[]): void {
+  const active = activeOnHit(hero);
+  if (!active) return;
+  const { leech = 0, slow, lightning, vulnerable }: OnHit = itemOf(active).onHit!;
+  const { health, abilityPower } = heroStats(hero);
+  if (hero.respawnIn === 0) hero.health = Math.min(health, hero.health + dealt * leech);
 
   // A weaker slow never replaces a stronger one.
   if (slow && !(target.slowedFor > 0 && target.slowedTo < slow.toSpeed)) {
@@ -218,8 +227,13 @@ export function hurtMonster(
   striker: Hero | Guard | null = hero,
 ): number {
   if (monster.health <= 0) return 0;
+  // What those called to fight do is their own.
+  const own = striker === null || striker === hero;
+  const { allDamage, allLeech, health } = heroStats(hero);
+  if (own) damage = Math.round(damage * (1 + allDamage));
   if (monster.vulnerableFor > 0) damage = Math.round(damage * monster.vulnerableTo);
   monster.health = Math.max(0, monster.health - damage);
+  if (own && hero.respawnIn === 0) hero.health = Math.min(health, hero.health + damage * allLeech);
   events.push({ type: 'hurt', targetId: monster.id, damage });
   if (monster.health > 0) {
     if (striker) provoke(monster, striker);
