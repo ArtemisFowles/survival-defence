@@ -12,6 +12,7 @@ import {
   Vector3,
   type BufferGeometry,
 } from 'three';
+import { DETAIL, fine, FINER } from './detail';
 import { noise, scatter } from './scatter';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -78,18 +79,18 @@ export const box = (size: Triple, colour: string, at: Triple = NONE, turn: Tripl
   finish(new BoxGeometry(...size), colour, at, turn, SAME);
 
 export const ball = (radius: number, colour: string, at: Triple = NONE, stretch: Triple = SAME) =>
-  finish(new IcosahedronGeometry(radius, radius > 4.5 ? 2 : 1), colour, at, NONE, stretch);
+  finish(new IcosahedronGeometry(radius, fine(radius > 4.5 ? 3 : 2) - 1), colour, at, NONE, stretch);
 
 /** An upright tube, which can narrow towards the top. */
 export const tube = (top: number, bottom: number, height: number, colour: string, at: Triple = NONE, turn: Triple = NONE, sides = 12) =>
-  finish(new CylinderGeometry(top, bottom, height, sides), colour, at, turn, SAME, sides < 7);
+  finish(new CylinderGeometry(top, bottom, height, fine(sides), Math.round(FINER)), colour, at, turn, SAME, sides < 7);
 
 export const cone = (radius: number, height: number, colour: string, at: Triple = NONE, turn: Triple = NONE, sides = 8) =>
-  finish(new ConeGeometry(radius, height, sides), colour, at, turn, SAME, sides < 7);
+  finish(new ConeGeometry(radius, height, fine(sides), Math.round(FINER)), colour, at, turn, SAME, sides < 7);
 
 /** A ring, or part of one, standing in the x-y plane until turned. */
 export const hoop = (radius: number, thickness: number, colour: string, at: Triple = NONE, turn: Triple = NONE, arc = Math.PI * 2) =>
-  finish(new TorusGeometry(radius, thickness, 5, 18, arc), colour, at, turn, SAME);
+  finish(new TorusGeometry(radius, thickness, fine(5), fine(18), arc), colour, at, turn, SAME);
 
 /** Joins points that share a place, so that light runs smoothly over them. */
 function smoothed(g: BufferGeometry): BufferGeometry {
@@ -100,8 +101,39 @@ function smoothed(g: BufferGeometry): BufferGeometry {
   return merged.toNonIndexed();
 }
 
+/** The high-detail kind of worn block: properly rounded, with a pitted face. */
+function rounded(size: Triple, at: Triple, rough: number): BufferGeometry {
+  const steps = Math.max(4, fine(3));
+  const g = new BoxGeometry(2, 2, 2, steps, steps, steps);
+  const p = g.getAttribute('position');
+  const seed = at[0] * 1.9 + at[1] * 4.3 + at[2] * 2.3 + size[0];
+  const round = Math.min(2.3, Math.min(...size) * 0.3);
+  const spot = new Vector3();
+  const inner = new Vector3();
+  for (let i = 0; i < p.count; i++) {
+    const place = [p.getX(i), p.getY(i), p.getZ(i)].map((u, k) => {
+      const half = size[k]! / 2;
+      const fromEdge = Math.round(((1 - Math.abs(u)) * steps) / 2);
+      // Two rows of points make the bend, and the rest share the flat part.
+      const far = fromEdge === 0 ? half : fromEdge === 1 ? half - round * 0.45 : ((half - round) * Math.abs(u)) / (1 - 4 / steps);
+      return Math.sign(u) * far;
+    });
+    spot.set(place[0]!, place[1]!, place[2]!);
+    inner.set(...(place.map((v, k) => Math.min(size[k]! / 2 - round, Math.max(round - size[k]! / 2, v))) as Triple));
+    spot.sub(inner);
+    if (spot.lengthSq() > 0) spot.setLength(round);
+    const out = spot.clone().normalize();
+    spot.add(inner);
+    const n = (scale: number) => noise(spot.x / scale + seed, spot.y / scale + seed * 0.7, spot.z / scale) - 0.5;
+    spot.addScaledVector(out, (n(5) * 1.7 + n(1.7) * 0.8) * rough);
+    p.setXYZ(i, spot.x, spot.y, spot.z);
+  }
+  return g;
+}
+
 /** A block or plank with worn edges, and nothing quite true. */
 export function hewn(size: Triple, colour: string, at: Triple = NONE, turn: Triple = NONE, rough = 1.2): BufferGeometry {
+  if (DETAIL > 1) return finish(smoothed(rounded(size, at, rough)), colour, at, turn, SAME);
   const g = new BoxGeometry(2, 2, 2, 3, 3, 3);
   const p = g.getAttribute('position');
   const seed = at[0] * 1.9 + at[1] * 4.3 + at[2] * 2.3 + size[0];
@@ -123,7 +155,7 @@ export function hewn(size: Triple, colour: string, at: Triple = NONE, turn: Trip
 
 /** A boulder: a ball dented at random and flattened underneath. */
 export function boulder(radius: number, colour: string, seed: number, detail = 6): BufferGeometry {
-  const g = new IcosahedronGeometry(radius, detail);
+  const g = new IcosahedronGeometry(radius, fine(detail + 1) - 1);
   const at = g.getAttribute('position');
   const v = new Vector3();
   // A few flat cuts make it look broken off, not blown up.
@@ -137,7 +169,7 @@ export function boulder(radius: number, colour: string, seed: number, detail = 6
       const over = v.dot(cut.way) - cut.at;
       if (over > 0) v.addScaledVector(cut.way, -over);
     }
-    const dent = 1 + (noise(v.x / radius * 2 + seed, v.y / radius * 2, v.z / radius * 2) - 0.5) * 0.22 + (noise(v.x / radius * 6, v.y / radius * 6, v.z / radius * 6 + seed) - 0.5) * 0.08;
+    const dent = 1 + (noise(v.x / radius * 2 + seed, v.y / radius * 2, v.z / radius * 2) - 0.5) * 0.22 + (noise(v.x / radius * 6, v.y / radius * 6, v.z / radius * 6 + seed) - 0.5) * 0.08 + (DETAIL > 1 ? (noise(v.x / radius * 15, v.y / radius * 15 + seed, v.z / radius * 15) - 0.5) * 0.05 : 0);
     at.setXYZ(i, v.x * dent, v.y * 0.75 * dent, v.z * dent);
   }
   return finish(smoothed(g), colour, NONE, NONE, SAME);

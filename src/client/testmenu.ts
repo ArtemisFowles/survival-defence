@@ -12,7 +12,7 @@ export class TestMenu {
   private readonly most: HTMLElement;
 
   constructor(root: HTMLElement, heroId: number, send: Send) {
-    const open = make('button', 'open', root, 'Test menu');
+    const open = make('button', 'open', root, 'Dev menu');
     const body = make('div', 'body', root);
     const show = (on: boolean) => {
       body.hidden = !on;

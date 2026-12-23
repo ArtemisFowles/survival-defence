@@ -1,4 +1,5 @@
 import { Bone, Group, Skeleton, SkinnedMesh, Sphere, Vector3, type BufferGeometry, type Matrix4, type MeshStandardMaterial, type Object3D } from 'three';
+import { FINER } from './detail';
 import { figureMaterial } from './materials';
 import * as monsters from './monsters';
 import * as people from './people';
@@ -86,7 +87,7 @@ export function prepare(id: ModelId, detail: Detail): Skin {
   let skin = skins.get(key);
   if (!skin) {
     const model = modelOf(id);
-    const { geometry, rest } = model.sculpture.build(CELL[detail] / Math.min(1, model.scale));
+    const { geometry, rest } = model.sculpture.build(CELL[detail] / Math.min(1, model.scale) / FINER);
     skin = { geometry, inverses: rest.map((m) => m.clone().invert()) };
     skins.set(key, skin);
   }

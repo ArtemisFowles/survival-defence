@@ -1547,7 +1547,7 @@ describe('on-hit effects and cooldowns', () => {
   });
 });
 
-describe('the test menu', () => {
+describe('the dev menu', () => {
   it('gives gold and levels, even to a dead hero, and ignores nonsense', () => {
     const world = quietWorld();
     const hero = world.heroes[0]!;

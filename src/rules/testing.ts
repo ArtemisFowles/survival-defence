@@ -2,7 +2,7 @@ import { experienceForNextLevel } from '../data/levelling';
 import { gainExperience } from './combat';
 import type { GameEvent, Hero, World } from './world';
 
-// Shortcuts for trying out the later game. Only the test menu sends these.
+// Shortcuts for trying out the later game. Only the dev menu sends these.
 
 const whole = (n: number, most: number) => (Number.isFinite(n) ? Math.min(most, Math.max(0, Math.floor(n))) : 0);
 

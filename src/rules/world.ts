@@ -32,7 +32,7 @@ export type Command =
   /** `x` and `y` are only used by abilities cast at a place. */
   | { type: 'cast'; heroId: number; slot: number; x: number; y: number }
   | { type: 'learn'; heroId: number; slot: number }
-  /** From the test menu. */
+  /** From the dev menu. */
   | { type: 'testGold'; heroId: number; amount: number }
   | { type: 'testLevels'; heroId: number; count: number }
   | { type: 'testWave'; heroId: number; wave: number };

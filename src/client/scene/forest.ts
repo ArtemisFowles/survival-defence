@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, Vector3, type Group } from 'three';
 import type { Level, Point } from '../../data/level';
 import { distance } from '../../rules/geometry';
 import { leafMaterial, stoneMaterial, timberMaterial } from './materials';
+import { DETAIL, fine } from './detail';
 import { addCopies, type Copy } from './place';
 import { scatter } from './scatter';
 import { boulder, hewn, join, tube } from './shapes';
@@ -28,11 +29,14 @@ function cards(list: Card[]): BufferGeometry {
     const across = new Vector3(-way.z, 0, way.x).normalize();
     const lift = new Vector3().crossVectors(across, way).normalize();
     across.multiplyScalar(Math.cos(roll)).addScaledVector(lift, Math.sin(roll));
-    const parts = 2;
+    // High detail curls each card downwards at its edges as well as along it.
+    const parts = fine(2);
+    const halves = DETAIL > 1 ? [-1, 0, 1] : [-1, 1];
     const corner = (i: number, side: number) =>
-      root.clone().addScaledVector(way, (long * i) / parts).addScaledVector(across, (side * wide) / 2).add(new Vector3(0, -droop * (i / parts) ** 2, 0));
-    for (let i = 0; i < parts; i++) {
-      for (const [k, side] of [[i, -1], [i, 1], [i + 1, 1], [i, -1], [i + 1, 1], [i + 1, -1]] as const) {
+      root.clone().addScaledVector(way, (long * i) / parts).addScaledVector(across, (side * wide) / 2).add(new Vector3(0, -droop * (i / parts) ** 2 - (DETAIL > 1 ? side * side * wide * 0.13 * (i / parts) : 0), 0));
+    for (let i = 0; i < parts; i++) for (let h = 1; h < halves.length; h++) {
+      const [left, right] = [halves[h - 1]!, halves[h]!];
+      for (const [k, side] of [[i, left], [i, right], [i + 1, right], [i, left], [i + 1, right], [i + 1, left]] as const) {
         const p = corner(k, side);
         at.push(p.x, p.y, p.z);
         uv.push(side / 2 + 0.5, k / parts);

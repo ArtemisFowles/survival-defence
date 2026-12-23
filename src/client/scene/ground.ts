@@ -18,6 +18,7 @@ import {
 import type { Level, Point, Stock } from '../../data/level';
 import { distance, pointAlong, progressAlong } from '../../rules/geometry';
 import { goalOf } from '../../rules/world';
+import { fine } from './detail';
 import { BEYOND, buildForest } from './forest';
 import type { Lamp } from './lamps';
 import { landMaterial, stoneMaterial } from './materials';
@@ -175,7 +176,7 @@ export function buildGround(level: Level): Ground {
 
   // Rough boards under a sagging, patched canvas.
   const board = (size: Triple, n: number, at: Triple, turn: Triple = [0, 0, 0]) => hewn(size, ['#4b3828', '#594330', '#3c2d21', '#63503b'][n % 4]!, at, turn, 0.8);
-  const canvas = new BoxGeometry(80, 1.4, 104, 16, 1, 22);
+  const canvas = new BoxGeometry(80, 1.4, 104, fine(16), 1, fine(22));
   const sheet = canvas.getAttribute('position');
   for (let i = 0; i < sheet.count; i++) {
     const [x, y, z] = [sheet.getX(i), sheet.getY(i), sheet.getZ(i)];

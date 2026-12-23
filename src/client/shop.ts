@@ -19,7 +19,7 @@ const DESCRIBE: { [K in keyof Required<ItemStats>]: (n: number) => string } = {
   manaPerSecond: (n) => `+${n} mana a second`,
   lifeSteal: (n) => `${Math.round(n * 100)}% of attack damage heals you`,
   abilityPower: (n) => `${percent(n)} ability damage`,
-  cooldownReduction: (n) => `Abilities ready ${Math.round(n * 100)}% sooner`,
+  cooldownReduction: (n) => `abilities ready ${Math.round(n * 100)}% sooner`,
 };
 
 export function describeItem(id: ItemId): string {

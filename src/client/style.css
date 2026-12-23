@@ -563,19 +563,20 @@ kbd {
   pointer-events: none;
 }
 .sell {
+  width: 46px;
+  white-space: normal;
   position: absolute;
   bottom: calc(100% + 4px);
   left: 50%;
   z-index: 1;
   min-height: 28px;
-  padding: 0 6px;
+  padding: 3px 0;
   translate: -50%;
   border: 0;
   border-radius: 5px;
   background: #c4913a;
   color: #1d1705;
   font: 13px/1 var(--text);
-  white-space: nowrap;
   cursor: pointer;
 }
 .sell[hidden] {
@@ -1063,4 +1064,12 @@ main:has(#end:not([hidden])) ~ footer {
 }
 .slot.working > button:first-child {
   box-shadow: 0 0 0 1px #000, 0 0 0 3px #b98cff, 0 0 12px #a35cff;
+}
+#ready {
+  margin: 0;
+  color: var(--dim);
+  text-align: center;
+}
+#ready[hidden] {
+  display: none;
 }

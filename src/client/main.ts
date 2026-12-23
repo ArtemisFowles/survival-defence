@@ -35,6 +35,7 @@ const ui = {
   manaText: element('mana-text'),
   hint: element('hint'),
   choose: element('choose'),
+  ready: element('ready'),
   healthFill: element('health-fill'),
   healthText: element('health-text'),
   experienceFill: element('experience-fill'),
@@ -135,14 +136,27 @@ element('minimap').addEventListener('pointerdown', (e) => {
 
 // Shaping the figures takes a few seconds in all, so it is done one at a time while the player reads.
 const gettingReady: (() => void)[] = [];
+let jobs = 0;
+/** The hero picked before everything was ready. */
+let wanted: HeroTypeId | null = null;
 function getReady(): void {
   gettingReady.shift()?.();
+  showReady();
   if (gettingReady.length > 0) setTimeout(getReady, 30);
+  else if (wanted) startGame(wanted);
+}
+
+function showReady(): void {
+  const percent = Math.floor((1 - gettingReady.length / jobs) * 100);
+  setText(ui.ready, `${wanted ? `Starting as ${HEROES[wanted].name} when the figures are ready` : 'Getting the figures ready'}: ${percent}%`);
+  ui.ready.hidden = gettingReady.length === 0;
 }
 
 buildHeroChoice(element('heroes'), (canvas, type) => gettingReady.push(() => renderer.portrait(canvas, type)), startGame);
 // Drawn once behind the choice screen, which gets everything else ready.
 gettingReady.push(() => draw(0), ...MODEL_IDS.filter((id) => !(id in HEROES) && id !== 'helper').map((id) => () => prepare(id, 'plain')));
+jobs = gettingReady.length;
+showReady();
 setTimeout(getReady, 60);
 abilityBar.build(myHero().type);
 
@@ -152,6 +166,10 @@ ui.restart.addEventListener('click', () => {
 });
 
 function startGame(type: HeroTypeId): void {
+  wanted = type;
+  // Starting sooner would make the game stop and start while figures are made.
+  if (gettingReady.length > 0) return showReady();
+  wanted = null;
   world = createWorld(Date.now(), undefined, undefined, type);
   renderer.reset();
   abilityBar.build(type);

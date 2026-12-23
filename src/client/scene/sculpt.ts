@@ -10,6 +10,7 @@ import {
   Shape,
   Vector3,
 } from 'three';
+import { DETAIL, fine, FINER } from './detail';
 import { noise, scatter } from './scatter';
 import type { Triple } from './shapes';
 import type { Joints } from './skeletons';
@@ -174,7 +175,7 @@ export class Sculpture<J extends string> {
 
   /** A small, perfectly smooth ball, for eyes and gems. */
   bead(at: Triple, radii: Triple | number): this {
-    const g = new IcosahedronGeometry(1, 3);
+    const g = new IcosahedronGeometry(1, fine(4) - 1);
     g.deleteAttribute('uv');
     return this.fix(g.scale(...(typeof radii === 'number' ? ([radii, radii, radii] as const) : radii)), at);
   }
@@ -498,7 +499,18 @@ export interface Station {
 }
 
 /** A skin stretched over cross-sections along a line: horns, blades, hafts, claws. */
-export function loft(stations: Station[], sides = 10, sharp = false): BufferGeometry {
+export function loft(corners: Station[], edges = 10, sharp = false): BufferGeometry {
+  // In high detail there are more cross-sections, and they are rounder unless meant to have edges.
+  const steps = Math.round(FINER);
+  const stations = corners.flatMap((s, i) => {
+    const next = corners[i + 1];
+    if (!next) return [s];
+    return Array.from({ length: steps }, (_, k) => {
+      const mix = (a: number, b: number) => a + ((b - a) * k) / steps;
+      return { at: s.at.map((v, c) => mix(v, next.at[c]!)) as Triple, w: mix(s.w, next.w), h: mix(s.h ?? s.w, next.h ?? next.w) };
+    });
+  });
+  const sides = sharp ? edges * steps : fine(edges);
   const rows = stations.map(({ at }) => new Vector3(...at));
   const place: number[] = [];
   const side = new Vector3();
@@ -510,7 +522,19 @@ export function loft(stations: Station[], sides = 10, sharp = false): BufferGeom
     const rise = new Vector3().crossVectors(side, way);
     for (let k = 0; k <= sides; k++) {
       const angle = (k / sides) * Math.PI * 2;
-      const p = rows[i]!.clone().addScaledVector(side, Math.cos(angle) * w).addScaledVector(rise, Math.sin(angle) * h);
+      let [out, over] = [Math.cos(angle), Math.sin(angle)];
+      if (sharp) {
+        // Straight from one edge to the next.
+        const [from, part] = [Math.floor(k / steps), (k % steps) / steps];
+        const [a, b] = [(from / edges) * Math.PI * 2, ((from + 1) / edges) * Math.PI * 2];
+        out = Math.cos(a) + (Math.cos(b) - Math.cos(a)) * part;
+        over = Math.sin(a) + (Math.sin(b) - Math.sin(a)) * part;
+      } else if (DETAIL > 1) {
+        const rough = 1 + (noise(rows[i]!.x * 0.9 + (k % sides) * 0.8, rows[i]!.y * 0.9, rows[i]!.z * 0.9) - 0.5) * 0.12;
+        out *= rough;
+        over *= rough;
+      }
+      const p = rows[i]!.clone().addScaledVector(side, out * w).addScaledVector(rise, over * h);
       place.push(p.x, p.y, p.z);
     }
   });
@@ -560,7 +584,7 @@ function outward(g: BufferGeometry): BufferGeometry {
 export function plate(outline: [number, number][], thick: number, bevel = 0.5): BufferGeometry {
   const shape = new Shape();
   outline.forEach(([x, y], i) => (i ? shape.lineTo(x, y) : shape.moveTo(x, y)));
-  const g = new ExtrudeGeometry(shape, { depth: Math.max(0.01, thick - bevel * 2), bevelEnabled: true, bevelSize: bevel * 1.8, bevelThickness: bevel, bevelOffset: -bevel * 1.8, bevelSegments: 1, steps: 1 });
+  const g = new ExtrudeGeometry(shape, { depth: Math.max(0.01, thick - bevel * 2), bevelEnabled: true, bevelSize: bevel * 1.8, bevelThickness: bevel, bevelOffset: -bevel * 1.8, bevelSegments: Math.round(DETAIL), steps: 1 });
   g.translate(0, 0, -thick / 2 + bevel);
   g.deleteAttribute('uv');
   return g;
@@ -585,7 +609,7 @@ export interface Cloth {
 
 /** A hanging sheet with folds, facing back along -x, from the origin down. */
 export function cloth({ top, bottom, long, folds, deep, torn = 0, wrap = 0, seed = 1, flare = 0 }: Cloth): BufferGeometry {
-  const [across, down] = [folds * 6 + 2, 22];
+  const [across, down] = [fine(folds * 6 + 2), fine(22)];
   const place: number[] = [];
   const shade: number[] = [];
   const index: number[] = [];
@@ -593,7 +617,7 @@ export function cloth({ top, bottom, long, folds, deep, torn = 0, wrap = 0, seed
     const first = place.length / 3;
     for (let j = 0; j <= down; j++) for (let i = 0; i <= across; i++) {
       const [u, v] = [(i / across) * 2 - 1, j / down];
-      const wave = Math.sin(u * folds * Math.PI + seed + Math.sin(v * 3 + seed) * 0.7) + noise(u * 4 + seed, v * 3, seed) - 0.5;
+      const wave = Math.sin(u * folds * Math.PI + seed + Math.sin(v * 3 + seed) * 0.7) + noise(u * 4 + seed, v * 3, seed) - 0.5 + (DETAIL > 1 ? (noise(u * folds * 5, v * 9 + seed, seed) - 0.5) * 0.4 : 0);
       const half = top + (bottom - top) * v ** 0.8;
       const end = 1 - torn * (0.35 * noise(u * folds * 1.6 + 9, seed, 0) + 0.65 * noise(u * folds * 5, seed, 3)) * v ** 3;
       const fold = wave * deep * (0.25 + v * 0.75);
@@ -629,7 +653,9 @@ export function cloth({ top, bottom, long, folds, deep, torn = 0, wrap = 0, seed
 }
 
 /** Many small tapering points over a rounded lump: fur, hair, feathers or, when `wide`, leaves. */
-export function tufts(centre: Triple, radii: Triple, count: number, long: number, thick: number, { hang = 0.8, wide = 1, from = -1, seed = 3 } = {}): BufferGeometry {
+export function tufts(centre: Triple, radii: Triple, tufty: number, long: number, thickness: number, { hang = 0.8, wide = 1, from = -1, seed = 3 } = {}): BufferGeometry {
+  // High detail has more and finer strands.
+  const [count, thick] = [Math.round(tufty * DETAIL), thickness / DETAIL ** 0.4];
   const place: number[] = [];
   const normals: number[] = [];
   const shade: number[] = [];

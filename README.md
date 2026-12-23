@@ -18,6 +18,7 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
     npm run dev      # play, reloading as the code changes
     npm test         # test the rules
     npm run build    # make dist/index.html, a single playable file
+    npm run build:high # the same game with five times the triangles, in dist-high/
 
 ## Controls
 
@@ -28,7 +29,7 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 | X, then left-click | Move, attacking anything met on the way |
 | Q, E, F, R | Use an ability. Some then need a left-click to choose where |
 | Shift + Q, E, F or R | Spend a skill point on that ability |
-| 1 to 6 | Use the item in that slot |
+| 1 to 6 | Use the item in that slot, or make its on-hit effect the working one |
 | B | Open or close the shop |
 | Space | Teleport, when standing on a pad |
 | Tab | Switch Q, E, F and R between the hero and its helper. Movement stays with the hero |
@@ -68,10 +69,18 @@ or the minimap. While the hero is dead, the ability keys belong to the helper.
 Fifty waves, 50 lives, one life lost per monster that gets through. A new wave
 starts 20 seconds after the last monster of the one before has appeared,
 whether or not it has been dealt with. Odd waves come from the left and go round
-the right of the loop; even waves come from the right and go round the left. Kills give gold, to spend at the shop beside the goal, and
+the right of the loop; even waves come from the right and go round the left. Kills give gold, to spend at the shop beside the goal or, for
+about ten times the strength at twelve times the price, at the grand shop down the path left of the long corridor, and
 experience. A new level adds to all three attributes, refills both bars and gives
 a skill point. Otherwise only abilities and items that say so will heal. Time away after
 death grows by a second with each level.
+
+Some items have an **on-hit effect**: healing from the damage, slowing, a chance of chain
+lightning, or a chance to make a monster take more damage from everything. Only one works at a
+time, whatever a hero carries: the first, unless the player picks another. Items that shorten
+cooldowns add up, to 60% at most.
+
+The **Dev menu**, top right, gives gold and levels and starts any wave, for trying out the later game.
 
 ## How monsters behave
 
@@ -91,7 +100,7 @@ walled and units block each other.
 ## Where things are
 
 - `src/data/`: every balance number. `units.ts` has heroes and monsters, `attributes.ts` what each attribute is worth,
-  `abilities.ts` what each ability does, `items.ts` what the shop sells, `helper.ts` the helper's spells, `summons.ts` guards and treants,
+  `abilities.ts` what each ability does, `items.ts` what each shop sells, `helper.ts` the helper's spells, `summons.ts` guards and treants,
   `waves.ts` the waves and their timing, `level.ts` the map, path and lives,
   `levelling.ts` the experience needed for each level.
 - `src/rules/`: the game itself. Runs at 30 ticks a second with no screen.

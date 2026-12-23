@@ -1,13 +1,14 @@
 {
   "name": "survival-defence",
   "private": true,
-  "version": "0.10.0",
+  "version": "0.11.0",
   "type": "module",
   "scripts": {
     "dev": "vite --open",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit && vite build"
+    "build": "tsc --noEmit && vite build",
+    "build:high": "tsc --noEmit && VITE_DETAIL=5 vite build --outDir dist-high"
   },
   "devDependencies": {
     "@fontsource/alegreya-sans": "^5.3.1",
