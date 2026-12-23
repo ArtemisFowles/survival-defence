@@ -10,6 +10,9 @@ attributes, 3D, twelve heroes, seven kinds of monster and fifty waves. The rival
 Each finished stage is one file in [`builds/`](builds). Download it and open it
 in a browser. Nothing to install.
 
+The latest version is at <https://artemisfowles.github.io/survival-defence/>, rebuilt after every push
+to `main` by [`pages.yml`](.github/workflows/pages.yml).
+
 ## Run from source
 
 Needs [Node.js](https://nodejs.org) 22 or newer.
