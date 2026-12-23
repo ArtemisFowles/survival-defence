@@ -7,6 +7,34 @@ import { bough, fern, grass, patches, paving, rock, soil, timber } from './textu
 
 type Shader = WebGLProgramParametersWithUniforms;
 
+let light = false;
+const dressed = new Set<MeshStandardMaterial>();
+
+/** On slower computers surfaces do with fewer layers, and only a rough idea of the sky. */
+export function lighten(on: boolean): void {
+  if (light === on) return;
+  light = on;
+  for (const material of dressed) dress(material);
+}
+
+function dress<M extends MeshStandardMaterial>(material: M): M {
+  const { LIGHT: _, ...others } = material.defines ?? {};
+  material.defines = light ? { ...others, LIGHT: '' } : others;
+  material.needsUpdate = true;
+  dressed.add(material);
+  material.addEventListener('dispose', () => dressed.delete(material));
+  return material;
+}
+
+const LIGHTER_SKY = `
+  #ifdef LIGHT
+    vec3 sky = getIBLIrradiance(geometryNormal);
+    irradiance += sky;
+    radiance += sky / PI;
+  #else
+    #include <lights_fragment_maps>
+  #endif`;
+
 const swap = (code: string, part: string, by: string) => code.replace(`#include <${part}>`, by);
 
 /** Passes each point's place and direction in the world on to the fragment shader. */
@@ -26,6 +54,7 @@ function addWorld(shader: Shader): void {
     vWorldUp = normalize(mat3(modelMatrix) * worldUp);`,
   );
   shader.fragmentShader = swap(shader.fragmentShader, 'common', '#include <common>\nvarying vec3 vWorldAt;\nvarying vec3 vWorldUp;');
+  shader.fragmentShader = swap(shader.fragmentShader, 'lights_fragment_maps', LIGHTER_SKY);
 }
 
 /** Time in seconds, shared by everything that moves by itself. */
@@ -65,7 +94,7 @@ export function stoneMaterial(moss = 0.4, foot = 0.35): MeshStandardMaterial {
       roughnessFactor = mix(mix(roughnessFactor + 0.12, 0.2, wet * smoothstep(0.3, 0.9, vWorldUp.y) * 0.85), 0.88, moss);`);
     shader.fragmentShader = code;
   };
-  return material;
+  return dress(material);
 }
 
 export function timberMaterial(): MeshStandardMaterial {
@@ -79,7 +108,7 @@ export function timberMaterial(): MeshStandardMaterial {
       '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.4, 1.0, smoothstep(-2.0, 18.0, vWorldAt.y));',
     );
   };
-  return material;
+  return dress(material);
 }
 
 /** Pictures of leaves on flat cards. */
@@ -100,7 +129,7 @@ export function leafMaterial(kind: 'bough' | 'fern' | 'grass'): MeshStandardMate
       `#include <color_fragment>\ndiffuseColor.rgb *= mix(0.3, 1.0, smoothstep(0.0, ${kind === 'bough' ? '95.0' : '9.0'}, vWorldAt.y));`,
     );
   };
-  return material;
+  return dress(material);
 }
 
 /** Skin, cloth, leather, metal and so on, each point of a figure saying which it is and how it shines. */
@@ -108,7 +137,7 @@ export function figureMaterial(): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, envMapIntensity: 2.1 });
   patchy();
   material.onBeforeCompile = figureShader;
-  return material;
+  return dress(material);
 }
 
 // One function for all, so they share one compiled shader.
@@ -336,12 +365,17 @@ export function landMaterial(ways: Texture, origin: Vector2, extent: Vector2): M
       vec4 big = texture2D(patchMap, at / 1150.0);
       vec4 mid = texture2D(patchMap, at / 260.0);
       // The same stones laid twice, at an angle and a scale of their own, in patches, so no eye finds the repeat.
+      #ifdef LIGHT
+      vec4 sc = texture2D(stoneColour, at / 200.0);
+      vec3 sr = texture2D(stoneRelief, at / 200.0).xyw;
+      #else
       vec2 there2 = mat2(0.0, -1.0, 1.0, 0.0) * at / 223.0 + 0.37;
       float other = step(0.5, texture2D(patchMap, at / 830.0 + 0.21).a * 0.8 + mid.r * 0.2);
       vec4 sc = mix(texture2D(stoneColour, at / 200.0), texture2D(stoneColour, there2), other);
       vec3 sr = mix(texture2D(stoneRelief, at / 200.0).xyw, texture2D(stoneRelief, there2).xyw, other);
       vec2 turned = sr.xy * 2.0 - 1.0;
       sr.xy = mix(sr.xy, vec2(turned.y, -turned.x) * 0.5 + 0.5, other);
+      #endif
       vec4 ec = texture2D(earthColour, at / 390.0);
       vec3 er = texture2D(earthRelief, at / 390.0).xyw;
       vec4 tiny = texture2D(patchMap, at / 61.0);
@@ -381,8 +415,11 @@ export function landMaterial(ways: Texture, origin: Vector2, extent: Vector2): M
       float slick = damp * smoothstep(0.42, 0.62, sc.a) * paved;
       landRough = mix(landRough, 0.15 + tiny.g * 0.08, max(slick * 0.9, shore * (1.0 - crevice) * 0.75));
       landRough = mix(landRough, 0.09, landWater);
-      vec2 rings = (ripple(at, 34.0) + ripple(at + 19.0, 47.0)) * 0.24
-        + (texture2D(patchMap, at / 44.0 + clock * vec2(0.031, 0.017)).rg - 0.5) * 0.09;
+      vec2 rings = vec2(0.0);
+      #ifndef LIGHT
+      rings = (ripple(at, 34.0) + ripple(at + 19.0, 47.0)) * 0.24;
+      #endif
+      rings += (texture2D(patchMap, at / 44.0 + clock * vec2(0.031, 0.017)).rg - 0.5) * 0.09;
       slope = mix(slope * mix(1.0, 0.75, shore), rings, landWater);
       landSheen = max(landWater, (1.0 - smoothstep(0.2, 0.62, landRough)) * 0.3 * onPath);
       landUp = normalize(vec3(slope.x, sqrt(max(0.05, 1.0 - dot(slope, slope))), slope.y));
@@ -419,5 +456,5 @@ export function landMaterial(ways: Texture, origin: Vector2, extent: Vector2): M
     code = swap(code, 'aomap_fragment', 'reflectedLight.indirectDiffuse *= landShade;\nreflectedLight.indirectSpecular *= landShade;\nreflectedLight.directSpecular *= 1.0 + 2.6 * landSheen;');
     shader.fragmentShader = code;
   };
-  return material;
+  return dress(material);
 }

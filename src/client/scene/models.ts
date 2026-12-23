@@ -1,5 +1,6 @@
 import { Bone, Group, Skeleton, SkinnedMesh, Sphere, Vector3, type BufferGeometry, type Matrix4, type MeshStandardMaterial, type Object3D } from 'three';
 import { FINER } from './detail';
+import { fewer } from './fewer';
 import { figureMaterial } from './materials';
 import * as monsters from './monsters';
 import * as people from './people';
@@ -61,10 +62,11 @@ const MAKERS = {
 export type ModelId = keyof typeof MAKERS;
 export const MODEL_IDS = Object.keys(MAKERS) as ModelId[];
 
-/** Fine is for the few on screen that matter most, and plain for crowds and slower computers. */
-export type Detail = 'fine' | 'plain';
+/** Fine is for the few on screen that matter most, plain for crowds, and coarse for slower computers. */
+export type Detail = 'fine' | 'plain' | 'coarse';
 /** About how far apart the points of a figure's skin are, on the map. */
-const CELL: Record<Detail, number> = { fine: 0.62, plain: 1.15 };
+const CELL: Record<Exclude<Detail, 'coarse'>, number> = { fine: 0.62, plain: 1.15 };
+const COARSE = 2.6;
 
 interface Skin {
   geometry: BufferGeometry;
@@ -85,9 +87,14 @@ function modelOf(id: ModelId): Model {
 export function prepare(id: ModelId, detail: Detail): Skin {
   const key = `${id} ${detail}`;
   let skin = skins.get(key);
+  if (!skin && detail === 'coarse') {
+    const { geometry, inverses } = prepare(id, 'plain');
+    skin = { geometry: fewer(geometry, COARSE / Math.min(1, modelOf(id).scale)), inverses };
+    skins.set(key, skin);
+  }
   if (!skin) {
     const model = modelOf(id);
-    const { geometry, rest } = model.sculpture.build(CELL[detail] / Math.min(1, model.scale) / FINER);
+    const { geometry, rest } = model.sculpture.build(CELL[detail as 'plain'] / Math.min(1, model.scale) / FINER);
     skin = { geometry, inverses: rest.map((m) => m.clone().invert()) };
     skins.set(key, skin);
   }
@@ -101,10 +108,12 @@ interface Hung<M, J extends string> {
 
 /** One figure in the scene: a skin hung on its own set of joints. */
 export type Puppet = {
+  id: ModelId;
   root: Group;
   /** Its own, so that it can flash or be tinted. */
   material: MeshStandardMaterial;
   height: number;
+  setDetail(detail: Detail): void;
   dispose(): void;
 } & (Hung<Upright, UprightJoint> | Hung<Beast, BeastJoint> | Hung<Spider, SpiderJoint>);
 
@@ -130,7 +139,10 @@ export function makePuppet(id: ModelId, detail: Detail = 'fine'): Puppet {
   root.add(mesh);
   root.scale.setScalar(model.scale);
   return {
-    root, joints, material, model, height: model.tall * model.scale,
+    id, root, joints, material, model, height: model.tall * model.scale,
+    setDetail(to) {
+      mesh.geometry = prepare(id, to).geometry;
+    },
     dispose() {
       root.removeFromParent();
       skeleton.dispose();

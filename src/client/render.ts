@@ -53,10 +53,12 @@ import { AIM, archery, ARROW_LONG, REST } from './scene/archery';
 import { Effects, HALO_LINE, type Spot } from './scene/effects';
 import { buildGround, type Ground } from './scene/ground';
 import { Lamps } from './scene/lamps';
+import { Pace } from './pace';
 import { canvasFor, FilmPass, ShadePass } from './scene/lens';
-import { clock } from './scene/materials';
+import { clock, lighten } from './scene/materials';
 import { Mirror, UNMIRRORED } from './scene/mirror';
-import { makePuppet, type Fighting, type ModelId, type Puppet, type Upright } from './scene/models';
+import { drawLess } from './scene/place';
+import { makePuppet, prepare, type Detail, type Fighting, type ModelId, type Puppet, type Upright } from './scene/models';
 import { GESTURE_SECONDS, pose, type Gesture, type Motion } from './scene/poses';
 import { scatter } from './scene/scatter';
 import type { UprightJoint } from './scene/skeletons';
@@ -135,14 +137,50 @@ const BARS = {
   friend: ['#b3a06a', '#85713f', '#4d4022'],
 } as const satisfies Record<string, Tones>;
 
-/** From the finest drawing to the plainest. */
-const QUALITY = [
-  { sharpness: 1.5, mirror: true, shade: true, bloom: true, shadows: true },
-  { sharpness: 1.1, mirror: true, shade: true, bloom: true, shadows: true },
-  { sharpness: 0.9, mirror: false, shade: true, bloom: true, shadows: true },
-  { sharpness: 0.8, mirror: false, shade: false, bloom: false, shadows: true },
-  { sharpness: 0.6, mirror: false, shade: false, bloom: false, shadows: false },
+interface Quality {
+  /** Dots drawn for each dot of the page, at most. */
+  sharpness: number;
+  /** More than one smooths edges. */
+  samples: number;
+  mirror: boolean;
+  /** Soft dark in corners. The dark under things is there either way. */
+  shade: boolean;
+  bloom: boolean;
+  /** Dots across the shadow map, or none, and how many frames each one serves. */
+  shadows: number;
+  every: number;
+  /** The full shapes, or simpler ones with far fewer faces. */
+  shapes: 'full' | 'simple';
+  /** Whether surfaces are worked out in full. */
+  surfaces: 'full' | 'light';
+  lamps: number;
+  /** Share of the grass and ferns. */
+  growth: number;
+}
+
+/** From the finest to the quickest. Each takes about two thirds of the time of the one before. */
+const QUALITY: Quality[] = [
+  { sharpness: 1.5, samples: 2, mirror: true, shade: true, bloom: true, shadows: 3072, every: 1, shapes: 'full', surfaces: 'full', lamps: 8, growth: 1 },
+  { sharpness: 1.1, samples: 2, mirror: true, shade: true, bloom: true, shadows: 3072, every: 1, shapes: 'full', surfaces: 'full', lamps: 8, growth: 1 },
+  { sharpness: 1, samples: 2, mirror: false, shade: true, bloom: true, shadows: 2048, every: 1, shapes: 'simple', surfaces: 'full', lamps: 8, growth: 0.7 },
+  { sharpness: 0.85, samples: 0, mirror: false, shade: false, bloom: true, shadows: 2048, every: 2, shapes: 'simple', surfaces: 'light', lamps: 4, growth: 0.6 },
+  { sharpness: 0.72, samples: 0, mirror: false, shade: false, bloom: false, shadows: 1536, every: 2, shapes: 'simple', surfaces: 'light', lamps: 4, growth: 0.4 },
+  { sharpness: 0.58, samples: 0, mirror: false, shade: false, bloom: false, shadows: 1024, every: 3, shapes: 'simple', surfaces: 'light', lamps: 3, growth: 0.2 },
+  { sharpness: 0.45, samples: 0, mirror: false, shade: false, bloom: false, shadows: 0, every: 1, shapes: 'simple', surfaces: 'light', lamps: 3, growth: 0 },
+  { sharpness: 0.33, samples: 0, mirror: false, shade: false, bloom: false, shadows: 0, every: 1, shapes: 'simple', surfaces: 'light', lamps: 2, growth: 0 },
 ];
+/** Where to begin on a computer not seen before. */
+const FIRST_STEP = 2;
+const REMEMBERED = 'survival-defence picture';
+
+function lastStep(): number {
+  try {
+    const step = Number(localStorage.getItem(REMEMBERED) ?? FIRST_STEP);
+    return QUALITY[step] ? step : FIRST_STEP;
+  } catch {
+    return FIRST_STEP; // Storage can be turned off.
+  }
+}
 
 export interface AimPreview {
   heroId: number;
@@ -296,11 +334,12 @@ export class Renderer {
   };
   private seconds = 0;
 
-  /** Lowers the detail if frames are slow. Turned off by automated checks. */
-  adaptive = true;
-  /** Steps down from the finest drawing. */
-  private level = 0;
-  private slowness = { last: 0, times: [] as number[] };
+  /** Chooses how finely to draw. */
+  readonly pace = new Pace(QUALITY.length, lastStep());
+  /** What draws the picture, as the browser tells it. */
+  readonly card: string;
+  private lastDrawn = 0;
+  private frames = 0;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -308,7 +347,10 @@ export class Renderer {
     private readonly overlay: HTMLCanvasElement,
   ) {
     this.pen = overlay.getContext('2d')!;
-    this.gl = new WebGLRenderer({ canvas, antialias: false, alpha: true });
+    this.gl = new WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' });
+    const context = this.gl.getContext();
+    const names = context.getExtension('WEBGL_debug_renderer_info');
+    this.card = String(context.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : context.RENDERER));
     this.gl.shadowMap.enabled = true;
     this.gl.shadowMap.type = PCFShadowMap;
     const { scene, sun } = this;
@@ -327,13 +369,13 @@ export class Renderer {
     this.composer.addPass(this.shade);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new FilmPass());
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(3072, 3072);
+    sun.shadow.autoUpdate = false;
     Object.assign(sun.shadow.camera, { left: -680, right: 680, top: 680, bottom: -680, near: 100, far: 2100 });
     sun.shadow.normalBias = 1.5;
     for (const mesh of Object.values(this.aim)) scene.add(mesh);
     this.helper = this.makeFigure('helper', { x: 0, y: 0 }, Math.PI / 2);
     scene.add(this.helper.puppet.root);
+    this.setQuality();
   }
 
   // --- From the screen to the map ---
@@ -631,9 +673,8 @@ export class Renderer {
     this.lamps.update(hero, this.seconds, dt);
     this.rain.follow(hero);
     clock.value = this.seconds;
-    const { bloom, shade, mirror } = QUALITY[this.level]!;
-    this.bloom.enabled = bloom;
-    this.shade.enabled = shade;
+    const { mirror, every } = this.quality;
+    if (this.frames++ % every === 0) this.sun.shadow.needsUpdate = true;
     this.mirror.draw(this.gl, this.scene, this.camera, mirror);
     this.composer.render();
     this.drawOverlay(world, alpha, dt);
@@ -644,12 +685,13 @@ export class Renderer {
     if (this.ground) this.scene.remove(this.ground.group);
     this.ground = { ...buildGround(level), level };
     this.scene.add(this.ground.group);
+    drawLess(this.ground.group, this.quality.shapes === 'simple', this.quality.growth);
     this.lamps.set(this.ground.lamps);
   }
 
   private fitToWindow(): void {
     const { clientWidth: w, clientHeight: h } = this.canvas;
-    const ratio = Math.min(QUALITY[this.level]!.sharpness, window.devicePixelRatio || 1);
+    const ratio = Math.min(this.quality.sharpness, window.devicePixelRatio || 1);
     const size = this.gl.getSize(new Vector2());
     if (size.x !== w || size.y !== h || this.gl.getPixelRatio() !== ratio) {
       this.gl.setPixelRatio(ratio);
@@ -659,7 +701,7 @@ export class Renderer {
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
     }
-    const sharp = window.devicePixelRatio || 1;
+    const sharp = Math.min(window.devicePixelRatio || 1, this.quality.sharpness < 0.8 ? 1 : 2);
     const { overlay } = this;
     if (overlay.width !== Math.round(w * sharp) || overlay.height !== Math.round(h * sharp)) {
       overlay.width = Math.round(w * sharp);
@@ -691,9 +733,14 @@ export class Renderer {
     sun.position.copy(sun.target.position).add(new Vector3(...MOON));
   }
 
-  private makeFigure(id: ModelId, at: Point, facing: number): Figure {
+  private detailOf(id: ModelId): Detail {
     // Heroes are few and watched closely. Everything else comes in crowds.
-    const puppet = makePuppet(id, id in HEROES || id === 'helper' ? 'fine' : 'plain');
+    const close = id in HEROES || id === 'helper';
+    return this.quality.shapes === 'simple' ? (close ? 'plain' : 'coarse') : close ? 'fine' : 'plain';
+  }
+
+  private makeFigure(id: ModelId, at: Point, facing: number): Figure {
+    const puppet = makePuppet(id, this.detailOf(id));
     const shadow = new Mesh(SHEET, this.underfoot);
     shadow.position.y = 0.9 / puppet.model.scale;
     const wide = { upright: [23, 23], beast: [40, 23], spider: [38, 34] }[puppet.model.body];
@@ -1160,22 +1207,55 @@ export class Renderer {
   }
 
   /** Gives up sharpness, then reflections, then glow, then shadows, on a computer that cannot keep up. */
+  private get quality(): Quality {
+    return QUALITY[this.pace.step]!;
+  }
+
   private watchSpeed(): void {
-    const watch = this.slowness;
     const now = performance.now();
-    const took = now - watch.last;
-    watch.last = now;
-    // A gap this long means the window was hidden.
-    if (!this.adaptive || took > 3000) return void (watch.times = []);
-    watch.times.push(took);
-    // Judged by the middle one, so that a hitch or two counts for nothing, and soon when it is very slow.
-    const total = watch.times.reduce((a, b) => a + b, 0);
-    if (watch.times.length < 90 && (total < 2500 || watch.times.length < 5)) return;
-    const usual = watch.times.sort((a, b) => a - b)[watch.times.length >> 1]!;
-    watch.times = [];
-    if (usual < 28) return;
-    this.level = Math.min(QUALITY.length - 1, this.level + (usual > 70 ? 2 : 1));
-    this.sun.castShadow = QUALITY[this.level]!.shadows;
+    const took = now - this.lastDrawn;
+    this.lastDrawn = now;
+    if (this.pace.frame(took)) this.setQuality();
+  }
+
+  /** Draws more finely or more simply by hand, or goes back to choosing by speed. */
+  choosePicture(way: 'finer' | 'simpler' | 'automatic'): void {
+    this.pace.automatic = way === 'automatic';
+    if (way !== 'automatic' && this.pace.go(this.pace.step + (way === 'finer' ? -1 : 1))) this.setQuality();
+  }
+
+  private setQuality(): void {
+    const { samples, shade, bloom, shadows, shapes, surfaces, lamps, growth } = this.quality;
+    this.shade.enabled = shade;
+    this.bloom.enabled = bloom;
+    for (const target of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      if (target.samples === samples) continue;
+      target.samples = samples;
+      target.dispose();
+    }
+    const { sun } = this;
+    sun.castShadow = shadows > 0;
+    if (shadows > 0 && sun.shadow.mapSize.x !== shadows) {
+      sun.shadow.mapSize.set(shadows, shadows);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
+    this.frames = 0;
+    this.lamps.limit(lamps);
+    lighten(surfaces === 'light');
+    if (this.ground) drawLess(this.ground.group, shapes === 'simple', growth);
+    for (const { puppet } of [this.helper, ...this.figures.values(), ...this.fallen.map((f) => f.figure)]) puppet.setDetail(this.detailOf(puppet.id));
+    try {
+      localStorage.setItem(REMEMBERED, String(this.pace.step));
+    } catch {
+      // Then it is worked out again next time.
+    }
+  }
+
+  /** Gets a figure's shapes ready, both the one to be used now and the one for if that changes. */
+  prepare(id: ModelId): void {
+    prepare(id, 'plain');
+    prepare(id, 'coarse');
   }
 
   /** Draws a hero on the choice screen. */

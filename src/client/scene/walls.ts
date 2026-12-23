@@ -4,7 +4,7 @@ import { distance, pointAlong } from '../../rules/geometry';
 import { iron, stoneMaterial, timberMaterial } from './materials';
 import { addCopies, type Copy } from './place';
 import { scatter } from './scatter';
-import { box, brick, cone, hewn, hoop, join, tube, type Triple } from './shapes';
+import { box, brick, cone, hewn, hoop, join, simply, tube, type Triple } from './shapes';
 
 // Battlements along both sides of every path, made of a few kinds of segment
 // between stone pillars, some of which carry a brazier.
@@ -268,13 +268,14 @@ export function buildWalls(group: Group, level: Level, stretches: { a: Point; b:
   const stone = stoneMaterial();
   const bare = stoneMaterial(0.3, 0.8);
   const wood = timberMaterial();
+  const simpler = simply(segments);
   segments().forEach((segment, kind) => {
     const copies = parts.filter((p) => p.kind === kind);
-    addCopies(group, segment.stone, stone, copies, false);
+    addCopies(group, segment.stone, stone, copies, false, { shape: simpler[kind]!.stone });
     addCopies(group, SHADOWS[kind]!, SHADOW_ONLY, copies, true);
-    if (segment.wood) addCopies(group, segment.wood, wood, copies, true);
+    if (segment.wood) addCopies(group, segment.wood, wood, copies, true, { shape: simpler[kind]!.wood });
   });
-  addCopies(group, pillar(), stone, pillars.map((p) => ({ ...p, turn: Math.floor(scatter(p.x + p.y) * 4) * (Math.PI / 2) })), false);
+  addCopies(group, pillar(), stone, pillars.map((p) => ({ ...p, turn: Math.floor(scatter(p.x + p.y) * 4) * (Math.PI / 2) })), false, { shape: simply(pillar) });
   addCopies(group, join(box([27, PILLAR_HEIGHT, 27], '#ffffff', [0, PILLAR_HEIGHT / 2, 0]), box([32, 6, 32], '#ffffff', [0, PILLAR_HEIGHT - 1, 0])), SHADOW_ONLY, pillars, true);
 
   // Fires where walls meet, well spread out, and never right beside the stall.
@@ -289,7 +290,8 @@ export function buildWalls(group: Group, level: Level, stretches: { a: Point; b:
   };
   fires.splice(0, fires.length, ...fires.map(inward));
   addCopies(group, brazier(), iron(), fires, true);
-  addCopies(group, join(...['#80837f', '#717470', '#898b85'].map((colour, i) => hewn([6.9, 5, 5.4], colour, [(i - 1) * 7.4, 0.9, 0], [0, (i - 1) * 0.03, 0], 0.55))), bare, kerbs, false);
+  const kerb = () => join(...['#80837f', '#717470', '#898b85'].map((colour, i) => hewn([6.9, 5, 5.4], colour, [(i - 1) * 7.4, 0.9, 0], [0, (i - 1) * 0.03, 0], 0.55)));
+  addCopies(group, kerb(), bare, kerbs, false, { shape: simply(kerb) });
 
   const spikes: Copy[] = [];
   for (const { x, y, turn = 0, kind } of parts) {
@@ -299,7 +301,7 @@ export function buildWalls(group: Group, level: Level, stretches: { a: Point; b:
     const away = [-1, 1].map((s) => ({ x: x + Math.sin(turn) * 38 * s, y: y + Math.cos(turn) * 38 * s })).find((p) => toPath(p) > reach + 30);
     if (away) spikes.push({ ...away, turn: turn + (n - 0.93) * 3 });
   }
-  addCopies(group, barricade(), wood, spikes, true);
+  addCopies(group, barricade(), wood, spikes, true, { shape: simply(barricade) });
   const standing: Copy[] = [
     ...spikes.map((p) => ({ ...p, size: 34, long: 1.5 })),
     ...fires.map((p) => ({ ...p, size: 17 })),

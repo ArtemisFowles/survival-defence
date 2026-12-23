@@ -1,5 +1,6 @@
 import type { Command, World } from '../rules/world';
 import { make, setText } from './panel';
+import type { Renderer } from './render';
 
 type Send = (command: Command) => void;
 
@@ -10,10 +11,13 @@ const LEVELS = [1, 5, 20];
 export class TestMenu {
   private readonly wave: HTMLInputElement;
   private readonly most: HTMLElement;
+  private readonly body: HTMLElement;
+  private readonly picture: HTMLElement;
 
-  constructor(root: HTMLElement, heroId: number, send: Send) {
+  constructor(root: HTMLElement, heroId: number, send: Send, private readonly renderer: Renderer) {
     const open = make('button', 'open', root, 'Dev menu');
     const body = make('div', 'body', root);
+    this.body = body;
     const show = (on: boolean) => {
       body.hidden = !on;
       open.setAttribute('aria-expanded', String(on));
@@ -59,9 +63,24 @@ export class TestMenu {
       if (e.key === 'Escape') this.wave.blur();
     });
     make('p', '', body, 'Starting a wave clears the monsters now on the map.');
+
+    const drawing = make('div', 'line', body);
+    make('span', '', drawing, 'Picture');
+    for (const [name, way] of [['Automatic', 'automatic'], ['Finer', 'finer'], ['Simpler', 'simpler']] as const) {
+      const button = make('button', '', drawing, name);
+      button.addEventListener('click', () => {
+        button.blur();
+        renderer.choosePicture(way);
+      });
+    }
+    this.picture = make('p', '', body);
   }
 
   update(world: World): void {
+    if (this.body.hidden) return;
+    const { pace, card } = this.renderer;
+    const alone = /swiftshader|llvmpipe|basic render|software/i.test(card) ? ' The browser is drawing without a graphics card: turn on hardware acceleration in its settings.' : '';
+    setText(this.picture, `${Math.round(pace.rate)} frames a second. Step ${pace.step + 1} of ${pace.steps}, ${pace.automatic ? 'automatic' : 'chosen by hand'}. ${card}.${alone}`);
     this.wave.max = String(world.waves.length);
     setText(this.most, `of ${world.waves.length}`);
   }

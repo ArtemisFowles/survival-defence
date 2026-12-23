@@ -131,8 +131,20 @@ function rounded(size: Triple, at: Triple, rough: number): BufferGeometry {
   return g;
 }
 
+let simple = false;
+/** Makes something from as few faces as will do, for slower computers. */
+export function simply<T>(make: () => T): T {
+  simple = true;
+  try {
+    return make();
+  } finally {
+    simple = false;
+  }
+}
+
 /** A block or plank with worn edges, and nothing quite true. */
 export function hewn(size: Triple, colour: string, at: Triple = NONE, turn: Triple = NONE, rough = 1.2): BufferGeometry {
+  if (simple) return finish(new BoxGeometry(size[0] - 0.4, size[1] - 0.2, size[2] - 0.4), colour, at, turn, SAME);
   if (DETAIL > 1) return finish(smoothed(rounded(size, at, rough)), colour, at, turn, SAME);
   const g = new BoxGeometry(2, 2, 2, 3, 3, 3);
   const p = g.getAttribute('position');
@@ -168,7 +180,9 @@ export function brick([wide, tall, deep]: Triple, colour: string, at: Triple, tu
   const points: number[] = [];
   const quad = (...q: number[][]) => [0, 1, 2, 0, 2, 3].forEach((k) => points.push(...q[k]!));
   quad(face[0]!, face[1]!, face[2]!, face[3]!);
-  for (let i = 0; i < 4; i++) {
+  // From above, only the face and the top are ever seen.
+  if (simple) quad(face[3]!, face[2]!, root[2]!, root[3]!);
+  for (let i = 0; i < 4 && !simple; i++) {
     const j = (i + 1) % 4;
     quad(rim[i]!, rim[j]!, face[j]!, face[i]!);
     if (i > 0) quad(root[i]!, root[j]!, rim[j]!, rim[i]!);

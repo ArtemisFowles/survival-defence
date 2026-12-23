@@ -14,7 +14,7 @@ import { Input, type Caster } from './input';
 import { Minimap } from './minimap';
 import { AbilityBar, AttributePanel, buildHeroChoice, setText } from './panel';
 import { Renderer, type AimPreview } from './render';
-import { MODEL_IDS, prepare } from './scene/models';
+import { MODEL_IDS } from './scene/models';
 import { ItemBar, ShopPanel } from './shop';
 import { TestMenu } from './testmenu';
 
@@ -54,7 +54,7 @@ let world = createWorld(Date.now());
 const renderer = startRenderer();
 const minimap = new Minimap(element('minimap') as HTMLCanvasElement);
 const shop = new ShopPanel(element('shop'), element('shop-gold'), element('shop-tabs'), element('goods'), HERO_ID, send);
-const testMenu = new TestMenu(element('test'), HERO_ID, send);
+const testMenu = new TestMenu(element('test'), HERO_ID, send, renderer);
 const itemBar = new ItemBar(element('items'), ITEM_SLOTS, HERO_ID, send);
 
 function startRenderer(): Renderer {
@@ -156,7 +156,7 @@ function showReady(): void {
 buildHeroChoice(element('heroes'), (canvas, type) => gettingReady.push(() => renderer.portrait(canvas, type)), startGame);
 gettingReady.push(() => makeFrame(document.querySelector('footer')!));
 // Drawn once behind the choice screen, which gets everything else ready.
-gettingReady.push(() => draw(0), ...MODEL_IDS.filter((id) => !(id in HEROES) && id !== 'helper').map((id) => () => prepare(id, 'plain')));
+gettingReady.push(() => draw(0), ...MODEL_IDS.filter((id) => !(id in HEROES) && id !== 'helper').map((id) => () => renderer.prepare(id)));
 jobs = gettingReady.length;
 showReady();
 setTimeout(getReady, 60);

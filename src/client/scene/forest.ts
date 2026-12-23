@@ -3,6 +3,7 @@ import type { Level, Point } from '../../data/level';
 import { distance } from '../../rules/geometry';
 import { leafMaterial, stoneMaterial, timberMaterial } from './materials';
 import { DETAIL, fine } from './detail';
+import { fewer } from './fewer';
 import { addCopies, type Copy } from './place';
 import { scatter } from './scatter';
 import { boulder, hewn, join, tube } from './shapes';
@@ -143,16 +144,17 @@ export function buildForest(group: Group, level: Level, toPath: (p: Point) => nu
 
   // --- Forest floor ---
   const open = (gap: number, seed: number, clear: number, margin = 420) => spread(gap, seed, margin).filter((p) => toPath(p) > half + clear);
-  addCopies(group, tuft(11, 24, 10, 1.1, 11, 3), leafMaterial('fern'), turned(open(44, 7, 26).filter((p) => p.n > 0.35), 0.5, 1.15, ['#7e8a70', '#69775f', '#8e9478']), false);
+  addCopies(group, tuft(11, 24, 10, 1.1, 11, 3), leafMaterial('fern'), turned(open(44, 7, 26).filter((p) => p.n > 0.35), 0.5, 1.15, ['#7e8a70', '#69775f', '#8e9478']), false, { thin: true });
   const blades = leafMaterial('grass');
-  addCopies(group, tuft(5, 17, 20, 0.45, 0, 5), blades, turned(open(22, 2, 14), 0.55, 1.3, ['#7a846a', '#687459', '#8f9070']), false);
+  addCopies(group, tuft(5, 17, 20, 0.45, 0, 5), blades, turned(open(22, 2, 14), 0.55, 1.3, ['#7a846a', '#687459', '#8f9070']), false, { thin: true });
   // Weeds along the feet of the walls, inside.
-  addCopies(group, tuft(4, 11, 13, 0.4, 0, 8), blades, turned(spread(8, 9, 0).filter((p) => Math.abs(toPath(p) - half + 9.5) < 8 && p.n > 0.25), 0.5, 1.25, ['#9a9a62', '#7c8553', '#a89560']), false);
+  addCopies(group, tuft(4, 11, 13, 0.4, 0, 8), blades, turned(spread(8, 9, 0).filter((p) => Math.abs(toPath(p) - half + 9.5) < 8 && p.n > 0.25), 0.5, 1.25, ['#9a9a62', '#7c8553', '#a89560']), false, { thin: true });
 
   const stone = stoneMaterial(1);
   const rocks = open(150, 5, 48).filter((p) => p.n > 0.25);
+  const rock = (seed: number) => boulder(17, '#5f615c', seed * 7);
   [1, 2, 3].forEach((seed) =>
-    addCopies(group, boulder(17, '#5f615c', seed * 7), stone, turned(rocks.filter((p) => Math.floor(p.n * 773) % 3 === seed - 1), 0.5, 1.9, ['#ffffff', '#d5dadd', '#e6e2da']), true),
+    addCopies(group, rock(seed), stone, turned(rocks.filter((p) => Math.floor(p.n * 773) % 3 === seed - 1), 0.5, 1.9, ['#ffffff', '#d5dadd', '#e6e2da']), true, { shape: fewer(rock(seed), 7) }),
   );
   const bare = stoneMaterial(0.1, 0.9);
   addCopies(group, boulder(2, '#4d4d4a', 4, 1), bare, turned(spread(27, 3, 0).filter((p) => toPath(p) < half - 26 && (p.n > 0.6 || toPath(p) > half - 42)), 0.5, 1.7, ['#ffffff', '#c9cdd0', '#b7b0a6']), false);

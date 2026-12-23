@@ -33,10 +33,12 @@ export class Lamps {
   private readonly flashLights: PointLight[] = [];
   private flashes: Flash[] = [];
   private lamps: Lamp[] = [];
+  private count: number;
   private flames: InstancedMesh | null = null;
   private readonly colour = new Color();
 
   constructor(count: number) {
+    this.count = count;
     for (let i = 0; i < count + FLASHES; i++) {
       const light = new PointLight('#ffffff', 0, i < count ? REACH : FLASH_REACH, 2);
       (i < count ? this.lights : this.flashLights).push(light);
@@ -57,10 +59,16 @@ export class Lamps {
     if (this.flashes.length > FLASHES) this.flashes.shift();
   }
 
+  /** How many lamps light things up at once. The rest only glow. */
+  limit(count: number): void {
+    this.count = Math.min(count, this.lights.length);
+    this.lights.forEach((light, i) => (light.visible = i < this.count));
+  }
+
   update(centre: Point, seconds: number, dt: number): void {
     const near = this.lamps.map((lamp, i) => ({ lamp, i, away: distance(lamp, centre) })).sort((a, b) => a.away - b.away);
     // The one that just misses out sets how far the others have faded.
-    const edge = near[this.lights.length]?.away ?? Infinity;
+    const edge = near[this.count]?.away ?? Infinity;
     this.lights.forEach((light, k) => {
       const found = near[k];
       if (!found) return void (light.intensity = 0);
