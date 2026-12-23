@@ -185,7 +185,7 @@ export const ITEMS = {
     stock: 'grand',
     gold: 1800,
     parts: ['warforgedBlade', 'tempestGloves'],
-    stats: { damage: 160, attackSpeed: 2.5 },
+    stats: { damage: 110, attackSpeed: 1.8 },
   },
   vampireBlade: {
     name: 'Vampire blade',
@@ -207,7 +207,7 @@ export const ITEMS = {
     stock: 'grand',
     gold: 1920,
     parts: ['starCharm', 'titanHide'],
-    stats: { intellect: 160, health: 1100, manaPerSecond: 10, abilityPower: 2 },
+    stats: { intellect: 110, health: 1100, manaPerSecond: 10, abilityPower: 0.8 },
   },
   cycloneStriders: {
     name: 'Cyclone striders',
@@ -266,7 +266,7 @@ export const ITEMS = {
     stock: 'grand',
     gold: 1800,
     parts: ['greatHourglass', 'starCharm'],
-    stats: { intellect: 170, manaPerSecond: 10, cooldownReduction: 0.35 },
+    stats: { intellect: 120, manaPerSecond: 10, cooldownReduction: 0.3 },
   },
   castleShield: {
     name: 'Castle shield',

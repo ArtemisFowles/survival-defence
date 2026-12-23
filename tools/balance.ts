@@ -15,7 +15,7 @@ const d=(a:any,b:any)=>Math.hypot(a.x-b.x,a.y-b.y);
 const t0=Date.now();
 const BASIC:any={str:['giantHammer','stoneHeart','thirstingBlade'],agi:['hawkCloak','thirstingBlade','splitter'],int:['deepRobe','sageBand','deepRobe']};
 const GRAND:any={str:['titanHammer','mountainHeart','vampireBlade','worldSplitter','titanHammer','crownOfThree'],agi:['eagleMantle','vampireBlade','worldSplitter','doomKnife','mountainHeart','eagleMantle'],int:['archmageRobe','timelessCrown','archmageRobe','timelessCrown','archmageRobe','mountainHeart']};
-const TANK=['bulwark','wyrmsworn'];
+const TANK=['wyrmsworn'];
 BASIC.tank=['towerShield','thornMail','stoneHeart'];GRAND.tank=['mailOfSpikes','mountainHeart','castleShield','titanHammer','vampireBlade','mailOfSpikes'];
 const PLAN:any=Object.fromEntries(Object.entries(GRAND).map(([k,l]:any)=>[k,l.flatMap((id:string)=>[...(ITEMS as any)[id].parts,id])]));
 function shopFor(w:any,h:any,type:string){
@@ -31,7 +31,7 @@ function play(type:any){
   while(w.status==='playing'&&w.wave<=+last&&!(w.wave===+last&&!w.toSpawn.length&&!w.monsters.length)&&Date.now()-t0<56000){
     const cmds:any[]=[];t++;
     if(w.wave%5===0&&w.wave&&at10[w.wave/5]===undefined) at10[w.wave/5]=w.lives;
-    for(const s of [3,0,2,1]) if(!whyNotLearn(h,s)){cmds.push({type:'learn',heroId:1,slot:s});break;}
+    for(const s of type==='berserker'?[3,1,2,0]:[3,0,2,1]) if(!whyNotLearn(h,s)){cmds.push({type:'learn',heroId:1,slot:s});break;}
     if(h.respawnIn===0){
       const st=heroStats(h); const live=w.monsters.filter(m=>m.health>0);
       if(mode==='items'&&t%60===0) shopFor(w,h,type);
@@ -44,7 +44,9 @@ function play(type:any){
           if(whyNotCast(h,s)||h.holding&&h.holding.slot===s) continue; const {ability:a0,id}=abilityIn(h,s)!; const a:Ability=a0;
           const range=a.castRange??(a.radius??250); const reach=near.filter(m=>d(m,h)<range*0.9);
           if(a.shared){ if(h.health<st.health*0.65){cmds.push({type:'cast',heroId:1,slot:s,x:h.x,y:h.y});break;} continue;}
-          if(a.hold&&(h.mana<50||reach.length<2)) continue;
+          if(a.hold&&(h.mana<40||reach.length<2)) continue;
+          // Fury is for spinning. Rage is only worth it with plenty in hand, or part way through a spin.
+          if(id==='bloodrage'&&(h.mana<60||reach.length<3)) continue;
           if(a.shield&&!a.damage&&!a.taunt&&h.health>st.health*0.7) continue;
           if(a.dash==='blink') continue;
           if(a.levelNeeded[0]===6&&a.cooldownSeconds>20&&reach.length<4) continue;

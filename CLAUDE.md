@@ -6,13 +6,14 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.16.0**, on `main`. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, seven kinds of
+- Version **0.17.0**, a balance pass on heroes and items. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, seven kinds of
   monster, fifty waves, two shops and a dev menu.
 - The owner is **testing hero by hero and sending balance and design notes**. Each round of notes becomes one version.
 - Notes received so far cover Berserker, Longshot, Nightblade, Wyrmsworn, Tidebreaker's cleave, Tailwind, Heartseeker
   and Split shot. Windlancer had not been played yet when Tailwind was changed.
 - Play it at <https://artemisfowles.github.io/survival-defence/>. Every push to `main` runs the tests, builds and
   updates that page (`.github/workflows/pages.yml`), so **pushing to `main` releases it**.
+- **Sound is next**, once the owner has played 0.17.0. The rules already report every event it needs (`GameEvent` in `world.ts`).
 - The "art test" page on claude.ai is an extra copy of the same build. GitHub Pages is enough from now on.
 
 ## Open questions for the owner
@@ -21,7 +22,7 @@ and what went wrong before. Update it when any of that changes.
 2. **Shields.** The owner said shields will not keep up late in the game and wanted to talk about it. As a proposal,
    Guard and Challenge now also absorb a share of full health (`shield.ofHealth`). Not yet approved.
 3. **Frame rate** on the owner's laptop with twice the monsters. It must stay at 20 or more. Never measured on a real graphics card.
-4. **Berserker** came out weakest with the simulated player (lost at wave 8 without items, 17 with). It plays him badly, so ask how he feels.
+4. **Late waves.** Heroes who get past about wave 25 with items often reach 40 barely touched. Should the last twenty waves climb faster?
 5. The game's name and setting. "Survival defence" is a working title.
 
 ## How the owner wants to work
@@ -48,7 +49,10 @@ rely on spells. Not every hero has to be able to finish the game. Passives show 
 **Healing** comes only from abilities and items that say so. A level up refills health and mana, but not fury.
 
 **Balance.** A player who buys nothing should lose at around waves 15 to 20: spells alone are not enough. Items must matter a lot.
-In 0.16.0 the simulated player lost at waves 8 to 25 without items (about 17 on average), and at 17 to beyond 40 with them.
+In 0.17.0 Bulwark was given a cheaper, stronger Sweep and stronger attacks (he ran out of mana, not health), Longshot stronger arrows, and Soulbinder
+a weaker Soul burst, Grave pull, Soul feast and Unbound. World splitter, Archmage robe and Timeless crown came down, as they were far ahead of others at their price.
+Berserker's poor showing was the simulated player's fault: played properly he lasts to waves 18 to 23 without items.
+When heroes all survive, set `HP=1.6 DMG=1.6` on the balance run to tell them apart. If a hero does badly, check first that the simulated player plays it sensibly.
 
 **Waves** are dense, so that area spells hit many. The number of monsters was doubled and each given half the health,
 damage, gold and experience. Keep those four in step if the numbers change again.
@@ -88,9 +92,9 @@ Quality drops by itself to hold 20 frames a second (`pace.ts`).
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 169 tests at 0.16.0
+    npm test                          # 169 tests at 0.17.0
     npm run build
-    tools/balance.sh plain 1 28       # which wave each hero loses at, no items
+    tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"
     tools/crowd.sh 2 1 25             # waves with nobody fighting: must end with "left 0"
 

@@ -285,7 +285,7 @@ describe('choosing fights', () => {
     placeHero(world, 200, 350);
     const near = addMonster(world, 250, 390);
     const far = addMonster(world, 600, 350);
-    far.health = 80;
+    far.health = H.damage * 4; // Enough for four blows.
     const events = run(world, 10, [{ type: 'attack', heroId: 1, targetId: far.id }]);
     const hits = events.flatMap((e) => (e.type === 'attack' && e.attackerId === 1 ? [e.targetId] : []));
     expect(hits.slice(0, 4)).toEqual([far.id, far.id, far.id, far.id]);
@@ -991,8 +991,9 @@ describe('the shop', () => {
     step(world, [buy('ironBlade')]);
     expect(hero.gold).toBe(10);
     const monster = addMonster(world, 690, 590, 6);
+    monster.health = 200; // Enough to outlast the blow.
     step(world);
-    expect(monster.health).toBe(M.health - H.damage - ITEMS.ironBlade.stats.damage);
+    expect(monster.health).toBe(200 - H.damage - ITEMS.ironBlade.stats.damage);
   });
 
   it('refuses without the gold, away from the shop, or with full slots', () => {
@@ -1192,10 +1193,10 @@ describe('attributes', () => {
   const at = (type: HeroTypeId, level: number, ...ids: ItemId[]) =>
     heroStats({ type, level, items: ids.map((id) => ({ id, count: 1 })) });
 
-  it('start each hero where it was before attributes existed', () => {
-    expect(H).toMatchObject({ health: 300, damage: 25, mana: 120, manaPerSecond: 1 });
+  it('start heroes at the numbers they were given', () => {
+    expect(H).toMatchObject({ health: 300, damage: 34, mana: 120, manaPerSecond: 1 });
     expect(H.secondsPerAttack).toBeCloseTo(1);
-    expect(ARCHER).toMatchObject({ health: 170, damage: 19, mana: 150 });
+    expect(ARCHER).toMatchObject({ health: 170, damage: 23, mana: 150 });
     expect(ARCHER.manaPerSecond).toBeCloseTo(1.2);
     expect(ARCHER.secondsPerAttack).toBeCloseTo(0.9, 2);
   });
@@ -1848,7 +1849,7 @@ describe('the six heroes with passives', () => {
     step(world, [cast(0, 800, 370)]);
     const damage = powered(base, ABILITIES.soulburst.damage[0]!);
     expect(hero.health).toBeCloseTo(50 + damage * 2 * 0.04, 1);
-    expect(hero.mana).toBeCloseTo(100 - ABILITIES.soulburst.mana + 3, 0);
+    expect(hero.mana).toBeCloseTo(100 - ABILITIES.soulburst.mana + ABILITIES.feast.passive[0]!.manaPerKill, 0);
   });
 
   it('Unbound makes abilities stronger and ready sooner', () => {
@@ -1856,7 +1857,7 @@ describe('the six heroes with passives', () => {
     step(world, [cast(3)]);
     expect(heroStats(hero).abilityPower).toBeCloseTo(base.abilityPower + 0.3);
     step(world, [cast(0, 700, 350)]);
-    expect(hero.abilities[0]!.cooldown).toBeCloseTo(ABILITIES.soulburst.cooldownSeconds * 0.6 * 30, -1);
+    expect(hero.abilities[0]!.cooldown).toBeCloseTo(ABILITIES.soulburst.cooldownSeconds * (1 - ABILITIES.unbound.buff.stats[0]!.cooldownReduction) * 30, -1);
   });
 
   it('death ends a form and a streak of casts', () => {

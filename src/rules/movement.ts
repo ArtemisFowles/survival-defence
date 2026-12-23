@@ -96,7 +96,10 @@ function isBlocked(unit: Unit, radius: number, next: Point, others: Body[]): boo
 function bodiesNear(world: World, unit: Unit, margin: number, squeezing = false): Body[] {
   const found: Body[] = [];
   const consider = (o: Unit, radius: number) => {
-    if (o.id !== unit.id && o.health > 0 && distance(o, unit) < margin + radius) {
+    // Most are far off, and this is asked of every pair, so rule those out before measuring exactly.
+    const reach = margin + radius;
+    if (Math.abs(o.x - unit.x) > reach || Math.abs(o.y - unit.y) > reach) return;
+    if (o.id !== unit.id && o.health > 0 && distance(o, unit) < reach) {
       found.push({ x: o.x, y: o.y, radius });
     }
   };

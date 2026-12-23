@@ -16,7 +16,17 @@ interface Stretch {
 interface Corners {
   points: Point[];
   walk: number[][];
+  /** The corners with a clear way to places lately asked about, as a crowd all heads for the same few. */
+  ends: Map<string, End[]>;
 }
+
+/** A corner, by its number, and how far it is from there to the place. */
+interface End {
+  i: number;
+  left: number;
+}
+
+const MOST_ENDS_KEPT = 500;
 
 interface Ground {
   stretches: Stretch[];
@@ -111,10 +121,9 @@ export function clearLine(level: Level, a: Point, b: Point, radius: number): boo
 /** Where to head right now to get from one place to another by the shortest walk. */
 export function nextWaypoint(level: Level, from: Point, to: Point, radius: number): Point {
   if (clearLine(level, from, to, radius)) return to;
-  const { points, walk } = cornersFor(level, radius);
-  const ends = points.flatMap((p, i) =>
-    clearLine(level, p, to, radius) ? [{ i, left: distance(p, to) }] : [],
-  );
+  const corners = cornersFor(level, radius);
+  const { points, walk } = corners;
+  const ends = endsFor(level, corners, to, radius);
   // Shortest first, as looking for walls takes longest: the first with a clear way is the one.
   const ways = points.flatMap((p, i) => {
     const first = distance(from, p);
@@ -125,6 +134,17 @@ export function nextWaypoint(level: Level, from: Point, to: Point, radius: numbe
   });
   ways.sort((a, b) => a.total - b.total);
   return ways.find(({ p }) => clearLine(level, from, p, radius))?.p ?? to;
+}
+
+function endsFor(level: Level, { points, ends }: Corners, to: Point, radius: number): End[] {
+  const key = `${to.x},${to.y}`;
+  let found = ends.get(key);
+  if (!found) {
+    found = points.flatMap((p, i) => (clearLine(level, p, to, radius) ? [{ i, left: distance(p, to) }] : []));
+    if (ends.size >= MOST_ENDS_KEPT) ends.clear();
+    ends.set(key, found);
+  }
+  return found;
 }
 
 function cornersFor(level: Level, radius: number): Corners {
@@ -173,7 +193,7 @@ function findCorners(level: Level, radius: number): Corners {
       }
     }
   }
-  return { points, walk };
+  return { points, walk, ends: new Map() };
 }
 
 // --- Following a route ---
