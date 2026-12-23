@@ -5,11 +5,11 @@ import { ITEMS, MOST_COOLDOWN_REDUCTION, type Item, type ItemStats } from '../da
 import { HEROES, MONSTERS, type HeroType, type MonsterType } from '../data/units';
 import type { Guard, Hero, Monster } from './world';
 
-const TRAITS = ['cleave', 'moreTargets', 'thorns', 'abilityLeech', 'manaPerKill', 'flow', 'farDamage', 'allDamage', 'allLeech'] as const;
+const TRAITS = ['cleave', 'moreTargets', 'burn', 'evasion', 'abilityLeech', 'manaPerKill', 'flow', 'farDamage', 'allDamage', 'allLeech'] as const;
 
 export type HeroStats = HeroType &
   Required<
-    Pick<AbilityStats, 'healthPerSecond' | 'lifeSteal' | 'abilityPower' | 'cooldownReduction' | 'toughness' | (typeof TRAITS)[number]>
+    Pick<AbilityStats, 'healthPerSecond' | 'lifeSteal' | 'abilityPower' | 'armour' | 'thorns' | 'cooldownReduction' | 'toughness' | (typeof TRAITS)[number]>
   >;
 
 /** What a hero has turned into for now, if anything, and at which rank. */
@@ -72,12 +72,14 @@ export function heroStats({
     added('abilityPower') +
     fromAbilities('flow') * Math.min(FLOW.most, flow?.casts ?? 0);
   const traits = Object.fromEntries(TRAITS.map((id) => [id, fromAbilities(id)])) as Record<(typeof TRAITS)[number], number>;
+  const reach = 1 + fromAbilities('reach');
   const held: Ability | null = holding ? ABILITIES[base.abilities[holding.slot]!] : null;
   return {
     ...base,
     ...traits,
     attributes,
-    attackRange: formOf(buffs)?.form.attackRange ?? base.attackRange,
+    attackRange: (formOf(buffs)?.form.attackRange ?? base.attackRange) * reach,
+    noticeRange: base.noticeRange * reach,
     // Whole numbers, as attributes can have halves.
     health: Math.round(base.health + strength.health * attributes.strength + added('health')),
     // Nothing adds to fury.
@@ -98,13 +100,15 @@ export function heroStats({
     lifeSteal: added('lifeSteal'),
     cooldownReduction: Math.min(MOST_COOLDOWN_REDUCTION, added('cooldownReduction')),
     abilityPower,
+    armour: added('armour'),
+    thorns: added('thorns'),
     toughness: Math.min(MOST_TOUGHNESS, fromAbilities('toughness')),
   };
 }
 
 /** A monster's numbers in the wave it came with, and as slowed or as set on charging as it is now. */
 export function monsterStats(
-  monster: Pick<Monster, 'type' | 'strength'> & Partial<Pick<Monster, 'slowedFor' | 'slowedTo' | 'hamperedFor' | 'hamperedTo' | 'rootedFor' | 'mood'>>,
+  monster: Pick<Monster, 'type' | 'strength'> & Partial<Pick<Monster, 'slowedFor' | 'slowedTo' | 'hamperedFor' | 'hamperedTo' | 'hamperedPace' | 'rootedFor' | 'mood'>>,
 ): MonsterType {
   const base: MonsterType = MONSTERS[monster.type];
   const { mood } = monster;
@@ -116,6 +120,7 @@ export function monsterStats(
     damage: Math.round(
       base.damage * monster.strength * (charging ? base.charge!.damage : 1) * (monster.hamperedFor ? (monster.hamperedTo ?? 1) : 1),
     ),
+    secondsPerAttack: base.secondsPerAttack / (monster.hamperedFor ? (monster.hamperedPace ?? 1) : 1),
     speed: monster.rootedFor ? 0 : monster.slowedFor ? pace * (monster.slowedTo ?? 1) : pace,
   };
 }

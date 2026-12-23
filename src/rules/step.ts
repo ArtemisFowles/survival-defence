@@ -1,7 +1,7 @@
 import type { Level, Point } from '../data/level';
 import { MONSTERS, type MonsterTypeId } from '../data/units';
 import { WAVE_TIMING } from '../data/waves';
-import { castIfInRange, continueDash, keepUp, learn, slide, updateBuffs, updateZones } from './abilities';
+import { burnAround, castIfInRange, continueDash, keepUp, learn, slide, updateBuffs, updateZones } from './abilities';
 import { foes, heroFights, inReach, monsterFights, refill, updateArrows, updateSpits } from './combat';
 import { distance } from './geometry';
 import { castHelperSpell, sendHero, updateHelper } from './helper';
@@ -69,10 +69,17 @@ function applyCommand(world: World, command: Command, events: GameEvent[]): void
       break;
     case 'cast': {
       if (!Number.isFinite(command.x) || !Number.isFinite(command.y)) return;
-      const at = { x: command.x, y: command.y };
+      const { targetId } = command;
+      const target = targetId === undefined ? undefined : findMonster(world, targetId);
+      if (targetId !== undefined && !target) {
+        events.push({ type: 'noTarget', heroId: hero.id });
+        return;
+      }
+      const { x, y } = target ?? command;
+      const at = { x, y };
       // In range, it happens at once and the hero carries on with what it was doing.
       if (castIfInRange(world, hero, command.slot, at, events)) return;
-      hero.order = { type: 'cast', slot: command.slot, at };
+      hero.order = { type: 'cast', slot: command.slot, at, ...(target && { targetId }) };
       break;
     }
     case 'letGo':
@@ -187,6 +194,7 @@ function spawnMonster(world: World, type: MonsterTypeId, strength: number): void
     detourSide: 1,
     route,
     lane,
+    heldUp: 0,
     nextPoint: 1,
     mood: { type: 'walk' },
     stunnedFor: 0,
@@ -194,6 +202,7 @@ function spawnMonster(world: World, type: MonsterTypeId, strength: number): void
     slowedTo: 1,
     hamperedFor: 0,
     hamperedTo: 1,
+    hamperedPace: 1,
     vulnerableFor: 0,
     vulnerableTo: 1,
     rootedFor: 0,
@@ -234,6 +243,7 @@ function updateHero(world: World, hero: Hero, events: GameEvent[]): void {
   if (hero.shieldFor > 0 && --hero.shieldFor === 0) hero.shield = 0;
 
   updateBuffs(hero);
+  burnAround(world, hero, events);
   if (hero.dash) {
     continueDash(world, hero, hero.dash, events);
     return;
@@ -260,12 +270,20 @@ function updateHero(world: World, hero: Hero, events: GameEvent[]): void {
       else if (walkTowards(world, hero, stats, order.to)) goIdle(hero);
       break;
     }
-    case 'cast':
+    case 'cast': {
+      if (order.targetId !== undefined) {
+        const target = findMonster(world, order.targetId);
+        if (!target) {
+          goIdle(hero);
+          break;
+        }
+        order.at = { x: target.x, y: target.y };
+      }
       if (castIfInRange(world, hero, order.slot, order.at, events)) goIdle(hero);
       else if (walkTowards(world, hero, stats, order.at)) goIdle(hero); // Cannot get closer.
       break;
+    }
     case 'idle': {
-      if (hero.hiddenFor > 0) break; // Stays hidden until told to attack.
       const target = chooseTarget(world, hero, order.post);
       if (target) heroFights(world, hero, target, events);
       break;
@@ -309,6 +327,11 @@ function nearest<T extends Point>(from: Point, candidates: readonly T[]): T | un
 
 // --- Monsters ---
 
+/** Ticks without getting on after which a walking monster pushes through others. */
+const HELD_UP = 30;
+/** And for how many ticks it then does so. */
+const PUSHING = 10;
+
 function updateMonster(world: World, monster: Monster, events: GameEvent[]): void {
   if (monster.health <= 0) return;
   const stats = monsterStats(monster);
@@ -350,7 +373,12 @@ function updateMonster(world: World, monster: Monster, events: GameEvent[]): voi
   const route = world.level.routes[monster.route]!;
   const last = route.length - 1;
   const lane = monster.nextPoint === last ? 0 : monster.lane; // All lanes meet at the goal.
-  const arrived = walkTowards(world, monster, stats, lanePoint(route, monster.nextPoint, lane));
+  const to = lanePoint(route, monster.nextPoint, lane);
+  const before = distance(monster, to);
+  const arrived = walkTowards(world, monster, stats, to, monster.heldUp > HELD_UP);
+  // Dense crowds lock solid, above all where two meet. Whoever gets no further for a while pushes through.
+  if (before - distance(monster, to) < (stats.speed / TICKS_PER_SECOND) * 0.3) monster.heldUp = Math.min(monster.heldUp + 1, HELD_UP + PUSHING);
+  else if (monster.heldUp > 0) monster.heldUp--;
   const atGoal =
     distance(monster, goalOf(world.level)) <= goalRadius || (arrived && monster.nextPoint === last);
   if (!atGoal) {

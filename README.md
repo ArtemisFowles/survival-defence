@@ -33,6 +33,7 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 | B | Open or close the shop |
 | Space | Teleport, when standing on a pad |
 | Tab | Switch Q, E, F and R between the hero and its helper. Movement stays with the hero |
+| Mouse wheel | See further, up to 30% wider, or come back in |
 | P | Pause |
 
 ### Attributes
@@ -53,8 +54,8 @@ Each hero has one primary attribute, which adds more. For strength and agility t
 | --- | --- | --- | --- | --- | --- | --- |
 | Bulwark | Strength | Close | Sweep | Stomp | Guard | Quake |
 | Longshot | Agility | Afar | Flurry | Frost | *Long draw* | Arrow storm |
-| Warbrand | Strength | Close | Iron chains | Whirlwind | Blood rage | Crushing leap |
-| Nightblade | Agility | Close | Flicker strike | Fan of knives | Vanish | Thousand cuts |
+| Berserker | Strength | Close | Iron chains | Whirlwind | Blood rage | Crushing leap |
+| Nightblade | Agility | Close | Flicker strike | Fan of knives | *Evasion* | Thousand cuts |
 | Stormcaller | Intellect | Afar | Forked lightning | Static field | Blink | Ball lightning |
 | Wildkeeper | Intellect | Afar | Tangling roots | Regrowth | Wake the wood | Grasping roots |
 | Wyrmsworn | Strength | Close | Cinder cleave | Challenge | *Burning scales* | Dragon form |
@@ -68,7 +69,7 @@ Those in italics are **passives**: always at work once learned, with nothing to 
 for a hero is high damage on Q, something useful on E, a passive on F and the ultimate on R. In Dragon form,
 Q and E become Fire breath and Wing beat for as long as it lasts.
 
-Warbrand uses **fury** in place of mana. It starts at none, and comes from blows struck and from monsters caught by
+Berserker uses **fury** in place of mana. It starts at none, and comes from blows struck and from monsters caught by
 Iron chains and Crushing leap. Whirlwind burns it for as long as E is held down.
 
 ### The helper
@@ -80,7 +81,7 @@ or the minimap. While the hero is dead, the ability keys belong to the helper.
 
 ## How a game goes
 
-Fifty waves, 50 lives, one life lost per monster that gets through. A new wave
+Fifty dense waves of monsters, 50 lives, one life lost per monster that gets through. A new wave
 starts 20 seconds after the last monster of the one before has appeared,
 whether or not it has been dealt with. Odd waves come from the left and go round
 the right of the loop; even waves come from the right and go round the left. Kills give gold, to spend at the shop beside the goal or, for
@@ -94,9 +95,13 @@ Monsters grow stronger faster from wave 9 on. Without buying items a hero is mea
 Some items have an **on-hit effect**: healing from the damage, slowing, a chance of chain
 lightning, or a chance to make a monster take more damage from everything. Only one works at a
 time, whatever a hero carries: the first, unless the player picks another. Items that shorten
-cooldowns add up, to 60% at most.
+cooldowns add up, to 60% at most. Healing from the damage counts for every monster an attack reaches, such as those
+beside the target of a wide swing. The other effects touch only the target.
 
-The **Dev menu**, top right, gives gold and levels and starts any wave, for trying out the later game.
+**Armour** softens attacks: with 100 of it they do half damage, with 200 a third. **Thorns** hurt whoever lands an attack on the hero.
+Both come from items.
+
+The **Dev menu**, top right, has the hero's name beside it. It goes back to the choice of heroes, gives gold and levels and starts any wave, for trying out the later game.
 
 ## How monsters behave
 

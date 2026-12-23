@@ -32,7 +32,7 @@ export type Command =
   /** `x` and `y` are only used by helper spells cast at a place. */
   | { type: 'helperCast'; heroId: number; slot: number; x: number; y: number }
   /** `x` and `y` are only used by abilities cast at a place. */
-  | { type: 'cast'; heroId: number; slot: number; x: number; y: number }
+  | { type: 'cast'; heroId: number; slot: number; x: number; y: number; /** For an ability aimed at one monster. */ targetId?: number }
   /** Ends an ability that lasts for as long as its key is held. */
   | { type: 'letGo'; heroId: number }
   | { type: 'learn'; heroId: number; slot: number }
@@ -46,6 +46,8 @@ export type GameEvent =
   /** A blow struck or an arrow loosed. */
   | { type: 'attack'; attackerId: number; targetId: number }
   | { type: 'hurt'; targetId: number; damage: number }
+  /** An attack on a hero that missed. */
+  | { type: 'evaded'; heroId: number }
   /** `from` is where the hero stood. */
   | { type: 'cast'; heroId: number; ability: AbilityId; x: number; y: number; from: Point }
   /** A bolt that went to each of these places in turn, from the hero or from a monster it struck. */
@@ -80,7 +82,7 @@ export type Order =
   | { type: 'attack'; targetId: number }
   | { type: 'attackMove'; to: Point }
   /** Walking into range to cast. */
-  | { type: 'cast'; slot: number; at: Point };
+  | { type: 'cast'; slot: number; at: Point; /** The monster it is meant for, wherever that goes. */ targetId?: number };
 
 export interface HeldItem {
   id: ItemId;
@@ -144,9 +146,6 @@ export interface Hero extends Unit {
   /** The ability being kept up by holding its key, and ticks until it next strikes. */
   holding: { slot: number; nextPulseIn: number } | null;
   dash: Dash | null;
-  /** Ticks for which monsters cannot see it, and the extra damage of its next attack. */
-  hiddenFor: number;
-  ambush: number;
   /** The monster it struck last, and how many times in a row. */
   streak: { targetId: number; blows: number };
   /** Abilities cast in quick succession, and ticks until that is forgotten. */
@@ -191,6 +190,8 @@ export interface Monster extends Unit {
   nextPoint: number;
   /** Pixels to one side of the path's centre line that it walks along. */
   lane: number;
+  /** Rises while others keep it from getting on along its path. */
+  heldUp: number;
   mood: MonsterMood;
   /** Ticks left of each. */
   stunnedFor: number;
@@ -200,6 +201,8 @@ export interface Monster extends Unit {
   /** Ticks for which its blows are weaker, and the fraction of its damage it keeps. */
   hamperedFor: number;
   hamperedTo: number;
+  /** Times its usual rate of attack meanwhile. */
+  hamperedPace: number;
   /** Ticks for which it takes more damage, and how many times as much. */
   vulnerableFor: number;
   vulnerableTo: number;
@@ -317,8 +320,6 @@ export function createWorld(
         buffs: [],
         holding: null,
         dash: null,
-        hiddenFor: 0,
-        ambush: 0,
         streak: { targetId: 0, blows: 0 },
         flow: { casts: 0, ticksLeft: 0 },
         skillPoints: 1,

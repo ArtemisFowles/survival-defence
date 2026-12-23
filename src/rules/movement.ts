@@ -11,8 +11,9 @@ const DETOURS = [20, 40, 60, 80, 100];
 /**
  * Walks one tick towards a place, round bends and round other units.
  * Returns true on arrival, or on getting as close as a unit standing there allows.
+ * One that is squeezing pushes through walking monsters, but not through a fight.
  */
-export function walkTowards(world: World, unit: Unit, stats: UnitStats, place: Point): boolean {
+export function walkTowards(world: World, unit: Unit, stats: UnitStats, place: Point, squeezing = false): boolean {
   // A thinner unit against a wall can stand where this one cannot.
   const to = nearestFit(world.level, place, stats.radius);
   const waypoint = nextWaypoint(world.level, unit, to, stats.radius);
@@ -20,12 +21,17 @@ export function walkTowards(world: World, unit: Unit, stats: UnitStats, place: P
   if (left === 0) return true;
   const stride = Math.min(left, stats.speed / TICKS_PER_SECOND);
   const heading = Math.atan2(waypoint.y - unit.y, waypoint.x - unit.x);
-  const others = bodiesNear(world, unit, stats.radius + stride);
+  const others = bodiesNear(world, unit, stats.radius + stride, squeezing);
 
   const tryTurn = (degrees: number): boolean => {
     const angle = heading + (degrees * Math.PI) / 180;
-    const next = { x: unit.x + Math.cos(angle) * stride, y: unit.y + Math.sin(angle) * stride };
-    if (!fits(world.level, next, stats.radius)) return false;
+    let next = { x: unit.x + Math.cos(angle) * stride, y: unit.y + Math.sin(angle) * stride };
+    if (!fits(world.level, next, stats.radius)) {
+      if (degrees !== 0) return false;
+      // The straight way may just clip a corner. Turning back there would never end, so slide past.
+      next = nearestFit(world.level, next, stats.radius);
+      if (distance(unit, next) < stride * 0.3) return false;
+    }
     if (isBlocked(unit, stats.radius, next, others)) return false;
     unit.x = next.x;
     unit.y = next.y;
@@ -87,7 +93,7 @@ function isBlocked(unit: Unit, radius: number, next: Point, others: Body[]): boo
   });
 }
 
-function bodiesNear(world: World, unit: Unit, margin: number): Body[] {
+function bodiesNear(world: World, unit: Unit, margin: number, squeezing = false): Body[] {
   const found: Body[] = [];
   const consider = (o: Unit, radius: number) => {
     if (o.id !== unit.id && o.health > 0 && distance(o, unit) < margin + radius) {
@@ -99,6 +105,6 @@ function bodiesNear(world: World, unit: Unit, margin: number): Body[] {
   if (!friendly) for (const g of world.guards) consider(g, SUMMONS[g.kind].radius);
   const isGuard = world.guards.some((g) => g.id === unit.id);
   if (!isGuard) for (const h of world.heroes) if (h.respawnIn === 0) consider(h, HEROES[h.type].radius);
-  for (const m of world.monsters) consider(m, MONSTERS[m.type].radius);
+  for (const m of world.monsters) if (!squeezing || m.mood.type !== 'walk') consider(m, MONSTERS[m.type].radius);
   return found;
 }

@@ -45,7 +45,7 @@ type Model = Upright | Beast | Spider;
 const MAKERS = {
   bulwark: people.bulwark,
   longshot: people.longshot,
-  warbrand: people.warbrand,
+  berserker: people.berserker,
   nightblade: people.nightblade,
   stormcaller: people.stormcaller,
   wildkeeper: people.wildkeeper,

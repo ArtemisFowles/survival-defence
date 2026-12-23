@@ -14,8 +14,12 @@ export interface AbilityStats extends ItemStats {
   frenzy?: number;
   /** 0.1 means the hero takes 10% less damage. */
   toughness?: number;
-  /** Damage dealt to whoever strikes the hero close up. Grows with ability power. */
-  thorns?: number;
+  /** Damage a second to everything close by, all the time. Grows with ability power. */
+  burn?: number;
+  /** 0.15 means 15% of blows and shots miss the hero. */
+  evasion?: number;
+  /** 0.1 means attacks, and the hero's notice, reach 10% further. */
+  reach?: number;
   /** 0.05 means each ability cast makes those that follow soon after 5% stronger. */
   flow?: number;
   /** 0.3 means everything the hero does to monsters, by any means, does 30% more damage. */
@@ -33,6 +37,8 @@ export interface AbilityStats extends ItemStats {
 export const CLEAVE_REACH = 70;
 /** What each extra arrow deals, as a fraction of the main one. Extra arrows only do damage. */
 export const EXTRA_ARROW = 0.6;
+/** How far out from the hero's body `burn` reaches, and how often it strikes. */
+export const BURN = { radius: 110, everySeconds: 0.5 };
 export const MOST_FRENZY = 10;
 export const FLOW = { most: 5, seconds: 7 };
 
@@ -69,6 +75,8 @@ export interface Ability {
   line?: { width: number };
   /** Monsters in a wedge this wide, from the hero to the end of the cast range. */
   cone?: { degrees: number };
+  /** Aimed at one monster, not at a place. */
+  single?: true;
   /** Jumps from monster to monster, starting with the one nearest the chosen place. */
   chain?: { targets: number[]; hop: number };
 
@@ -78,8 +86,8 @@ export interface Ability {
   attackShare?: number[];
   stunSeconds?: number[];
   slow?: { toSpeed: number; seconds: number[] };
-  /** Their attacks do this fraction of their usual damage. */
-  hamper?: { toDamage: number; seconds: number };
+  /** Their attacks do this fraction of their usual damage, and come at `pace` times their usual rate. */
+  hamper?: { toDamage: number; pace?: number; seconds: number };
   /** Each strike has this chance to set off the hero's on-hit effect, as an attack always does. */
   onHitChance?: number;
   /** Holds them where they are. They can still fight what is in reach. */
@@ -105,7 +113,8 @@ export interface Ability {
   dash?: 'leap' | 'through' | 'blink';
   /** The hero goes along with the chain, and ends beside the last monster. */
   ride?: true;
-  shield?: { amount: number[]; seconds: number };
+  /** Takes this much damage, plus this fraction of the hero's full health. */
+  shield?: { amount: number[]; ofHealth?: number[]; seconds: number };
   /** Only for heroes with fury: gains this much for each monster struck, up to the most. */
   fury?: { perMonster: number; most: number };
   /** Ready again this soon if it killed something. */
@@ -116,8 +125,6 @@ export interface Ability {
   shared?: true;
   /** For as long as the buff lasts. */
   form?: Form;
-  /** Monsters lose sight of the hero until it attacks or casts. The first attack does extra damage. */
-  hide?: { seconds: number[]; ambush: number[] };
   summon?: { kind: SummonId; count: number[] };
 }
 
@@ -150,7 +157,7 @@ export const ABILITIES = {
     mana: 45,
     cooldownSeconds: 18,
     levelNeeded: BASIC,
-    shield: { amount: [90, 150, 210, 270], seconds: 8 },
+    shield: { amount: [90, 150, 210, 270], ofHealth: [0.1, 0.14, 0.18, 0.22], seconds: 8 },
   },
   quake: {
     name: 'Quake',
@@ -171,7 +178,8 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 340,
     cone: { degrees: 50 },
-    damage: [45, 70, 95, 120],
+    damage: [30, 45, 60, 75],
+    attackShare: [0.7, 0.8, 0.9, 1],
   },
   frost: {
     name: 'Frost',
@@ -185,25 +193,30 @@ export const ABILITIES = {
   },
   farshot: {
     name: 'Long draw',
-    text: 'The further away the monster, the harder your arrows hit it.',
+    text: 'You shoot further, and the further away the monster, the harder your arrows hit it.',
     mana: 0,
     cooldownSeconds: 0,
     levelNeeded: BASIC,
-    passive: [{ farDamage: 0.1 }, { farDamage: 0.17 }, { farDamage: 0.24 }, { farDamage: 0.3 }],
+    passive: [
+      { reach: 0.1, farDamage: 0.1 },
+      { reach: 0.2, farDamage: 0.17 },
+      { reach: 0.3, farDamage: 0.24 },
+      { reach: 0.4, farDamage: 0.3 },
+    ],
   },
   storm: {
     name: 'Arrow storm',
-    text: 'Arrows rain on a wide area for 4 seconds.',
+    text: 'Arrows rain on a wide area for 6 seconds.',
     mana: 110,
-    cooldownSeconds: 75,
+    cooldownSeconds: 90,
     levelNeeded: ULTIMATE,
     castRange: 500,
     radius: 170,
     damage: [40, 55, 70],
-    pulses: { count: 8, everySeconds: 0.5 },
+    pulses: { count: 13, everySeconds: 0.5 },
   },
 
-  // --- Warbrand ---
+  // --- Berserker ---
   chains: {
     name: 'Iron chains',
     text: 'Drags everything around you into reach. Tangled in chain, their blows do half damage.',
@@ -220,7 +233,7 @@ export const ABILITIES = {
     name: 'Whirlwind',
     text: 'Hold the key to spin round and round, cutting everything close by and moving faster, until your fury runs out.',
     mana: 10,
-    cooldownSeconds: 1,
+    cooldownSeconds: 0,
     levelNeeded: BASIC,
     radius: 100,
     damage: [6, 9, 12, 15],
@@ -269,7 +282,7 @@ export const ABILITIES = {
     castRange: 280,
     dash: 'through',
     line: { width: 90 },
-    damage: [27, 45, 63, 81],
+    damage: [16, 30, 46, 64],
     attackShare: [0.4, 0.55, 0.7, 0.85],
   },
   knives: {
@@ -282,14 +295,13 @@ export const ABILITIES = {
     damage: [35, 60, 85, 110],
     slow: { toSpeed: 0.6, seconds: [2, 2.5, 3, 3.5] },
   },
-  vanish: {
-    name: 'Vanish',
-    text: 'Monsters lose sight of you. Your next attack hits much harder and reveals you.',
-    mana: 40,
-    cooldownSeconds: 18,
+  evasion: {
+    name: 'Evasion',
+    text: 'Never quite where they strike. Some of the attacks on you miss.',
+    mana: 0,
+    cooldownSeconds: 0,
     levelNeeded: BASIC,
-    hide: { seconds: [4, 5, 6, 7], ambush: [70, 120, 170, 220] },
-    buff: { seconds: [4, 5, 6, 7], stats: [{ speed: 40 }, { speed: 50 }, { speed: 60 }, { speed: 70 }] },
+    passive: [{ evasion: 0.15 }, { evasion: 0.3 }, { evasion: 0.45 }, { evasion: 0.6 }],
   },
   cuts: {
     name: 'Thousand cuts',
@@ -411,25 +423,26 @@ export const ABILITIES = {
   },
   challenge: {
     name: 'Challenge',
-    text: 'Turns every monster nearby on you, behind a shield of embers.',
+    text: 'Turns every monster nearby on you, behind a shield of embers. Enraged, they strike faster but only half as hard.',
     mana: 40,
     cooldownSeconds: 15,
     levelNeeded: BASIC,
     radius: 280,
     taunt: true,
-    shield: { amount: [80, 130, 180, 230], seconds: 7 },
+    hamper: { toDamage: 0.5, pace: 1.5, seconds: 7 },
+    shield: { amount: [80, 130, 180, 230], ofHealth: [0.08, 0.11, 0.14, 0.17], seconds: 7 },
   },
   scales: {
     name: 'Burning scales',
-    text: 'You take less damage, and whoever strikes you close up is burned.',
+    text: 'You take less damage, and everything close to you burns.',
     mana: 0,
     cooldownSeconds: 0,
     levelNeeded: BASIC,
     passive: [
-      { toughness: 0.08, thorns: 5 },
-      { toughness: 0.13, thorns: 9 },
-      { toughness: 0.18, thorns: 13 },
-      { toughness: 0.23, thorns: 18 },
+      { toughness: 0.08, burn: 6 },
+      { toughness: 0.13, burn: 10 },
+      { toughness: 0.18, burn: 14 },
+      { toughness: 0.23, burn: 18 },
     ],
   },
   dragon: {
@@ -516,11 +529,12 @@ export const ABILITIES = {
   // --- Duskhunter ---
   heartseeker: {
     name: 'Heartseeker',
-    text: 'One very strong shot at the monster nearest the place you choose.',
+    text: 'One very strong shot at the monster you choose.',
     mana: 35,
     cooldownSeconds: 6,
     levelNeeded: BASIC,
     castRange: 480,
+    single: true,
     chain: { targets: [1, 1, 1, 1], hop: 0 },
     damage: [110, 185, 260, 335],
   },
@@ -572,17 +586,17 @@ export const ABILITIES = {
   },
   tailwind: {
     name: 'Tailwind',
-    text: 'For a while you move faster, and your attacks sweep through monsters beside the target.',
+    text: 'For a while you move faster, and your attacks sweep through monsters beside and behind the target.',
     mana: 35,
     cooldownSeconds: 16,
     levelNeeded: BASIC,
     buff: {
       seconds: [6, 6.5, 7, 7.5],
       stats: [
-        { speed: 35, cleave: 0.4 },
-        { speed: 45, cleave: 0.55 },
-        { speed: 55, cleave: 0.7 },
-        { speed: 65, cleave: 0.85 },
+        { speed: 35, cleave: 0.8 },
+        { speed: 45, cleave: 1 },
+        { speed: 55, cleave: 1.2 },
+        { speed: 65, cleave: 1.5 },
       ],
     },
   },

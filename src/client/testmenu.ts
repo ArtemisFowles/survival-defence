@@ -1,3 +1,4 @@
+import { HEROES } from '../data/units';
 import type { Command, World } from '../rules/world';
 import { make, setText } from './panel';
 import type { Renderer } from './render';
@@ -13,9 +14,12 @@ export class TestMenu {
   private readonly most: HTMLElement;
   private readonly body: HTMLElement;
   private readonly picture: HTMLElement;
+  private readonly who: HTMLElement;
 
   constructor(root: HTMLElement, heroId: number, send: Send, private readonly renderer: Renderer, chooseHero: () => void) {
-    const open = make('button', 'open', root, 'Dev menu');
+    const head = make('div', 'head', root);
+    this.who = make('span', 'who', head);
+    const open = make('button', 'open', head, 'Dev menu');
     const body = make('div', 'body', root);
     this.body = body;
     const show = (on: boolean) => {
@@ -83,6 +87,7 @@ export class TestMenu {
   }
 
   update(world: World): void {
+    setText(this.who, HEROES[world.heroes[0]!.type].name);
     if (this.body.hidden) return;
     const { pace, card } = this.renderer;
     const alone = /swiftshader|llvmpipe|basic render|software/i.test(card) ? ' The browser is drawing without a graphics card: turn on hardware acceleration in its settings.' : '';

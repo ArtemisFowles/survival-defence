@@ -125,7 +125,7 @@ const PICTURES: Record<AbilityId | 'soothe' | 'callGuard' | 'mire' | 'recall', P
     { light: '#ff8fb4', path: 'M24 4a20 20 0 1 1-0.100 0', soft: 2.4, line: 0.8, power: 0.7 },
     ...dagger(20, 20, 4, 4, 5), ...dagger(28, 20, 44, 4, 5), ...dagger(20, 28, 4, 44, 5), ...dagger(28, 28, 44, 44, 5),
   ] },
-  vanish: { behind: '#7a62b8', from: [24, 16], sparks: 6, strokes: [
+  evasion: { behind: '#7a62b8', from: [24, 16], sparks: 6, strokes: [
     { of: 'dusk', path: 'M24 3c11 0 14 9 15 18l5 25H4L9 21C10 12 13 3 24 3Z', deep: 9 },
     { of: 'void', path: 'M24 9c7 0 9 6 9 12s-4 11-9 14c-5-3-9-8-9-14s2-12 9-12Z', deep: 3 },
     { light: '#d2a8ff', path: 'M19 21l3 1M29 21l-3 1', soft: 2, line: 1.3, power: 1.3 },

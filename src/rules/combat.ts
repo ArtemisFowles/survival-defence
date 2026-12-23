@@ -53,8 +53,7 @@ export function heroFights(world: World, hero: Hero, target: Monster, events: Ga
   if (!readyToStrike(world, hero, stats, target, monsterStats(target), events)) return;
   const gap = distance(hero, target) - stats.radius - MONSTERS[target.type].radius;
   const far = 1 + stats.farDamage * Math.min(1, Math.max(0, gap / stats.attackRange));
-  const damage = Math.round((stats.damage + hero.ambush) * far);
-  reveal(hero);
+  const damage = Math.round(stats.damage * far);
   if (stats.arrowSpeed) {
     const { x, y } = hero;
     world.arrows.push({ id: world.nextId++, heroId: hero.id, targetId: target.id, x, y, damage });
@@ -74,19 +73,13 @@ function othersInReach(world: World, hero: Hero, stats: UnitStats, target: Monst
     .sort((a, b) => distance(a, hero) - distance(b, hero));
 }
 
-/** Ends hiding, which an attack or an ability always does. */
-export function reveal(hero: Hero): void {
-  hero.hiddenFor = 0;
-  hero.ambush = 0;
-}
-
 /** Someone a monster can see and fight: a living hero or guard. */
 export type Foe = { unit: Hero; isHero: true } | { unit: Guard; isHero: false };
 
 export function foes(world: World): Foe[] {
   return [
     ...world.heroes
-      .filter((h) => h.respawnIn === 0 && h.hiddenFor === 0)
+      .filter((h) => h.respawnIn === 0)
       .map((unit): Foe => ({ unit, isHero: true })),
     ...world.guards.filter((g) => g.health > 0).map((unit): Foe => ({ unit, isHero: false })),
   ];
@@ -102,20 +95,25 @@ export function monsterFights(world: World, monster: Monster, foe: Foe, events: 
     const { damage, spitSpeed: speed } = stats;
     world.spits.push({ id: world.nextId++, monsterId, targetId: foe.unit.id, x, y, damage, speed });
   } else {
-    hurtFoe(world, foe, stats.damage, events);
-    if (!foe.isHero) return;
-    const { thorns, abilityPower } = heroStats(foe.unit);
-    if (thorns > 0) hurtMonster(world, foe.unit, monster, Math.round(thorns * (1 + abilityPower)), events);
+    strikeFoe(world, foe, monster, stats.damage, events);
   }
 }
 
-function hurtFoe(world: World, foe: Foe, damage: number, events: GameEvent[]): void {
-  if (foe.isHero) {
-    hurtHero(world, foe.unit, damage, events);
-  } else {
+/** An attack reaching a hero or guard, from a monster that may be dead by now. */
+function strikeFoe(world: World, foe: Foe, by: Monster | undefined, damage: number, events: GameEvent[]): void {
+  if (!foe.isHero) {
     foe.unit.health = Math.max(0, foe.unit.health - damage);
     events.push({ type: 'hurt', targetId: foe.unit.id, damage });
+    return;
   }
+  const { evasion, armour, thorns, abilityPower } = heroStats(foe.unit);
+  if (evasion > 0 && nextRandom(world) < evasion) {
+    events.push({ type: 'evaded', heroId: foe.unit.id });
+    return;
+  }
+  // Armour is only for attacks. Whatever else may come to hurt a hero should go straight to hurtHero.
+  hurtHero(world, foe.unit, (damage * 100) / (100 + armour), events);
+  if (thorns > 0 && by) hurtMonster(world, foe.unit, by, Math.round(thorns * (1 + abilityPower)), events);
 }
 
 /** What has been spat flies until it reaches its target, or until that is gone or out of sight. */
@@ -126,7 +124,7 @@ export function updateSpits(world: World, events: GameEvent[]): void {
     const flight = spit.speed / TICKS_PER_SECOND;
     const left = distance(spit, foe.unit);
     if (left <= flight) {
-      hurtFoe(world, foe, spit.damage, events);
+      strikeFoe(world, foe, world.monsters.find((m) => m.id === spit.monsterId), spit.damage, events);
       return false;
     }
     Object.assign(spit, pointAlong(spit, foe.unit, flight / left));
@@ -150,7 +148,7 @@ export function updateArrows(world: World, events: GameEvent[]): void {
     const flight = (heroStats(hero).arrowSpeed ?? 0) / TICKS_PER_SECOND;
     const left = distance(arrow, target);
     if (left <= flight) {
-      if (arrow.extra) hurtMonster(world, hero, target, arrow.damage, events);
+      if (arrow.extra) alsoHit(world, hero, target, arrow.damage, events);
       else landHit(world, hero, target, arrow.damage, events);
       return false;
     }
@@ -163,6 +161,15 @@ export function updateArrows(world: World, events: GameEvent[]): void {
 export function gainFury(hero: Hero, amount: number): void {
   const { fury } = heroStats(hero);
   if (fury && hero.respawnIn === 0) hero.mana = Math.min(fury.most, hero.mana + amount);
+}
+
+/** An attack going on to a monster that was not its target. It heals like the rest of the attack, but has no other on-hit effect. */
+function alsoHit(world: World, hero: Hero, monster: Monster, damage: number, events: GameEvent[]): void {
+  const dealt = hurtMonster(world, hero, monster, damage, events);
+  const { health, lifeSteal } = heroStats(hero);
+  const active = activeOnHit(hero);
+  const { leech = 0 }: OnHit = (active && itemOf(active).onHit) || {};
+  if (hero.respawnIn === 0) hero.health = Math.min(health, hero.health + dealt * (lifeSteal + leech));
 }
 
 /** A hero's own attack reaching a monster, with whatever its items and abilities add to that. */
@@ -180,7 +187,7 @@ function landHit(world: World, hero: Hero, target: Monster, damage: number, even
       (m) => m !== target && m.health > 0 && distance(m, target) <= CLEAVE_REACH + MONSTERS[m.type].radius,
     );
     if (beside.length > 0) events.push({ type: 'cleave', heroId: hero.id, x: target.x, y: target.y });
-    for (const m of beside) hurtMonster(world, hero, m, Math.round(damage * cleave), events);
+    for (const m of beside) alsoHit(world, hero, m, Math.round(damage * cleave), events);
   }
 
   applyOnHit(world, hero, target, dealt, events);
@@ -276,7 +283,6 @@ function hurtHero(world: World, hero: Hero, damage: number, events: GameEvent[])
   hero.holding = null;
   hero.dash = null;
   hero.flow = { casts: 0, ticksLeft: 0 };
-  reveal(hero);
   hero.deaths++;
   events.push({ type: 'heroDied', heroId: hero.id, x: hero.x, y: hero.y });
 }

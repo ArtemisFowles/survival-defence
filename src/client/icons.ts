@@ -103,6 +103,21 @@ const PICTURES = {
     { of: 'gold', path: 'M12 29l13 13', line: 3 },
     { of: 'darkleather', path: 'M17 37l-9 8', line: 4.4 },
   ] },
+  ringMail: { behind: '#7c8894', strokes: [
+    { of: 'iron', path: 'M15 5c3 6 15 6 18 0l12 7-4 11-6-3v24H13V20l-6 3-4-11Z', deep: 6 },
+    { of: 'steel', path: 'M15 22h18M15 27h18M15 32h18M15 37h18M15 17h18', line: 1.7 },
+    { of: 'darkleather', path: 'M13 40h22', line: 3 },
+  ] },
+  towerShield: { behind: '#8a7a54', strokes: [
+    { of: 'steel', path: 'M8 5c10-3 22-3 32 0v24c0 8-7 13-16 17C15 42 8 37 8 29Z', deep: 7 },
+    { of: 'hide', path: 'M12 9c8-2 16-2 24 0v20c0 6-5 10-12 13-7-3-12-7-12-13Z', deep: 4 },
+    { of: 'iron', path: 'M24 7v35M10 21h28', line: 3 },
+    { of: 'gold', path: 'M24 21l0.01 0', line: 9 },
+  ] },
+  thornMail: { behind: '#9a4a34', from: [24, 20], sparks: 6, strokes: [
+    { of: 'iron', path: 'M15 9c3 5 15 5 18 0l10 6-3 10-5-2v21H13V23l-5 2-3-10Z', deep: 6 },
+    { of: 'bone', path: 'M11 13L5 2l11 7ZM37 13l6-11-11 7ZM8 22l-7 3 8 3ZM40 22l7 3-8 3ZM18 21l6-8 6 8ZM17 31l7-7 7 7ZM17 41l7-7 7 7Z', deep: 2 },
+  ] },
   sageBand: { behind: '#5a74d0', from: [24, 14], sparks: 6, strokes: [ring('steel'), ...gem('sapphire', 24, 13, 6.5)] },
 } satisfies Partial<Record<ItemId, Picture>>;
 
@@ -131,6 +146,9 @@ const GRAND: Partial<Record<ItemId, keyof typeof PICTURES>> = {
   thunderRod: 'stormRod',
   doomKnife: 'hexKnife',
   timelessCrown: 'sageBand',
+  dragonMail: 'ringMail',
+  castleShield: 'towerShield',
+  mailOfSpikes: 'thornMail',
 };
 
 export function itemIcon(id: ItemId): HTMLCanvasElement {

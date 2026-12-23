@@ -20,6 +20,10 @@ export interface ItemStats extends Partial<Attributes> {
   cooldownReduction?: number;
   /** 0.2 means abilities deal 20% more damage. */
   abilityPower?: number;
+  /** Softens attacks. Each point lets the hero stand 1% more of them: with 100, they do half damage. */
+  armour?: number;
+  /** Damage dealt back to whoever lands an attack on the hero. Grows with ability power. */
+  thorns?: number;
 }
 
 /** Something extra that a hero's attacks do. Only one item's works at a time. */
@@ -66,6 +70,7 @@ export const ITEMS = {
   hunterBand: { name: 'Hunter band', gold: 150, stats: { agility: 7 } },
   glassCharm: { name: 'Glass charm', gold: 150, stats: { intellect: 8 } },
   warmMoss: { name: 'Warm moss', gold: 160, stats: { healthPerSecond: 1.5 } },
+  ringMail: { name: 'Ring mail', gold: 150, stats: { armour: 20 } },
   hourglass: { name: 'Hourglass', gold: 160, stats: { cooldownReduction: 0.08 } },
 
   splitter: {
@@ -145,8 +150,21 @@ export const ITEMS = {
     stats: { intellect: 14, manaPerSecond: 1, cooldownReduction: 0.15 },
   },
 
+  towerShield: {
+    name: 'Tower shield',
+    gold: 160,
+    parts: ['ringMail', 'thickHide'],
+    stats: { health: 140, armour: 45 },
+  },
+  thornMail: {
+    name: 'Thorn mail',
+    gold: 150,
+    parts: ['ringMail', 'oxBelt'],
+    stats: { strength: 9, armour: 30, thorns: 12 },
+  },
+
   // --- The grand shop: about ten times as strong as the basic shop, for twelve times the gold ---
-  // Speed, leech, slows and cooldowns cannot sensibly be ten times as strong, so
+  // Speed, armour, leech, slows and cooldowns cannot sensibly be ten times as strong, so
   // items with those have more of something else.
   greatHealingPotion: { name: 'Great healing potion', stock: 'grand', gold: 480, potion: { health: 1500 } },
   greatManaPotion: { name: 'Great mana potion', stock: 'grand', gold: 420, potion: { mana: 1000 } },
@@ -159,6 +177,7 @@ export const ITEMS = {
   falconBand: { name: 'Falcon band', stock: 'grand', gold: 1800, stats: { agility: 70 } },
   starCharm: { name: 'Star charm', stock: 'grand', gold: 1800, stats: { intellect: 80 } },
   worldMoss: { name: 'World moss', stock: 'grand', gold: 1920, stats: { healthPerSecond: 15 } },
+  dragonMail: { name: 'Dragon mail', stock: 'grand', gold: 1800, stats: { armour: 70, health: 250 } },
   greatHourglass: { name: 'Great hourglass', stock: 'grand', gold: 1920, stats: { intellect: 45, cooldownReduction: 0.2 } },
 
   worldSplitter: {
@@ -248,6 +267,20 @@ export const ITEMS = {
     gold: 1800,
     parts: ['greatHourglass', 'starCharm'],
     stats: { intellect: 170, manaPerSecond: 10, cooldownReduction: 0.35 },
+  },
+  castleShield: {
+    name: 'Castle shield',
+    stock: 'grand',
+    gold: 1920,
+    parts: ['dragonMail', 'titanHide'],
+    stats: { health: 1600, armour: 160 },
+  },
+  mailOfSpikes: {
+    name: 'Mail of spikes',
+    stock: 'grand',
+    gold: 1800,
+    parts: ['dragonMail', 'colossusBelt'],
+    stats: { strength: 100, armour: 120, thorns: 120 },
   },
 } satisfies Record<string, Item>;
 

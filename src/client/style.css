@@ -322,10 +322,6 @@ kbd {
   cursor: default;
   border-radius: 50%;
 }
-.passive .cast kbd {
-  left: 50%;
-  translate: -50%;
-}
 .tip small {
   color: #d9b36a;
   font-size: 13px;
@@ -993,6 +989,16 @@ main:has(#end:not([hidden])) ~ footer {
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
+}
+#test .head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#test .who {
+  font: 600 17px/1 var(--title);
+  color: var(--gold);
+  text-shadow: 0 1px 4px #000, 0 0 2px #000;
 }
 #test button {
   min-height: 32px;

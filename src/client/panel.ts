@@ -48,30 +48,34 @@ function facts(ability: Ability, power: number, sooner = 0, fuel = 'Mana'): stri
     const less = Math.round((1 - ability.slow.toSpeed) * 100);
     lines.push(`Slows by ${less}%${ability.pulses ? '' : ` for ${list(ability.slow.seconds)} seconds`}`);
   }
-  if (ability.hamper) lines.push(`Their attacks do ${Math.round((1 - ability.hamper.toDamage) * 100)}% less damage for ${ability.hamper.seconds} seconds`);
+  if (ability.hamper) {
+    const { toDamage, pace = 1, seconds } = ability.hamper;
+    const faster = pace > 1 ? ` but come ${Math.round((pace - 1) * 100)}% faster` : '';
+    lines.push(`Their attacks do ${Math.round((1 - toDamage) * 100)}% less damage${faster} for ${seconds} seconds`);
+  }
   if (ability.rootSeconds) lines.push(`Holds them for ${list(ability.rootSeconds)} seconds`);
   if (ability.weaken) {
     lines.push(`They take ${list(ability.weaken.more.map((v) => Math.round(v * 100)))}% more damage for ${ability.weaken.seconds} seconds`);
   }
   if (ability.shield) {
-    lines.push(`Takes ${powered(ability.shield.amount)} damage, lasts ${ability.shield.seconds} seconds`);
+    const { ofHealth } = ability.shield;
+    const plus = ofHealth ? ` plus ${list(ofHealth.map((v) => Math.round(v * 100)))}% of your full health in` : '';
+    lines.push(`Takes ${powered(ability.shield.amount)}${plus} damage, lasts ${ability.shield.seconds} seconds`);
   }
   if (ability.fury) lines.push(`Gives ${ability.fury.perMonster} fury for each monster, up to ${ability.fury.most}`);
   if (ability.hold) lines.push(`Uses ${ability.hold.perSecond} fury a second. You move ${Math.round((ability.hold.speed - 1) * 100)}% faster`);
   if (ability.againAfterKill) lines.push(`Ready again in ${ability.againAfterKill} second if it kills`);
-  if (ability.hide) {
-    lines.push(`Hidden for ${list(ability.hide.seconds)} seconds`, `Next attack does ${powered(ability.hide.ambush)} more damage`);
-  }
   if (ability.buff) {
     lines.push(...statLines(ability.buff.stats, power));
-    if (!ability.hide) lines.push(`Lasts ${list(ability.buff.seconds)} seconds`);
+    lines.push(`Lasts ${list(ability.buff.seconds)} seconds`);
   }
   if (ability.summon) {
     const { count, kind } = ability.summon;
     lines.push(`Calls ${list(count)}, for ${SUMMONS[kind].lastsSeconds} seconds`);
   }
   const start = ability.hold ? ' to start' : '';
-  lines.push(`${ability.mana > 0 ? `${fuel} ${ability.mana}${start}, every` : 'Every'} ${+(ability.cooldownSeconds * (1 - sooner)).toFixed(1)} seconds`);
+  if (ability.cooldownSeconds === 0) lines.push(`${fuel} ${ability.mana}${start}. No wait between uses`);
+  else lines.push(`${ability.mana > 0 ? `${fuel} ${ability.mana}${start}, every` : 'Every'} ${+(ability.cooldownSeconds * (1 - sooner)).toFixed(1)} seconds`);
   return lines;
 }
 
@@ -90,8 +94,10 @@ function statLines(stats: AbilityStats[], power: number): string[] {
     ['allDamage', () => `All your damage is ${percent('allDamage')}% higher`],
     ['allLeech', () => `Heals for ${percent('allLeech')}% of all damage you do`],
     ['toughness', () => `Takes ${percent('toughness')}% less damage`],
+    ['evasion', () => `${percent('evasion')}% of attacks miss you`],
+    ['burn', () => `Everything close by takes ${list(stats.map((s) => Math.round((s.burn ?? 0) * (1 + power))))} damage a second`],
+    ['reach', () => `Attacks reach ${percent('reach')}% further`],
     ['farDamage', () => `Up to ${percent('farDamage')}% more damage at full range`],
-    ['thorns', () => `Burns whoever strikes you for ${list(stats.map((s) => Math.round((s.thorns ?? 0) * (1 + power))))}`],
     ['flow', () => `Each ability makes the next ones ${percent('flow')}% stronger for ${FLOW.seconds} seconds, up to ${FLOW.most} times`],
     ['abilityLeech', () => `Heals for ${percent('abilityLeech')}% of ability damage`],
     ['manaPerKill', () => `${each('manaPerKill')} mana for each kill`],
@@ -136,7 +142,7 @@ export class AbilityBar {
       const key = ABILITY_KEYS[slot]!;
       const box = make('div', `ability${ability.passive ? ' passive' : ''}`, this.root);
       const cast = make('button', 'cast', box);
-      make('kbd', '', cast, key);
+      if (!ability.passive) make('kbd', '', cast, key);
       cast.setAttribute('aria-label', ability.name);
       make('span', 'icon drawn', cast).append(abilityIcon(id));
       if (ability.mana > 0) make('span', 'cost', cast, String(ability.mana));
@@ -225,7 +231,8 @@ export class AttributePanel {
       const damage = isPrimary ? ` Primary: also ${Math.round(points * hits)} damage${mana} and ${Math.round(points * abilityPower * 100)}% stronger abilities.` : '';
       setText(tip, `${id === 'intellect' && stats.fury ? 'Nothing, for a hero that uses fury' : worth(id, points)}.${damage} Grows by ${stats.attributesPerLevel[id]} a level.`);
     }
-    setText(this.attack, `${stats.damage} damage, ${(1 / stats.secondsPerAttack).toFixed(2)} a second`);
+    const armour = stats.armour > 0 ? `, ${stats.armour} armour` : '';
+    setText(this.attack, `${stats.damage} damage, ${(1 / stats.secondsPerAttack).toFixed(2)} a second${armour}`);
   }
 }
 
@@ -297,7 +304,7 @@ function describeHero(root: HTMLElement, type: HeroTypeId): void {
     const row = make('div', '', list);
     const picture = make('span', 'icon drawn', row);
     picture.append(abilityIcon(id));
-    make('kbd', '', picture, ABILITY_KEYS[slot]);
+    if (!ability.passive) make('kbd', '', picture, ABILITY_KEYS[slot]);
     make('b', '', row, ability.name);
     make('span', '', row, ability.text);
     make('span', 'dim', row, (ability.passive ? 'Passive. ' : '') + facts(ability, abilityPower, 0, fury ? 'Fury' : 'Mana').slice(0, 2).join('. '));

@@ -279,7 +279,7 @@ export function helper(): Upright {
 }
 
 /** Scarred bare arms, a wolf pelt, a braided beard and a great two-headed axe. */
-export function warbrand(): Upright {
+export function berserker(): Upright {
   const FUR: Look = { colour: '#4a3c30', deep: '#2c231c', grain: 'fur', rough: 0.95, bumps: 0.7, size: 1.4 };
   const HAIR: Look = { colour: '#7b3f1d', deep: '#54290f', grain: 'fur', rough: 0.8, bumps: 0.4, size: 0.8 };
   const HIDE: Look = { colour: '#4d2a1c', deep: '#331a11', grain: 'leather', rough: 0.75 };

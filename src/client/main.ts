@@ -1,10 +1,12 @@
 import { makeFrame } from './frame';
+import type { Point } from '../data/level';
 import { ABILITIES, type Ability } from '../data/abilities';
 import { HELPER } from '../data/helper';
 import { ITEM_SLOTS } from '../data/items';
 import { experienceForNextLevel } from '../data/levelling';
 import { HEROES, type HeroTypeId } from '../data/units';
 import { abilityIn, castPoint, whyNotCast } from '../rules/abilities';
+import { distance } from '../rules/geometry';
 import { heroStats } from '../rules/stats';
 import { createWorld, TICKS_PER_SECOND, type Command } from '../rules/world';
 import { whyNotHelp } from '../rules/helper';
@@ -118,6 +120,9 @@ const input = new Input(canvas, {
     const stock = renderer.shopAt(mouse);
     if (stock && !choosing && world.status === 'playing') shop.toggle(true, stock);
   },
+  monsterFor,
+  missed: () => showHint('Point at a monster'),
+  zoom: (notches) => renderer.zoomBy(notches),
   toggleShop,
   closeShop: () => shop.toggle(false),
   togglePause() {
@@ -278,6 +283,20 @@ function showHint(text: string): void {
   hintUntil = performance.now() + 1500;
 }
 
+/** Near enough to a monster for a click beside it to mean that one. */
+const CLOSE_CLICK = 60;
+
+/** The monster an ability aimed at one would go to: the one under the mouse, or else the nearest to it. */
+function monsterFor(slot: number, hovered: number | null, at: Point): number | null | undefined {
+  if (!abilityIn(myHero(), slot)?.ability.single) return undefined;
+  if (hovered !== null) return hovered;
+  const [nearest] = world.monsters
+    .map((m) => ({ id: m.id, away: distance(m, at) }))
+    .filter(({ away }) => away <= CLOSE_CLICK)
+    .sort((a, b) => a.away - b.away);
+  return nearest?.id ?? null;
+}
+
 /** The circle to show while choosing where to cast. */
 function aimPreview(): AimPreview | null {
   const at = input.pointer;
@@ -290,6 +309,8 @@ function aimPreview(): AimPreview | null {
   if (!found || myHero().respawnIn > 0) return null;
   const { ability } = found;
   const { castRange = 0, radius = 26, line, cone } = ability;
+  const targetId = at ? monsterFor(slot!, input.hovered, at) : undefined;
+  if (ability.single) return { heroId: HERO_ID, range: castRange, radius: 0, at: null, targetId: targetId ?? undefined };
   // Lines, cones and dashes only take the direction, so this shows where they really end.
   return { heroId: HERO_ID, range: castRange, radius: line || cone ? 0 : radius, at: at && castPoint(world, myHero(), ability, at), strip: line?.width, cone: cone?.degrees };
 }

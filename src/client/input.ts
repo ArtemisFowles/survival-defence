@@ -19,11 +19,20 @@ export interface InputHooks {
   send(command: Command): void;
   /** Deals with an ability. Returns true if a place must now be chosen for it. */
   useAbility(who: Caster, slot: number): boolean;
+  /**
+   * For an ability aimed at one monster: which it would go to from here, or null if none is close.
+   * Undefined for any other.
+   */
+  monsterFor(slot: number, hovered: number | null, at: Point): number | null | undefined;
+  /** Nothing to aim at where the player clicked. */
+  missed(): void;
   /** Whose abilities the keys are for at the moment. */
   activeCaster(): Caster;
   switchCaster(): void;
   /** A left-click on the map that was not aiming anything. */
   click(mouse: { clientX: number; clientY: number }): void;
+  /** The wheel was turned: above 0 to see more, below to see less. One notch is 1. */
+  zoom(notches: number): void;
   togglePause(): void;
   toggleShop(): void;
   closeShop(): void;
@@ -48,6 +57,16 @@ export class Input {
     canvas.addEventListener('pointermove', (e) => (this.mouse = { clientX: e.clientX, clientY: e.clientY }));
     canvas.addEventListener('pointerleave', () => (this.mouse = null));
     canvas.addEventListener('pointerdown', (e) => this.onMouse(e));
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        // Some browsers count in lines, and touch pads send many small steps.
+        const turned = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+        if (!e.ctrlKey) hooks.zoom(Math.min(1, Math.max(-1, turned / 100)));
+      },
+      { passive: false },
+    );
     window.addEventListener('keydown', (e) => this.onKey(e));
     window.addEventListener('keyup', (e) => this.held.delete(e.key.toLowerCase()));
     // Key releases are not reported while another window is in front.
@@ -130,7 +149,14 @@ export class Input {
         this.setAim(null);
         hooks.send({ type: 'attack', heroId, targetId });
       } else {
-        this.aimAt(p);
+        const slot = this.aimedSlot('hero');
+        const chosen = slot === null ? undefined : hooks.monsterFor(slot, targetId, p);
+        if (slot === null || chosen === undefined) this.aimAt(p);
+        else if (chosen === null) hooks.missed();
+        else {
+          this.setAim(null);
+          hooks.send({ type: 'cast', heroId, slot, ...p, targetId: chosen });
+        }
       }
     }
   }

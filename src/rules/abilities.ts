@@ -1,8 +1,8 @@
-import { ABILITIES, FLOW, type Ability, type AbilityId } from '../data/abilities';
+import { ABILITIES, BURN, FLOW, type Ability, type AbilityId } from '../data/abilities';
 import type { Point } from '../data/level';
 import { SUMMONS } from '../data/summons';
 import { HEROES, MONSTERS, type MonsterType } from '../data/units';
-import { applyOnHit, gainFury, hurtMonster, provoke, reveal } from './combat';
+import { applyOnHit, gainFury, hurtMonster, provoke } from './combat';
 import { distance, pointAlong, progressAlong } from './geometry';
 import { nextRandom } from './random';
 import { formOf, heroStats } from './stats';
@@ -46,6 +46,7 @@ export function whyNotCast(hero: Hero, slot: number): string | null {
   if (found.rank === 0) return 'Not learned yet';
   if (found.ability.passive) return 'Always at work';
   if (hero.dash) return 'Still moving';
+  if (hero.holding?.slot === slot) return 'Already at it';
   if (state.cooldown > 0) return 'Not ready yet';
   if (hero.mana < found.ability.mana) return heroStats(hero).fury ? 'Not enough fury' : 'Not enough mana';
   return null;
@@ -94,7 +95,6 @@ export function castIfInRange(
   hero.mana -= ability.mana;
   const { cooldownReduction } = heroStats(hero);
   state.cooldown = toTicks(ability.cooldownSeconds * (1 - cooldownReduction));
-  reveal(hero);
   events.push({ type: 'cast', heroId: hero.id, ability: id, ...centre, from });
   helpCaster(world, hero, id, rank, centre);
 
@@ -152,9 +152,11 @@ const PULL_TICKS = 8;
 /** The parts of an ability that are for the hero: shield, buffs, hiding and company. */
 function helpCaster(world: World, hero: Hero, id: AbilityId, rank: number, centre: Point): void {
   const ability: Ability = ABILITIES[id];
-  const power = 1 + heroStats(hero).abilityPower;
+  const { abilityPower, health } = heroStats(hero);
+  const power = 1 + abilityPower;
   if (ability.shield) {
-    hero.shield = Math.round(ability.shield.amount[rank]! * power);
+    const { amount, ofHealth } = ability.shield;
+    hero.shield = Math.round(amount[rank]! * power + (ofHealth?.[rank] ?? 0) * health);
     hero.shieldFor = toTicks(ability.shield.seconds);
   }
   if (ability.buff) {
@@ -175,11 +177,6 @@ function helpCaster(world: World, hero: Hero, id: AbilityId, rank: number, centr
     }
     // What the new form can do is ready at once.
     ability.form?.abilities.forEach((_, slot) => (hero.abilities[slot]!.cooldown = 0));
-  }
-  if (ability.hide) {
-    hero.hiddenFor = toTicks(ability.hide.seconds[rank]!);
-    hero.ambush = Math.round(ability.hide.ambush[rank]! * power);
-    hero.autoTargetId = null;
   }
   if (ability.summon) {
     const count = ability.summon.count[rank]!;
@@ -264,6 +261,7 @@ function strike(
   if (ability.hamper) {
     monster.hamperedFor = toTicks(ability.hamper.seconds);
     monster.hamperedTo = ability.hamper.toDamage;
+    monster.hamperedPace = ability.hamper.pace ?? 1;
   }
   if (ability.pull) pull(world, hero, monster, id, middle, events);
   const damage = damageOf(hero, ability, rank);
@@ -369,11 +367,21 @@ export function keepUp(world: World, hero: Hero, events: GameEvent[]): void {
   hero.holding = null;
 }
 
+/** Burns whatever is close, for a hero that has that. Walls shelter monsters from it. */
+export function burnAround(world: World, hero: Hero, events: GameEvent[]): void {
+  if (world.tick % toTicks(BURN.everySeconds) !== 0) return;
+  const { burn, abilityPower } = heroStats(hero);
+  if (burn === 0) return;
+  const damage = Math.round(burn * BURN.everySeconds * (1 + abilityPower));
+  for (const monster of monstersWithin(world, hero, BURN.radius)) {
+    if (clearLine(world.level, hero, monster, 0)) hurtByAbility(world, hero, monster, damage, events);
+  }
+}
+
 export function updateBuffs(hero: Hero): void {
   for (const buff of hero.buffs) buff.ticksLeft--;
   hero.buffs = hero.buffs.filter((b) => b.ticksLeft > 0);
   if (hero.flow.ticksLeft > 0 && --hero.flow.ticksLeft === 0) hero.flow.casts = 0;
-  if (hero.hiddenFor > 0 && --hero.hiddenFor === 0) hero.ambush = 0;
 }
 
 export function updateZones(world: World, events: GameEvent[]): void {

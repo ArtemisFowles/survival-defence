@@ -15,7 +15,7 @@ export interface Summon extends UnitStats {
 export const SUMMONS = {
   guard: {
     name: 'Guard',
-    health: 200, // Always 25 blows from a standard monster of the same wave.
+    health: 200, // Always 50 blows from a standard monster of the same wave.
     damage: 10,
     secondsPerAttack: 1,
     speed: 130,

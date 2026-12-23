@@ -40,7 +40,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ABILITIES, CLEAVE_REACH, type Ability, type AbilityId } from '../data/abilities';
+import { ABILITIES, BURN, CLEAVE_REACH, type Ability, type AbilityId } from '../data/abilities';
 import { HELPER } from '../data/helper';
 import { SUMMONS } from '../data/summons';
 import type { Level, Point, Stock } from '../data/level';
@@ -88,6 +88,10 @@ const COLOURS = {
 
 /** About how much of the map fits on screen, at the hero's distance. Everyone sees much the same. */
 const VIEW = { width: 860, height: 465 };
+/** How many times as far across the player can see with the wheel turned all the way. */
+const WIDEST = 1.3;
+/** What one notch of the wheel changes that by. */
+const NOTCH = 0.1;
 const LENS = 34;
 /** Degrees the camera looks down. 90 would be straight down. */
 const TILT = 45;
@@ -114,7 +118,6 @@ const CAST_LOOKS: Record<Cast, { act: Gesture | 'shoot'; colour: string }> = {
   whirlwind: { act: 'spin', colour: '#ff8a4a' },
   flicker: { act: 'spin', colour: '#ff7d9c' },
   knives: { act: 'spin', colour: '#ff9db3' },
-  vanish: { act: 'raise', colour: '#8a78c9' },
   cuts: { act: 'spin', colour: '#ff7d9c' },
   fork: { act: 'thrust', colour: '#6fd4ff' },
   field: { act: 'thrust', colour: '#6fd4ff' },
@@ -223,6 +226,8 @@ export interface AimPreview {
   range: number | null;
   radius: number;
   at: Point | null;
+  /** The one monster it would strike. */
+  targetId?: number;
   /** Width of a strip from the hero to the place. */
   strip?: number;
   /** Degrees of a wedge from the hero towards the place. */
@@ -243,6 +248,8 @@ interface Figure extends Omit<Motion, 'time'> {
   shadow: Mesh;
   ring?: Mesh<BufferGeometry, MeshBasicMaterial>;
   bubble?: Mesh;
+  /** What shows that it burns all around it. */
+  heat?: { group: Group; glow: Mesh; edge: Mesh; nextEmber: number };
   stars?: Group;
   /** In mid leap, with its shadow left on the ground. */
   airborne?: boolean;
@@ -380,6 +387,9 @@ export class Renderer {
   private arrows = new Map<number, { mesh: Mesh; total: number; born: number; from: Vector3 | null }>();
   private zones = new Map<number, ShownZone>();
   private words: Words[] = [];
+  /** Times the usual width of the view: now, and where it is heading. */
+  private wide = 1;
+  private wideGoal = 1;
   private readonly aim = {
     reach: new Mesh(DASHES, see(COLOURS.aim, 0.95)),
     edge: new Mesh(THIN_RING, see(COLOURS.aim, 1)),
@@ -610,6 +620,13 @@ export class Renderer {
         case 'monsterKilled':
           this.fell(e.monsterId, 1.1);
           break;
+        case 'evaded': {
+          const at = world.heroes.find((h) => h.id === e.heroId);
+          if (!at) break;
+          effects.smoke(at, '#3a3452');
+          this.say(at, 'Miss', 66, 24, '#c9b8ff', 0.6);
+          break;
+        }
         case 'heroDied':
           this.fell(e.heroId, 2.5);
           break;
@@ -685,7 +702,7 @@ export class Renderer {
       effects.burst(under, '#5d5348', 24, radius * 0.7, delay, 4);
       effects.stain('crater', under, radius * 0.95);
     }
-    if (act === 'raise' && !ability.hide && !ability.shared) effects.column(at, colour, 30);
+    if (act === 'raise' && !ability.shared) effects.column(at, colour, 30);
     if (ability.slow && ability.radius && !ability.pulses) effects.burst(at, '#e6f8ff', 20, radius * 0.9, 0, 6);
     /** Spikes growing up all over a round area. */
     const spread = (deep: string, light: string, height: number) => {
@@ -730,9 +747,6 @@ export class Renderer {
       case 'flicker':
         effects.beam({ ...pick(from), height: 30 }, { ...pick(at), height: 30 }, colour, { thick: 4, life: 0.4 });
         effects.slash(at, 0, 60, 30, true);
-        break;
-      case 'vanish':
-        effects.smoke(at, '#4a4168');
         break;
       case 'blink':
         effects.column(from, colour, 26);
@@ -848,12 +862,13 @@ export class Renderer {
    */
   draw(world: World, alpha: number, dt: number, hoveredId: number | null, aim: AimPreview | null): void {
     this.seconds += dt;
+    this.wide += (this.wideGoal - this.wide) * 0.2;
     if (this.ground?.level !== world.level) this.setGround(world.level);
     this.ground!.update(this.seconds, nextRoute(world));
     this.fitToWindow();
     this.pointCamera(this.drawnAt(world.heroes[0]!, alpha));
 
-    this.drawUnits(world, alpha, dt, hoveredId);
+    this.drawUnits(world, alpha, dt, hoveredId, aim?.targetId);
     this.drawFallen(dt);
     this.moveFigure(this.helper, world.level.helperSpot, dt, Math.PI / 2 + Math.sin(this.seconds * 0.5) * 0.3);
     this.helper.puppet.root.position.y = 11;
@@ -869,7 +884,7 @@ export class Renderer {
     if (this.frames++ % every === 0) this.sun.shadow.needsUpdate = true;
     this.mirror.draw(this.gl, this.scene, this.camera, mirror);
     this.composer.render();
-    this.drawOverlay(world, alpha, dt);
+    this.drawOverlay(world, alpha, dt, aim?.targetId);
     this.watchSpeed();
   }
 
@@ -903,10 +918,14 @@ export class Renderer {
     this.pen.clearRect(0, 0, w, h);
   }
 
+  zoomBy(notches: number): void {
+    this.wideGoal = Math.min(WIDEST, Math.max(1, this.wideGoal + notches * NOTCH));
+  }
+
   /** Screen pixels to one map pixel, at the hero's distance. */
   private get zoom(): number {
     const { clientWidth: w, clientHeight: h } = this.canvas;
-    return Math.max(w / VIEW.width, h / VIEW.height);
+    return Math.max(w / VIEW.width, h / VIEW.height) / this.wide;
   }
 
   /** Behind and above the hero, looking down at it. */
@@ -994,7 +1013,7 @@ export class Renderer {
     return figure;
   }
 
-  private drawUnits(world: World, alpha: number, dt: number, hoveredId: number | null): void {
+  private drawUnits(world: World, alpha: number, dt: number, hoveredId: number | null, targetId?: number): void {
     const present = new Set<number>();
     const show = (unit: Unit, model: ModelId, facing: number): Figure => {
       present.add(unit.id);
@@ -1010,11 +1029,7 @@ export class Renderer {
       this.ringUnder(figure, COLOURS.mine, HEROES[hero.type].radius + (form ? 30 : 12), 1);
       figure.whirling = hero.holding !== null;
       this.tint(figure, hero.buffs.map((b) => UNDER[b.ability]).find((colour) => colour) ?? null);
-      const { material } = figure.puppet;
-      const hidden = hero.hiddenFor > 0;
-      if (material.transparent !== hidden) {
-        Object.assign(material, { transparent: hidden, opacity: hidden ? 0.35 : 1, needsUpdate: true });
-      }
+      this.showBurning(figure, heroStats(hero).burn > 0);
       if (hero.dash?.landing) {
         const gone = 1 - (hero.dash.ticksLeft - alpha) / DASH_TICKS;
         const up = Math.sin(Math.min(1, Math.max(0, gone)) * Math.PI) * 80;
@@ -1044,8 +1059,9 @@ export class Renderer {
       const chasing = monster.mood.type === 'chase';
       const hovered = monster.id === hoveredId;
       const { radius } = MONSTERS[monster.type];
-      this.ringUnder(figure, hovered ? '#ffffff' : chasing ? COLOURS.chasing : COLOURS.foe, radius + 7, hovered ? 0.95 : 0.42);
-      this.tint(figure, monster.vulnerableFor > 0 ? '#6f2596' : monster.rootedFor > 0 ? '#1c7a70' : monster.slowedFor > 0 ? '#0a2636' : monster.hamperedFor > 0 ? '#5a4326' : hovered ? '#5a2018' : null);
+      const targeted = monster.id === targetId;
+      this.ringUnder(figure, targeted ? COLOURS.aim : hovered ? '#ffffff' : chasing ? COLOURS.chasing : COLOURS.foe, radius + (targeted ? 14 : 7), targeted || hovered ? 0.95 : 0.42);
+      this.tint(figure, targeted ? '#5c3606' : monster.vulnerableFor > 0 ? '#6f2596' : monster.rootedFor > 0 ? '#1c7a70' : monster.slowedFor > 0 ? '#0a2636' : monster.hamperedFor > 0 ? '#5a4326' : hovered ? '#5a2018' : null);
       this.showStars(figure, monster);
     }
     for (const [id, figure] of this.figures) {
@@ -1053,6 +1069,32 @@ export class Renderer {
       this.discard(figure.puppet);
       this.figures.delete(id);
     }
+  }
+
+  /** Heat round a hero whose very presence burns. */
+  private showBurning(figure: Figure, burning: boolean): void {
+    if (!burning && !figure.heat) return;
+    if (!figure.heat) {
+      const heat = new Group();
+      const reach = (BURN.radius + 18) / figure.puppet.model.scale;
+      const glow = new Mesh(DISC, see('#ff4a14', 0.07));
+      const edge = new Mesh(SHEET, see('#ff5a1c', 0.3, this.signs));
+      glow.scale.set(reach, 1, reach);
+      edge.scale.set(reach * 1.06, 1, reach * 1.06);
+      glow.position.y = 1.8 / figure.puppet.model.scale;
+      edge.position.y = 2.1 / figure.puppet.model.scale;
+      heat.add(glow, edge);
+      figure.puppet.root.add(heat);
+      figure.heat = { group: heat, glow, edge, nextEmber: 0 };
+    }
+    const { group, glow, edge } = figure.heat;
+    group.visible = burning;
+    if (!burning) return;
+    edge.rotation.y = this.seconds * 0.4;
+    (glow.material as MeshBasicMaterial).opacity = 0.07 + Math.sin(this.seconds * 5) * 0.025;
+    if (this.seconds < figure.heat.nextEmber) return;
+    figure.heat.nextEmber = this.seconds + 0.09;
+    this.effects.burst(this.somewhereIn(figure.at, BURN.radius, 7), '#ffb35c', 2, 34, 0, 3);
   }
 
   /** Raises a weapon as the next attack comes near, and lowers it again if none comes. */
@@ -1415,7 +1457,7 @@ export class Renderer {
     return { x: ((spot.x + 1) / 2) * w, y: ((1 - spot.y) / 2) * h };
   }
 
-  private drawOverlay(world: World, alpha: number, dt: number): void {
+  private drawOverlay(world: World, alpha: number, dt: number, targetId?: number): void {
     const bar = (u: Unit, halfWidth: number, fraction: number, look: keyof typeof BARS, hunting = false) => {
       const height = this.figures.get(u.id)?.puppet.height ?? 60;
       this.drawBar(this.onScreen(this.drawnAt(u, alpha), height + 14), halfWidth * this.zoom, fraction, BARS[look], hunting);
@@ -1423,6 +1465,24 @@ export class Renderer {
     for (const m of world.monsters) {
       const stats = monsterStats(m);
       if (m.health < stats.health) bar(m, stats.radius, m.health / stats.health, 'foe', m.mood.type === 'chase');
+    }
+    const target = world.monsters.find((m) => m.id === targetId);
+    if (target) {
+      // An arrow over its head, so that it can be told apart in a crowd.
+      const height = this.figures.get(target.id)?.puppet.height ?? 60;
+      const { x, y } = this.onScreen(this.drawnAt(target, alpha), height + 26);
+      const { pen } = this;
+      const tip = y - 3 - Math.abs(Math.sin(performance.now() / 180)) * 6;
+      pen.beginPath();
+      pen.moveTo(x, tip);
+      pen.lineTo(x - 11, tip - 17);
+      pen.lineTo(x + 11, tip - 17);
+      pen.closePath();
+      pen.fillStyle = COLOURS.aim;
+      pen.strokeStyle = '#000';
+      pen.lineWidth = 3;
+      pen.stroke();
+      pen.fill();
     }
     for (const g of world.guards) bar(g, SUMMONS[g.kind].radius + 4, g.health / guardStats(g).health, 'friend');
     for (const h of world.heroes) {
@@ -1727,5 +1787,6 @@ export function nightSky(gl: WebGLRenderer): Texture {
 function missBy(ray: Ray, { x, y }: Point, height: number): number {
   const feet = new Vector3(x, 0, y);
   const top = new Vector3(x, height, y);
-  return Math.sqrt(ray.distanceSqToSegment(feet, top));
+  // A perfect hit can come out a hair below 0, which has no square root.
+  return Math.sqrt(Math.max(0, ray.distanceSqToSegment(feet, top)));
 }

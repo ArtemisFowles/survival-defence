@@ -19,6 +19,8 @@ const DESCRIBE: { [K in keyof Required<ItemStats>]: (n: number) => string } = {
   manaPerSecond: (n) => `+${n} mana a second`,
   lifeSteal: (n) => `${Math.round(n * 100)}% of attack damage heals you`,
   abilityPower: (n) => `${percent(n)} ability damage`,
+  armour: (n) => `+${n} armour`,
+  thorns: (n) => `deals ${n} damage back to whoever attacks you`,
   cooldownReduction: (n) => `abilities ready ${Math.round(n * 100)}% sooner`,
 };
 
