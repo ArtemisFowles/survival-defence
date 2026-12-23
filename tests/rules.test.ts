@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ABILITIES } from '../src/data/abilities';
+import { ABILITIES, type Ability } from '../src/data/abilities';
 import { HELPER } from '../src/data/helper';
 import { SUMMONS } from '../src/data/summons';
 import { ITEMS, type ItemId } from '../src/data/items';
@@ -8,6 +8,7 @@ import { experienceForNextLevel } from '../src/data/levelling';
 import { guardStats, heroStats, monsterStats } from '../src/rules/stats';
 import { HEROES, MONSTERS, type HeroTypeId, type MonsterTypeId } from '../src/data/units';
 import { WAVE_TIMING, WAVES, type Wave } from '../src/data/waves';
+import { abilityIn, whyNotCast } from '../src/rules/abilities';
 import { distance } from '../src/rules/geometry';
 import { fits, lanePoint } from '../src/rules/terrain';
 import { activeOnHit, fullPrice, partsOf, priceFor, stockOf, whyNotBuy } from '../src/rules/items';
@@ -84,6 +85,7 @@ function addMonster(world: World, x: number, y: number, nextPoint = 4): Monster 
     slowedTo: 1,
     vulnerableFor: 0,
     vulnerableTo: 1,
+    rootedFor: 0,
     pulledBy: null,
   };
   world.monsters.push(monster);
@@ -1173,6 +1175,21 @@ describe('attributes', () => {
     expect(at('longshot', 1, 'hunterBand').damage).toBe(ARCHER.damage + 7);
   });
 
+  it('intellect is for casting: little for attacks, more for abilities and mana', () => {
+    for (const type of ['stormcaller', 'wildkeeper', 'frostweaver', 'soulbinder'] as const) {
+      for (const level of [1, 10, 25]) {
+        const wise = at(type, level);
+        const attacks = wise.damage / wise.secondsPerAttack;
+        const others = (['bulwark', 'longshot', 'warbrand', 'nightblade'] as const).map((other) => at(other, level));
+        for (const other of others) {
+          expect(attacks).toBeLessThan((other.damage / other.secondsPerAttack) * 0.6);
+          expect(wise.abilityPower).toBeGreaterThan(other.abilityPower);
+          expect(wise.manaPerSecond).toBeGreaterThan(other.manaPerSecond * 1.5);
+        }
+      }
+    }
+  });
+
   it('health and mana are whole numbers at every level', () => {
     for (const type of Object.keys(HEROES) as HeroTypeId[]) {
       for (let level = 1; level <= 20; level++) {
@@ -1200,6 +1217,8 @@ describe('the newer heroes', () => {
   it('every ability of every hero can be cast', () => {
     for (const type of Object.keys(HEROES) as HeroTypeId[]) {
       for (let slot = 0; slot < 4; slot++) {
+        const ability: Ability = ABILITIES[HEROES[type].abilities[slot]!];
+        if (ability.passive) continue;
         const { world, hero } = ready(type);
         hero.health = 50;
         still(world, 680, 350);
@@ -1353,6 +1372,231 @@ describe('the newer heroes', () => {
     expect(hero.deaths).toBe(1);
     expect(hero).toMatchObject({ buffs: [], dash: null, hiddenFor: 0 });
     expect(world.zones).toHaveLength(0);
+  });
+});
+
+describe('the six heroes with passives', () => {
+  function ready(type: HeroTypeId, passiveRank = 0) {
+    const world = createWorld(1, GROUND, undefined, type);
+    world.nextSpawnIn = Infinity;
+    const hero = placeHero(world, 600, 350);
+    for (const a of hero.abilities) a.rank = 1;
+    hero.abilities[2]!.rank = passiveRank;
+    hero.mana = 999;
+    hero.cooldown = 999;
+    return { world, hero, base: heroStats({ type, level: 1, items: [] }) };
+  }
+  const cast = (slot: number, x = 0, y = 0): Command => ({ type: 'cast', heroId: 1, slot, x, y });
+  const attack = (monster: Monster): Command => ({ type: 'attack', heroId: 1, targetId: monster.id });
+  const still = (world: World, x: number, y: number, type: MonsterTypeId = 'standard') =>
+    Object.assign(addMonster(world, x, y), { type, health: 9999, stunnedFor: 9999 });
+  const NEW = ['wyrmsworn', 'tidebreaker', 'duskhunter', 'windlancer', 'frostweaver', 'soulbinder'] as const;
+
+  it('each has damage on Q, a passive on F and an ultimate on R', () => {
+    for (const type of NEW) {
+      const [q, , f, r] = HEROES[type].abilities.map((id): Ability => ABILITIES[id]);
+      expect(q!.damage).toHaveLength(4);
+      expect(f!.passive).toHaveLength(4);
+      expect(r!.levelNeeded[0]).toBe(6);
+    }
+  });
+
+  it('every ability has as many numbers as it has ranks', () => {
+    for (const ability of Object.values(ABILITIES) as Ability[]) {
+      const { damage, passive, stunSeconds, rootSeconds, buff, weaken, slow, shield, chain, heal, hide, summon } = ability;
+      const lists = [damage, passive, stunSeconds, rootSeconds, buff?.stats, buff?.seconds, weaken?.more, slow?.seconds, shield?.amount, chain?.targets, heal, hide?.seconds, hide?.ambush, summon?.count];
+      for (const list of lists) if (list) expect(list, ability.name).toHaveLength(ability.levelNeeded.length);
+      for (const id of ability.form?.abilities ?? []) expect(ABILITIES).toHaveProperty(id);
+    }
+  });
+
+  it('a passive is learned like the rest, but never cast', () => {
+    const { world, hero } = ready('tidebreaker');
+    expect(step(world, [cast(2)]).filter((e) => e.type === 'cast')).toEqual([]);
+    expect(whyNotCast(hero, 2)).toBe('Not learned yet');
+    step(world, [{ type: 'learn', heroId: 1, slot: 2 }]);
+    expect(hero.abilities[2]!.rank).toBe(1);
+    expect(whyNotCast(hero, 2)).toBe('Always at work');
+    expect(step(world, [cast(2)]).filter((e) => e.type === 'cast')).toEqual([]);
+    expect(hero.abilities[2]!.cooldown).toBe(0);
+  });
+
+  it('Wide swing also hits monsters beside the target, for part of the damage', () => {
+    const { world, hero, base } = ready('tidebreaker', 2);
+    const [target, beside, away] = [still(world, 640, 350), still(world, 660, 390), still(world, 840, 350)];
+    hero.cooldown = 0;
+    step(world, [attack(target)]);
+    expect(target.health).toBe(9999 - base.damage);
+    expect(beside.health).toBe(9999 - Math.round(base.damage * 0.4));
+    expect(away.health).toBe(9999);
+  });
+
+  it('Undertow holds monsters in place, but they still fight', () => {
+    const { world, hero } = ready('tidebreaker');
+    const far = Object.assign(addMonster(world, 800, 350), { health: 9999 });
+    const near = Object.assign(addMonster(world, 636, 350), { health: 9999 });
+    step(world, [cast(1, 720, 350)]);
+    const { x } = far;
+    run(world, 1.5);
+    expect(far.x).toBe(x);
+    expect(near.health).toBeLessThan(9999);
+    expect(hero.health).toBeLessThan(heroStats(hero).health);
+    run(world, 1.5);
+    expect(far.x).not.toBe(x);
+  });
+
+  it('Maelstrom keeps dragging monsters in', () => {
+    const { world, hero } = ready('tidebreaker');
+    const monster = still(world, 820, 350);
+    const golem = still(world, 420, 350, 'golem');
+    run(world, 2, [cast(3)]);
+    expect(distance(monster, hero)).toBeLessThan(60);
+    expect(golem.x).toBe(420);
+    expect(golem.health).toBeLessThan(9999);
+  });
+
+  it('Burning scales take the edge off blows and burn whoever strikes', () => {
+    const { world, hero, base } = ready('wyrmsworn', 4);
+    const monster = Object.assign(addMonster(world, 636, 350), { health: 9999, strength: 10 });
+    while (hero.health === base.health) step(world);
+    expect(hero.health).toBe(base.health - Math.round(M.damage * 10 * 0.77));
+    expect(monster.health).toBe(9999 - powered(base, 18));
+  });
+
+  it('Challenge turns monsters on the hero, even from a guard', () => {
+    const { world, hero, base } = ready('wyrmsworn');
+    const monster = addMonster(world, 760, 350);
+    monster.mood = { type: 'chase', targetId: 77, lostFor: 0 };
+    step(world, [cast(1)]);
+    expect(monster.mood).toMatchObject({ type: 'chase', targetId: hero.id });
+    expect(hero.shield).toBe(powered(base, ABILITIES.challenge.shield.amount[0]!));
+  });
+
+  it('Dragon form lends its own Q and E for a while, ready at once', () => {
+    const { world, hero, base } = ready('wyrmsworn');
+    step(world, [cast(0, 700, 350)]);
+    expect(hero.abilities[0]!.cooldown).toBeGreaterThan(0);
+    step(world, [cast(3)]);
+    expect(abilityIn(hero, 0)).toMatchObject({ id: 'breath', rank: 1 });
+    expect(abilityIn(hero, 1)!.id).toBe('wings');
+    expect(abilityIn(hero, 2)!.id).toBe('scales');
+    expect(heroStats(hero).damage).toBe(base.damage + 25);
+    expect(heroStats(hero).attackRange).toBeGreaterThan(base.attackRange);
+    hero.mana = 100;
+    const monster = still(world, 900, 350);
+    step(world, [cast(0, 900, 350)]);
+    expect(monster.health).toBe(9999 - powered(base, ABILITIES.breath.damage[0]!));
+    run(world, ABILITIES.dragon.buff.seconds[0]!);
+    expect(abilityIn(hero, 0)!.id).toBe('cinder');
+    expect(heroStats(hero).damage).toBe(base.damage);
+  });
+
+  it('the dragon can use its abilities even if Q and E were never learned, and Q can be learned meanwhile', () => {
+    const { world, hero } = ready('wyrmsworn');
+    hero.abilities[0]!.rank = 0;
+    step(world, [cast(3)]);
+    expect(whyNotCast(hero, 0)).toBeNull();
+    step(world, [{ type: 'learn', heroId: 1, slot: 0 }]);
+    expect(hero.abilities[0]!.rank).toBe(1);
+  });
+
+  it('Heartseeker strikes one monster only', () => {
+    const { world, base } = ready('duskhunter');
+    const [one, other] = [still(world, 800, 350), still(world, 830, 350)];
+    step(world, [cast(0, 800, 350)]);
+    expect(one.health).toBe(9999 - powered(base, ABILITIES.heartseeker.damage[0]!));
+    expect(other.health).toBe(9999);
+  });
+
+  it("Hunter's mark makes monsters take more damage from everything", () => {
+    const { world, base } = ready('duskhunter');
+    const monster = still(world, 800, 350);
+    step(world, [cast(1, 800, 350)]);
+    step(world, [cast(0, 800, 350)]);
+    expect(monster.health).toBe(9999 - Math.round(powered(base, ABILITIES.heartseeker.damage[0]!) * 1.15));
+  });
+
+  it('Split shot sends weaker arrows at others in reach', () => {
+    const { world, hero, base } = ready('duskhunter', 2);
+    const [target, a, b, c] = [still(world, 700, 350), still(world, 720, 390), still(world, 730, 310), still(world, 770, 350)];
+    hero.cooldown = 0;
+    step(world, [attack(target)]);
+    expect(world.arrows).toHaveLength(3);
+    hero.cooldown = 999;
+    run(world, 0.6);
+    const share = Math.round(base.damage * 0.6);
+    expect([target, a, b, c].map((m) => 9999 - m.health)).toEqual([base.damage, share, share, 0]);
+  });
+
+  it('Frenzy builds up on one monster, up to a limit, and starts again on another', () => {
+    const { world, hero, base } = ready('windlancer', 1);
+    const [one, other] = [still(world, 650, 350), still(world, 550, 350)];
+    hero.cooldown = 0;
+    run(world, 20, [attack(one)]);
+    expect(hero.streak.blows).toBeGreaterThan(10);
+    const speed = (s: { secondsPerAttack: number }) => HEROES.windlancer.secondsPerAttack / s.secondsPerAttack;
+    expect(speed(heroStats(hero))).toBeCloseTo(speed(base) + 0.4);
+    hero.cooldown = 0;
+    step(world, [attack(other)]);
+    expect(hero.streak).toEqual({ targetId: other.id, blows: 1 });
+  });
+
+  it('Storm ride hits each monster once and ends beside the last', () => {
+    const { world, hero, base } = ready('windlancer');
+    const row = [700, 850, 1000].map((x) => still(world, x, 350));
+    step(world, [cast(3, 700, 350)]);
+    for (const m of row) expect(m.health).toBe(9999 - powered(base, ABILITIES.stormride.damage[0]!));
+    expect(distance(hero, row[2]!)).toBeLessThan(60);
+    expect(fits(GROUND, hero, HEROES.windlancer.radius)).toBe(true);
+  });
+
+  it('Gathering cold makes each ability stronger than the last, until the casting stops', () => {
+    const { world, hero, base } = ready('frostweaver', 1);
+    const monster = still(world, 750, 350);
+    step(world, [cast(0, 750, 350)]);
+    const first = 9999 - monster.health;
+    expect(first).toBe(powered(base, ABILITIES.icelance.damage[0]!));
+    expect(heroStats(hero).abilityPower).toBeCloseTo(base.abilityPower + 0.05);
+    step(world, [cast(1)]);
+    expect(hero.flow.casts).toBe(2);
+    run(world, 7.1);
+    expect(heroStats(hero).abilityPower).toBeCloseTo(base.abilityPower);
+  });
+
+  it('Grave pull gathers monsters in the middle, away from the hero', () => {
+    const { world, hero } = ready('soulbinder');
+    const group = [still(world, 780, 350), still(world, 980, 350)];
+    run(world, 0.5, [cast(1, 880, 350)]);
+    for (const m of group) expect(distance(m, { x: 880, y: 350 })).toBeLessThan(30);
+    expect(distance(group[0]!, hero)).toBeGreaterThan(200);
+  });
+
+  it('Soul feast heals from abilities and gives mana for kills', () => {
+    const { world, hero, base } = ready('soulbinder', 1);
+    Object.assign(hero, { health: 50, mana: 100 });
+    still(world, 800, 350);
+    addMonster(world, 800, 390).health = 1;
+    step(world, [cast(0, 800, 370)]);
+    const damage = powered(base, ABILITIES.soulburst.damage[0]!);
+    expect(hero.health).toBeCloseTo(50 + damage * 2 * 0.04, 1);
+    expect(hero.mana).toBeCloseTo(100 - ABILITIES.soulburst.mana + 3, 0);
+  });
+
+  it('Unbound makes abilities stronger and ready sooner', () => {
+    const { world, hero, base } = ready('soulbinder');
+    step(world, [cast(3)]);
+    expect(heroStats(hero).abilityPower).toBeCloseTo(base.abilityPower + 0.3);
+    step(world, [cast(0, 700, 350)]);
+    expect(hero.abilities[0]!.cooldown).toBeCloseTo(ABILITIES.soulburst.cooldownSeconds * 0.6 * 30, -1);
+  });
+
+  it('death ends a form and a streak of casts', () => {
+    const { world, hero } = ready('wyrmsworn');
+    step(world, [cast(3)]);
+    Object.assign(addMonster(world, 636, 350), { health: 9999, strength: 100 });
+    run(world, 2);
+    expect(hero.deaths).toBe(1);
+    expect(abilityIn(hero, 0)!.id).toBe('cinder');
   });
 });
 

@@ -39,14 +39,14 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ABILITIES, type Ability, type AbilityId } from '../data/abilities';
+import { ABILITIES, CLEAVE_REACH, type Ability, type AbilityId } from '../data/abilities';
 import { HELPER } from '../data/helper';
 import { SUMMONS } from '../data/summons';
 import type { Level, Point, Stock } from '../data/level';
 import { HEROES, MONSTERS, type HeroTypeId } from '../data/units';
 import { DASH_TICKS } from '../rules/abilities';
 import { distance } from '../rules/geometry';
-import { guardStats, heroStats, monsterStats } from '../rules/stats';
+import { formOf, guardStats, heroStats, monsterStats } from '../rules/stats';
 import { routeOfWave } from '../rules/step';
 import { goalOf, TICKS_PER_SECOND, type GameEvent, type Monster, type Unit, type World } from '../rules/world';
 import { AIM, archery, ARROW_LONG, REST } from './scene/archery';
@@ -94,8 +94,11 @@ const DIM = 0.4;
 /** Where the moon stands: low, and off to one side, so that every edge catches it. */
 const MOON = [-800, 610, 370] as const;
 
+/** The abilities that are cast. Passives are never seen by themselves. */
+type Cast = { [K in AbilityId]: (typeof ABILITIES)[K] extends { passive: unknown } ? never : K }[AbilityId];
+
 /** How each ability is acted out: a movement, or a shot from the bow. And its colour. */
-const LOOKS: Record<AbilityId, { act: Gesture | 'shoot'; colour: string }> = {
+const CAST_LOOKS: Record<Cast, { act: Gesture | 'shoot'; colour: string }> = {
   sweep: { act: 'spin', colour: '#ffab5e' },
   stomp: { act: 'slam', colour: COLOURS.gold },
   guard: { act: 'raise', colour: COLOURS.shield },
@@ -120,6 +123,37 @@ const LOOKS: Record<AbilityId, { act: Gesture | 'shoot'; colour: string }> = {
   regrowth: { act: 'raise', colour: COLOURS.good },
   treants: { act: 'raise', colour: '#9be05a' },
   roots: { act: 'thrust', colour: '#9be05a' },
+  cinder: { act: 'chop', colour: '#ff8a3a' },
+  challenge: { act: 'raise', colour: '#ff8a3a' },
+  dragon: { act: 'raise', colour: '#ff7a2a' },
+  breath: { act: 'thrust', colour: '#ff8a3a' },
+  wings: { act: 'raise', colour: '#ff8a3a' },
+  anchor: { act: 'chop', colour: '#8fd0c8' },
+  undertow: { act: 'thrust', colour: '#4fb0b8' },
+  maelstrom: { act: 'spin', colour: '#5cc4cc' },
+  heartseeker: { act: 'shoot', colour: '#ff6a6a' },
+  mark: { act: 'shoot', colour: '#c06ae0' },
+  bloodmoon: { act: 'raise', colour: '#ff5a5a' },
+  skewer: { act: 'thrust', colour: '#b8fff2' },
+  tailwind: { act: 'raise', colour: '#8ff5e6' },
+  stormride: { act: 'spin', colour: '#8ff5e6' },
+  icelance: { act: 'thrust', colour: '#9fdcf5' },
+  deepfreeze: { act: 'raise', colour: '#9fdcf5' },
+  glacier: { act: 'raise', colour: '#9fdcf5' },
+  soulburst: { act: 'thrust', colour: '#6dffb4' },
+  gravity: { act: 'thrust', colour: '#46c48c' },
+  unbound: { act: 'raise', colour: '#6dffb4' },
+};
+
+const LOOKS = CAST_LOOKS as Record<AbilityId, (typeof CAST_LOOKS)[Cast]>;
+
+/** What a hero under the effect of each of these shines with. */
+const UNDER: Partial<Record<AbilityId, string>> = {
+  bloodrage: '#7a1408',
+  regrowth: '#1f5a1c',
+  bloodmoon: '#5e0d18',
+  tailwind: '#15504c',
+  unbound: '#177a4e',
 };
 
 /** When a slam comes back to earth. */
@@ -276,6 +310,8 @@ const ROOT = join(
   cone(1.2, 11, '#87623d', [8.4, 27.6, 0], [0, 0, -1.5], 5),
   cone(2, 6, '#8cc152', [-3, 15, 0], [0, 0, 1], 4),
 );
+/** Water torn off a whirlpool. */
+const FOAM = join(...[2.8, 2.1, 1.6, 1.1].map((r, i) => ball(r, i % 2 ? '#6b9c9c' : '#3a7074', [-i * 5, (i % 2) * 1.6, i % 2 ? 2 : -1])));
 /** What goes on inside a lasting area. Pieces fall, circle or grow; bolts strike at random. */
 const ZONE_LOOKS: Partial<
   Record<AbilityId, { pieces?: BufferGeometry; motion?: 'fall' | 'circle' | 'grow'; bolts?: 'sky' | 'ground' }>
@@ -285,6 +321,7 @@ const ZONE_LOOKS: Partial<
   roots: { pieces: ROOT, motion: 'grow' },
   field: { bolts: 'ground' },
   tempest: { bolts: 'sky' },
+  maelstrom: { pieces: FOAM, motion: 'circle' },
 };
 
 const bright = (color: string) => new MeshBasicMaterial({ color: new Color(color).multiplyScalar(2.2) });
@@ -293,6 +330,8 @@ const bright = (color: string) => new MeshBasicMaterial({ color: new Color(color
 const GLOWING: Partial<Record<ModelId, { shape: BufferGeometry; look: MeshBasicMaterial; trail: MeshBasicMaterial }>> = {
   stormcaller: { shape: ball(5, '#ffffff'), look: bright('#c9f3ff'), trail: see('#6fd4ff', 0.6) },
   wildkeeper: { shape: ball(4.6, '#ffffff'), look: bright('#d3ff8f'), trail: see('#8fdc4a', 0.55) },
+  frostweaver: { shape: cone(3, 15, '#ffffff', [-4, 0, 0], [0, 0, -Math.PI / 2], 5), look: bright('#a6dcff'), trail: see('#9fdcf5', 0.5) },
+  soulbinder: { shape: ball(4.8, '#ffffff'), look: bright('#8dffc6'), trail: see('#46c48c', 0.6) },
   spitter: { shape: ball(5, '#ffffff'), look: bright('#b8f04a'), trail: see('#7fb52c', 0.5) },
 };
 
@@ -460,14 +499,14 @@ export class Renderer {
     const { effects } = this;
     for (const u of [...world.heroes, ...world.guards, ...world.monsters]) {
       const was = this.previous.get(u.id);
-      if (was && distance(was, u) > 0.3) this.facing.set(u.id, Math.atan2(u.y - was.y, u.x - was.x));
+      if (was && distance(was, u) > 0.3 && !this.casting(u.id)) this.facing.set(u.id, Math.atan2(u.y - was.y, u.x - was.x));
     }
     for (const e of events) {
       switch (e.type) {
         case 'attack': {
           const from = this.previous.get(e.attackerId);
           const to = this.previous.get(e.targetId);
-          if (from && to) this.facing.set(e.attackerId, Math.atan2(to.y - from.y, to.x - from.x));
+          if (from && to && !this.casting(e.attackerId)) this.facing.set(e.attackerId, Math.atan2(to.y - from.y, to.x - from.x));
           this.strike(e.attackerId);
           break;
         }
@@ -491,16 +530,22 @@ export class Renderer {
           let from: Spot = e.from ? { ...e.from, height: 24 } : { x: hero.x, y: hero.y, height: 44 };
           e.points.forEach((p, i) => {
             const to = { ...p, height: 24 };
-            effects.beam(from, to, LOOKS.fork.colour, { wild: 9, thick: 1.6, life: 0.32, delay: i * 0.05 });
-            effects.burst(p, '#c9f3ff', 6, 40, i * 0.05, 24);
+            const { colour } = LOOKS[e.ability ?? 'fork'];
+            const lightning = e.ability === undefined || e.ability === 'fork';
+            effects.beam(from, to, colour, { wild: lightning ? 9 : 0, thick: lightning ? 1.6 : 3.4, life: 0.32, delay: i * 0.05 });
+            effects.burst(p, lightning ? '#c9f3ff' : colour, 6, 40, i * 0.05, 24);
+            if (e.ability === 'stormride') effects.slash(p, i * 2, 62, 30, true);
             from = to;
           });
           break;
         }
+        case 'cleave':
+          effects.slash(e, (this.facing.get(e.heroId) ?? 0) + 0.5, CLEAVE_REACH, 26);
+          break;
         case 'pulled': {
           const hero = world.heroes.find((h) => h.id === e.heroId);
           const monster = world.monsters.find((m) => m.id === e.monsterId);
-          if (!hero || !monster) break;
+          if (!hero || !monster || e.ability !== 'chains') break;
           effects.beam({ ...pick(hero), height: 38 }, { ...pick(monster), height: 20 }, '#aeb9c4', { thick: 1.4, life: 0.35 });
           break;
         }
@@ -554,6 +599,12 @@ export class Renderer {
     }
   }
 
+  /** Someone in the middle of an ability keeps facing where it was sent. */
+  private casting(id: number): boolean {
+    const figure = this.figures.get(id);
+    return figure?.gesture != null && figure.sinceGesture < 0.35;
+  }
+
   private strike(id: number): void {
     const figure = this.figures.get(id);
     if (!figure) return;
@@ -561,12 +612,17 @@ export class Renderer {
     figure.windUp = 0;
     figure.reload = 0;
     figure.leftHand = !figure.leftHand;
-    const reach = SLASHES[fightingOf(figure.puppet)];
+    const facing = this.facing.get(id) ?? figure.facing;
+    const reach = figure.puppet.id === 'dragon' ? 92 : SLASHES[fightingOf(figure.puppet)];
     if (reach) {
-      const facing = this.facing.get(id) ?? figure.facing;
       this.effects.slash(figure.at, facing, reach, 34);
       const edge = { x: figure.at.x + Math.cos(facing) * reach * 0.7, y: figure.at.y + Math.sin(facing) * reach * 0.7 };
       this.effects.sparks(edge, 34, facing);
+    }
+    if (fightingOf(figure.puppet) === 'spear') {
+      const tip = (away: number) => ({ x: figure.at.x + Math.cos(facing) * away, y: figure.at.y + Math.sin(facing) * away, height: 38 });
+      this.effects.beam(tip(30), tip(82), '#d8fff6', { thick: 1.2, life: 0.16 });
+      this.effects.sparks(tip(76), 38, facing, 8);
     }
   }
 
@@ -593,6 +649,13 @@ export class Renderer {
     }
     if (act === 'raise' && !ability.hide) effects.column(at, colour, 30);
     if (ability.slow && ability.radius && !ability.pulses) effects.burst(at, '#e6f8ff', 20, radius * 0.9, 0, 6);
+    /** Spikes growing up all over a round area. */
+    const spread = (deep: string, light: string, height: number) => {
+      for (const [across, wide] of [[-0.55, 0.75], [0, 1], [0.55, 0.75]] as const) {
+        const y = at.y + across * radius;
+        effects.spikes({ x: at.x - radius * wide * 0.9, y }, { x: at.x + radius * wide * 0.9, y }, radius * 0.6, [deep, light], height);
+      }
+    };
     switch (id) {
       case 'sweep':
       case 'knives':
@@ -621,6 +684,78 @@ export class Renderer {
         break;
       case 'treants':
         effects.burst(at, '#7fae45', 20, 60, 0, 8);
+        break;
+      case 'cinder':
+      case 'breath': {
+        const way = Math.atan2(at.y - from.y, at.x - from.x);
+        const long = distance(from, at);
+        const along = (t: number, aside: number): Point => ({
+          x: from.x + Math.cos(way) * long * t - Math.sin(way) * aside,
+          y: from.y + Math.sin(way) * long * t + Math.cos(way) * aside,
+        });
+        const half = ability.line!.width / 2;
+        for (const t of [0.3, 0.55, 0.8, 1]) {
+          for (const side of [-0.6, 0, 0.6]) effects.burst(along(t, side * half * t), side ? '#ff7a2a' : '#ffd08a', 9, 60, t * 0.14, 14);
+        }
+        if (id === 'breath') {
+          // A fan of flame from the jaws.
+          const mouth = { ...along(0.1, 0), height: 52 };
+          for (const side of [-1, -0.6, -0.2, 0.2, 0.6, 1]) {
+            effects.beam(mouth, { ...along(1 - Math.abs(side) * 0.08, side * half * 0.85), height: 8 }, Math.abs(side) < 0.5 ? '#e08a2a' : '#c23c0c', { wild: 16, thick: 2, life: 0.45, delay: Math.abs(side) * 0.05 });
+          }
+        } else {
+          for (const [reach, height] of [[190, 34], [150, 22], [110, 44]] as const) effects.slash(from, way, reach, height);
+        }
+        break;
+      }
+      case 'dragon':
+        effects.blast(at, 130);
+        effects.wave(at, colour, 200);
+        effects.burst(at, '#ffb35c', 40, 150, 0, 40);
+        break;
+      case 'anchor':
+        effects.burst(at, '#5d5348', 24, radius * 0.8, 0.12, 4);
+        effects.burst(at, '#bfeeee', 20, radius, 0.12, 10);
+        effects.stain('crater', at, radius * 0.9);
+        break;
+      case 'undertow':
+        effects.burst(at, '#9fe0e4', 30, radius * 0.8, 0, 6);
+        spread('#123f45', '#1f646a', 22);
+        break;
+      case 'mark':
+        effects.column(at, colour, 40);
+        break;
+      case 'skewer':
+        effects.beam({ ...pick(from), height: 36 }, { ...pick(at), height: 36 }, colour, { thick: 1.8, life: 0.3 });
+        effects.burst(at, '#e8fffb', 10, 60, 0.05, 34);
+        break;
+      case 'stormride':
+        effects.column(from, colour, 26);
+        break;
+      case 'icelance':
+        effects.beam({ ...pick(from), height: 30 }, { ...pick(at), height: 24 }, colour, { thick: 1.6, life: 0.3 });
+        effects.spikes(from, at, ability.line!.width * 0.7, ['#2f627f', '#437f9e', '#214a62'], 34);
+        break;
+      case 'deepfreeze':
+        effects.burst(at, '#e6f8ff', 30, radius, 0, 8);
+        spread('#2a5872', '#437f9e', 34);
+        break;
+      case 'glacier':
+        effects.stain('crater', at, radius * 0.95);
+        effects.burst(at, '#e6f8ff', 50, radius * 1.2, 0, 20);
+        spread('#234c64', '#3f7896', 74);
+        break;
+      case 'soulburst':
+        effects.column(at, colour, radius * 0.4, 90);
+        effects.burst(at, '#a8ffd6', 26, radius * 1.1, 0, 16);
+        effects.stain('crater', at, radius * 0.7);
+        break;
+      case 'gravity':
+        effects.smoke(at, '#123a2a');
+        effects.wave(at, colour, radius * 0.45, 0.18);
+        break;
+      case 'unbound':
+        effects.burst(at, '#a8ffd6', 30, 90, 0, 40);
         break;
     }
   }
@@ -735,7 +870,7 @@ export class Renderer {
 
   private detailOf(id: ModelId): Detail {
     // Heroes are few and watched closely. Everything else comes in crowds.
-    const close = id in HEROES || id === 'helper';
+    const close = id in HEROES || id === 'helper' || id === 'dragon';
     return this.quality.shapes === 'simple' ? (close ? 'plain' : 'coarse') : close ? 'fine' : 'plain';
   }
 
@@ -785,6 +920,14 @@ export class Renderer {
 
   private figureFor(unit: Unit, model: ModelId, facing: number): Figure {
     let figure = this.figures.get(unit.id);
+    if (figure && figure.puppet.id !== model) {
+      // Has turned into something else, or back again.
+      this.discard(figure.puppet);
+      figure.puppet.root.removeFromParent();
+      this.effects.smoke(unit, '#3a1a10');
+      this.effects.burst(unit, '#ffb35c', 24, 90, 0, 40);
+      figure = undefined;
+    }
     if (!figure) {
       figure = this.makeFigure(model, unit, this.facing.get(unit.id) ?? facing);
       this.figures.set(unit.id, figure);
@@ -804,10 +947,10 @@ export class Renderer {
     };
     for (const hero of world.heroes) {
       if (hero.respawnIn > 0) continue;
-      const figure = show(hero, hero.type, Math.PI / 2);
-      this.ringUnder(figure, COLOURS.mine, HEROES[hero.type].radius + 12, 1);
-      const under = (id: AbilityId) => hero.buffs.some((b) => b.ability === id);
-      this.tint(figure, under('bloodrage') ? '#7a1408' : under('regrowth') ? '#1f5a1c' : null);
+      const form = formOf(hero.buffs);
+      const figure = show(hero, (form?.form.model as ModelId | undefined) ?? hero.type, Math.PI / 2);
+      this.ringUnder(figure, COLOURS.mine, HEROES[hero.type].radius + (form ? 30 : 12), 1);
+      this.tint(figure, hero.buffs.map((b) => UNDER[b.ability]).find((colour) => colour) ?? null);
       const { material } = figure.puppet;
       const hidden = hero.hiddenFor > 0;
       if (material.transparent !== hidden) {
@@ -843,7 +986,7 @@ export class Renderer {
       const hovered = monster.id === hoveredId;
       const { radius } = MONSTERS[monster.type];
       this.ringUnder(figure, hovered ? '#ffffff' : chasing ? COLOURS.chasing : COLOURS.foe, radius + 7, hovered ? 0.95 : 0.42);
-      this.tint(figure, monster.vulnerableFor > 0 ? '#6f2596' : monster.slowedFor > 0 ? '#1f6f9c' : hovered ? '#5a2018' : null);
+      this.tint(figure, monster.vulnerableFor > 0 ? '#6f2596' : monster.rootedFor > 0 ? '#1c7a70' : monster.slowedFor > 0 ? '#1f6f9c' : hovered ? '#5a2018' : null);
       this.showStars(figure, monster);
     }
     for (const [id, figure] of this.figures) {
@@ -1254,6 +1397,7 @@ export class Renderer {
 
   /** Gets a figure's shapes ready, both the one to be used now and the one for if that changes. */
   prepare(id: ModelId): void {
+    if (this.detailOf(id) === 'fine') prepare(id, 'fine');
     prepare(id, 'plain');
     prepare(id, 'coarse');
   }
@@ -1274,7 +1418,7 @@ export class Renderer {
     const archer = figure.bow !== undefined;
     Object.assign(figure, { stride: 0, aiming: archer ? 1 : 0 });
     this.moveFigure(figure, { x: 0, y: 0 }, 0, 0);
-    figure.puppet.root.rotation.y = type === 'warbrand' ? -1.15 : -0.75;
+    figure.puppet.root.rotation.y = fightingOf(figure.puppet) === 'axe' ? -1.15 : -0.75;
     const floor = new Mesh(DISC, see('#2b3f55', 0.25));
     floor.scale.set(34, 1, 34);
     scene.add(new HemisphereLight('#a9bdd8', '#33302b', 0.9), light, back, figure.puppet.root, floor);

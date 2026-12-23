@@ -1,6 +1,5 @@
-import { ABILITIES, type Ability } from '../data/abilities';
-import { ATTRIBUTE_IDS, ATTRIBUTES, PER_POINT, type AttributeId } from '../data/attributes';
-import type { ItemStats } from '../data/items';
+import { ABILITIES, EXTRA_ARROW, FLOW, MOST_FRENZY, type Ability, type AbilityId, type AbilityStats } from '../data/abilities';
+import { ATTRIBUTE_IDS, ATTRIBUTES, PER_POINT, PER_PRIMARY_POINT, type AttributeId } from '../data/attributes';
 import { SUMMONS } from '../data/summons';
 import { HEROES, type HeroTypeId } from '../data/units';
 import { abilityIn, whyNotCast, whyNotLearn } from '../rules/abilities';
@@ -33,15 +32,20 @@ function facts(ability: Ability, power: number, sooner = 0): string[] {
   const list = (values: number[]) => [...new Set(values)].join(' / ');
   const powered = (values: number[]) => list(values.map((v) => Math.round(v * (1 + power))));
   const lines: string[] = [];
+  if (ability.passive) return statLines(ability.passive, power);
   if (ability.damage) {
     const often = ability.pulses ? `, ${ability.pulses.count} times` : '';
     lines.push(`Damage ${powered(ability.damage)}${often}`);
   }
-  if (ability.chain) lines.push(`Hits up to ${list(ability.chain.targets)} monsters`);
+  if (ability.chain && ability.chain.targets[0]! > 1) lines.push(`Hits up to ${list(ability.chain.targets)} monsters`);
   if (ability.stunSeconds) lines.push(`Stun ${list(ability.stunSeconds)} seconds`);
   if (ability.slow) {
     const less = Math.round((1 - ability.slow.toSpeed) * 100);
     lines.push(`Slows by ${less}% for ${list(ability.slow.seconds)} seconds`);
+  }
+  if (ability.rootSeconds) lines.push(`Holds them for ${list(ability.rootSeconds)} seconds`);
+  if (ability.weaken) {
+    lines.push(`They take ${list(ability.weaken.more.map((v) => Math.round(v * 100)))}% more damage for ${ability.weaken.seconds} seconds`);
   }
   if (ability.shield) {
     lines.push(`Takes ${powered(ability.shield.amount)} damage, lasts ${ability.shield.seconds} seconds`);
@@ -51,15 +55,8 @@ function facts(ability: Ability, power: number, sooner = 0): string[] {
     lines.push(`Hidden for ${list(ability.hide.seconds)} seconds`, `Next attack does ${powered(ability.hide.ambush)} more damage`);
   }
   if (ability.buff) {
-    const { stats, seconds } = ability.buff;
-    const each = (stat: keyof ItemStats) => stats.map((s) => s[stat] ?? 0);
-    const percent = (stat: keyof ItemStats) => list(each(stat).map((v) => Math.round(v * 100)));
-    const { attackSpeed, lifeSteal, speed, healthPerSecond } = stats[0]!;
-    if (attackSpeed) lines.push(`Attacks ${percent('attackSpeed')}% faster`);
-    if (lifeSteal) lines.push(`Heals for ${percent('lifeSteal')}% of attack damage`);
-    if (speed) lines.push(`Moves ${list(each('speed'))} faster`);
-    if (healthPerSecond) lines.push(`Heals ${powered(each('healthPerSecond'))} a second`);
-    if (!ability.hide) lines.push(`Lasts ${list(seconds)} seconds`);
+    lines.push(...statLines(ability.buff.stats, power));
+    if (!ability.hide) lines.push(`Lasts ${list(ability.buff.seconds)} seconds`);
   }
   if (ability.summon) {
     const { count, kind } = ability.summon;
@@ -67,6 +64,32 @@ function facts(ability: Ability, power: number, sooner = 0): string[] {
   }
   lines.push(`Mana ${ability.mana}, every ${+(ability.cooldownSeconds * (1 - sooner)).toFixed(1)} seconds`);
   return lines;
+}
+
+/** What a passive or a buff adds at each rank. */
+function statLines(stats: AbilityStats[], power: number): string[] {
+  const list = (values: number[]) => [...new Set(values)].join(' / ');
+  const each = (stat: keyof AbilityStats, times = 1) => list(stats.map((s) => +((s[stat] ?? 0) * times).toFixed(1)));
+  const percent = (stat: keyof AbilityStats) => list(stats.map((s) => Math.round((s[stat] ?? 0) * 100)));
+  const lines: [keyof AbilityStats, () => string][] = [
+    ['damage', () => `Attacks do ${each('damage')} more damage`],
+    ['attackSpeed', () => `Attacks ${percent('attackSpeed')}% faster`],
+    ['cleave', () => `Monsters beside the target take ${percent('cleave')}% of attack damage`],
+    ['moreTargets', () => `${each('moreTargets')} more targets, for ${Math.round(EXTRA_ARROW * 100)}% damage each`],
+    ['frenzy', () => `Each blow in a row makes attacks ${percent('frenzy')}% faster, up to ${MOST_FRENZY} times`],
+    ['lifeSteal', () => `Heals for ${percent('lifeSteal')}% of attack damage`],
+    ['toughness', () => `Takes ${percent('toughness')}% less damage`],
+    ['thorns', () => `Burns whoever strikes you for ${list(stats.map((s) => Math.round((s.thorns ?? 0) * (1 + power))))}`],
+    ['flow', () => `Each ability makes the next ones ${percent('flow')}% stronger for ${FLOW.seconds} seconds, up to ${FLOW.most} times`],
+    ['abilityLeech', () => `Heals for ${percent('abilityLeech')}% of ability damage`],
+    ['manaPerKill', () => `${each('manaPerKill')} mana for each kill`],
+    ['abilityPower', () => `Abilities ${percent('abilityPower')}% stronger`],
+    ['cooldownReduction', () => `Abilities ready ${percent('cooldownReduction')}% sooner`],
+    ['manaPerSecond', () => `${each('manaPerSecond')} more mana a second`],
+    ['speed', () => `Moves ${each('speed')} faster`],
+    ['healthPerSecond', () => `Heals ${each('healthPerSecond', 1 + power)} a second`],
+  ];
+  return lines.filter(([stat]) => stats[0]![stat]).map(([, say]) => say());
 }
 
 /** The four ability buttons. */
@@ -83,6 +106,8 @@ export class AbilityBar {
   }[] = [];
   /** The numbers the descriptions were last written for. */
   private shown = '';
+  /** Which abilities the buttons are for. They change with the hero's form. */
+  private ids: AbilityId[] = [];
 
   constructor(
     private readonly root: HTMLElement,
@@ -90,18 +115,19 @@ export class AbilityBar {
     private readonly onLearn: (slot: number) => void,
   ) {}
 
-  build(type: HeroTypeId): void {
+  build(ids: AbilityId[]): void {
     this.root.replaceChildren();
     this.shown = '';
-    this.slots = HEROES[type].abilities.map((id, slot) => {
+    this.ids = ids;
+    this.slots = ids.map((id, slot) => {
       const ability: Ability = ABILITIES[id];
       const key = ABILITY_KEYS[slot]!;
-      const box = make('div', 'ability', this.root);
+      const box = make('div', `ability${ability.passive ? ' passive' : ''}`, this.root);
       const cast = make('button', 'cast', box);
       make('kbd', '', cast, key);
       cast.setAttribute('aria-label', ability.name);
       make('span', 'icon drawn', cast).append(abilityIcon(id));
-      make('span', 'cost', cast, String(ability.mana));
+      if (!ability.passive) make('span', 'cost', cast, String(ability.mana));
       const wait = make('i', 'wait', cast);
       const count = make('b', 'count', cast);
       const ranks = make('span', 'ranks', box);
@@ -109,6 +135,7 @@ export class AbilityBar {
       learn.setAttribute('aria-label', `Improve ${ability.name}`);
       const tip = make('div', 'tip', box);
       make('b', '', tip, ability.name);
+      if (ability.passive) make('small', '', tip, 'Passive: always at work once learned');
       make('p', '', tip, ability.text);
       const known = make('div', '', tip);
       const need = make('em', '', tip);
@@ -125,6 +152,8 @@ export class AbilityBar {
   }
 
   update(hero: Hero, aiming: number | null): void {
+    const now = hero.abilities.map((_, slot) => abilityIn(hero, slot)!.id);
+    if (now.some((id, slot) => id !== this.ids[slot])) this.build(now);
     const { abilityPower, cooldownReduction } = heroStats(hero);
     const shown = `${abilityPower} ${cooldownReduction}`;
     if (shown !== this.shown) {
@@ -136,14 +165,15 @@ export class AbilityBar {
     }
     this.slots.forEach((ui, slot) => {
       const state = hero.abilities[slot]!;
-      const { ability } = abilityIn(hero, slot)!;
+      const { ability, rank } = abilityIn(hero, slot)!;
       const total = ability.levelNeeded.length;
-      setText(ui.ranks, '◆'.repeat(state.rank) + '◇'.repeat(total - state.rank));
+      setText(ui.ranks, '◆'.repeat(rank) + '◇'.repeat(total - rank));
       const seconds = state.cooldown / TICKS_PER_SECOND;
       setText(ui.count, seconds > 0 ? String(Math.ceil(seconds)) : '');
-      ui.wait.style.transform = `scaleY(${Math.min(1, seconds / (ability.cooldownSeconds * (1 - cooldownReduction)))})`;
-      ui.box.classList.toggle('off', state.rank === 0);
-      ui.box.classList.toggle('poor', state.rank > 0 && hero.mana < ability.mana);
+      const whole = ability.cooldownSeconds * (1 - cooldownReduction);
+      ui.wait.style.transform = `scaleY(${whole > 0 ? Math.min(1, seconds / whole) : 0})`;
+      ui.box.classList.toggle('off', rank === 0);
+      ui.box.classList.toggle('poor', rank > 0 && hero.mana < ability.mana);
       ui.box.classList.toggle('ready', whyNotCast(hero, slot) === null && hero.respawnIn === 0);
       ui.box.classList.toggle('aiming', aiming === slot);
       const reason = whyNotLearn(hero, slot);
@@ -177,7 +207,9 @@ export class AttributePanel {
       const isPrimary = stats.primary === id;
       setText(value, String(Math.floor(points)));
       row.classList.toggle('primary', isPrimary);
-      const damage = isPrimary ? ` Primary: also ${Math.round(points * PER_POINT.primary.damage)} damage and ${Math.round(points * PER_POINT.primary.abilityPower * 100)}% stronger abilities.` : '';
+      const { damage: hits, abilityPower, manaPerSecond } = PER_PRIMARY_POINT[id];
+      const mana = manaPerSecond > 0 ? `, ${(points * manaPerSecond).toFixed(1)} more mana a second` : '';
+      const damage = isPrimary ? ` Primary: also ${Math.round(points * hits)} damage${mana} and ${Math.round(points * abilityPower * 100)}% stronger abilities.` : '';
       setText(tip, `${worth(id, points)}.${damage} Grows by ${stats.attributesPerLevel[id]} a level.`);
     }
     setText(this.attack, `${stats.damage} damage, ${(1 / stats.secondsPerAttack).toFixed(2)} a second`);
@@ -201,13 +233,21 @@ export function buildHeroChoice(
   root.replaceChildren();
   const faces = make('div', 'faces', root);
   const details = make('div', 'details', root);
-  const types = Object.keys(HEROES) as HeroTypeId[];
+  const all = Object.keys(HEROES) as HeroTypeId[];
+  /** Kept together by primary attribute. */
+  const types = ATTRIBUTE_IDS.flatMap((id) => all.filter((type) => HEROES[type].primary === id));
+  const groups = Object.fromEntries(
+    ATTRIBUTE_IDS.map((id) => {
+      const group = make('section', `group ${id}`, faces);
+      make('h2', '', group, ATTRIBUTES[id].name);
+      return [id, group];
+    }),
+  ) as Record<AttributeId, HTMLElement>;
   const buttons = types.map((type) => {
     const { name, primary } = HEROES[type];
-    const face = make('button', 'face', faces);
+    const face = make('button', 'face', groups[primary]);
     portrait(make('canvas', '', face), type);
     make('strong', '', face, name);
-    make('span', primary, face, ATTRIBUTES[primary].name);
     face.addEventListener('click', () => pick(type));
     face.addEventListener('dblclick', () => onChoose(type));
     return face;
@@ -247,6 +287,6 @@ function describeHero(root: HTMLElement, type: HeroTypeId): void {
     make('kbd', '', picture, ABILITY_KEYS[slot]);
     make('b', '', row, ability.name);
     make('span', '', row, ability.text);
-    make('span', 'dim', row, facts(ability, abilityPower).slice(0, 2).join('. '));
+    make('span', 'dim', row, (ability.passive ? 'Passive. ' : '') + facts(ability, abilityPower).slice(0, 2).join('. '));
   });
 }

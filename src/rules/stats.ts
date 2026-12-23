@@ -1,12 +1,28 @@
-import { PER_POINT, type AttributeId } from '../data/attributes';
-import { ABILITIES, type Ability } from '../data/abilities';
+import { PER_POINT, PER_PRIMARY_POINT, type AttributeId } from '../data/attributes';
+import { ABILITIES, FLOW, MOST_FRENZY, type Ability, type AbilityStats, type Form } from '../data/abilities';
 import { SUMMONS, type Summon } from '../data/summons';
 import { ITEMS, MOST_COOLDOWN_REDUCTION, type Item, type ItemStats } from '../data/items';
 import { HEROES, MONSTERS, type HeroType, type MonsterType } from '../data/units';
 import type { Guard, Hero, Monster } from './world';
 
+const TRAITS = ['cleave', 'moreTargets', 'thorns', 'abilityLeech', 'manaPerKill', 'flow'] as const;
+
 export type HeroStats = HeroType &
-  Required<Pick<ItemStats, 'healthPerSecond' | 'lifeSteal' | 'abilityPower' | 'cooldownReduction'>>;
+  Required<
+    Pick<AbilityStats, 'healthPerSecond' | 'lifeSteal' | 'abilityPower' | 'cooldownReduction' | 'toughness' | (typeof TRAITS)[number]>
+  >;
+
+/** What a hero has turned into for now, if anything, and at which rank. */
+export function formOf(buffs: Hero['buffs']): { form: Form; rank: number } | null {
+  for (const { ability, rank } of buffs) {
+    const { form }: Ability = ABILITIES[ability];
+    if (form) return { form, rank };
+  }
+  return null;
+}
+
+/** However it is come by, a hero always takes at least the rest. */
+const MOST_TOUGHNESS = 0.6;
 
 /** A hero's numbers at its current level, with what it carries and what it is under the effect of. */
 export function heroStats({
@@ -14,19 +30,28 @@ export function heroStats({
   level,
   items,
   buffs = [],
-}: Pick<Hero, 'type' | 'level' | 'items'> & Partial<Pick<Hero, 'buffs'>>): HeroStats {
+  abilities = [],
+  streak,
+  flow,
+}: Pick<Hero, 'type' | 'level' | 'items'> & Partial<Pick<Hero, 'buffs' | 'abilities' | 'streak' | 'flow'>>): HeroStats {
   const base: HeroType = HEROES[type];
   const fromItems = (stat: keyof ItemStats) =>
     items.reduce((sum, held) => {
       const item: Item | null = held && ITEMS[held.id];
       return sum + (item?.stats?.[stat] ?? 0);
     }, 0);
-  const fromBuffs = (stat: keyof ItemStats) =>
-    buffs.reduce((sum, { ability, rank }) => {
-      const { buff }: Ability = ABILITIES[ability];
-      return sum + (buff?.stats[rank]?.[stat] ?? 0);
-    }, 0);
-  const added = (stat: keyof ItemStats) => fromItems(stat) + fromBuffs(stat);
+  const learned: AbilityStats[] = abilities.flatMap(({ rank }, slot) => {
+    const { passive }: Ability = ABILITIES[base.abilities[slot]!];
+    return passive?.[rank - 1] ?? [];
+  });
+  const underWay = buffs.flatMap(({ ability, rank }) => {
+    const { buff }: Ability = ABILITIES[ability];
+    return buff?.stats[rank] ?? [];
+  });
+  /** From abilities, whether always at work or for a while. */
+  const fromAbilities = (stat: keyof AbilityStats) =>
+    [...learned, ...underWay].reduce((sum, stats) => sum + (stats[stat] ?? 0), 0);
+  const added = (stat: keyof ItemStats) => fromItems(stat) + fromAbilities(stat);
   const attribute = (id: AttributeId) =>
     base.attributes[id] + base.attributesPerLevel[id] * (level - 1) + added(id);
   const attributes = {
@@ -34,12 +59,23 @@ export function heroStats({
     agility: attribute('agility'),
     intellect: attribute('intellect'),
   };
-  const { strength, agility, intellect, primary } = PER_POINT;
-  const attackSpeed = 1 + agility.attackSpeed * attributes.agility + added('attackSpeed');
-  const abilityPower = primary.abilityPower * attributes[base.primary] + added('abilityPower');
+  const { strength, agility, intellect } = PER_POINT;
+  const primary = PER_PRIMARY_POINT[base.primary];
+  const attackSpeed =
+    1 +
+    agility.attackSpeed * attributes.agility +
+    added('attackSpeed') +
+    fromAbilities('frenzy') * Math.min(MOST_FRENZY, streak?.blows ?? 0);
+  const abilityPower =
+    primary.abilityPower * attributes[base.primary] +
+    added('abilityPower') +
+    fromAbilities('flow') * Math.min(FLOW.most, flow?.casts ?? 0);
+  const traits = Object.fromEntries(TRAITS.map((id) => [id, fromAbilities(id)])) as Record<(typeof TRAITS)[number], number>;
   return {
     ...base,
+    ...traits,
     attributes,
+    attackRange: formOf(buffs)?.form.attackRange ?? base.attackRange,
     // Whole numbers, as attributes can have halves.
     health: Math.round(base.health + strength.health * attributes.strength + added('health')),
     mana: Math.round(base.mana + intellect.mana * attributes.intellect + added('mana')),
@@ -51,18 +87,20 @@ export function heroStats({
     manaPerSecond:
       base.manaPerSecond +
       intellect.manaPerSecond * attributes.intellect +
+      primary.manaPerSecond * attributes[base.primary] +
       added('manaPerSecond'),
     // An ability's healing grows with its hero, but an item's does not.
-    healthPerSecond: fromItems('healthPerSecond') + fromBuffs('healthPerSecond') * (1 + abilityPower),
+    healthPerSecond: fromItems('healthPerSecond') + fromAbilities('healthPerSecond') * (1 + abilityPower),
     lifeSteal: added('lifeSteal'),
     cooldownReduction: Math.min(MOST_COOLDOWN_REDUCTION, added('cooldownReduction')),
     abilityPower,
+    toughness: Math.min(MOST_TOUGHNESS, fromAbilities('toughness')),
   };
 }
 
 /** A monster's numbers in the wave it came with, and as slowed or as set on charging as it is now. */
 export function monsterStats(
-  monster: Pick<Monster, 'type' | 'strength'> & Partial<Pick<Monster, 'slowedFor' | 'slowedTo' | 'mood'>>,
+  monster: Pick<Monster, 'type' | 'strength'> & Partial<Pick<Monster, 'slowedFor' | 'slowedTo' | 'rootedFor' | 'mood'>>,
 ): MonsterType {
   const base: MonsterType = MONSTERS[monster.type];
   const { mood } = monster;
@@ -72,7 +110,7 @@ export function monsterStats(
     ...base,
     health: Math.round(base.health * monster.strength),
     damage: Math.round(base.damage * monster.strength * (charging ? base.charge!.damage : 1)),
-    speed: monster.slowedFor ? pace * (monster.slowedTo ?? 1) : pace,
+    speed: monster.rootedFor ? 0 : monster.slowedFor ? pace * (monster.slowedTo ?? 1) : pace,
   };
 }
 

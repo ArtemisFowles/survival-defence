@@ -53,7 +53,9 @@ export function uprightJoints({ hip, shoulder, stance, arm, fore, back }: Build)
 export type BeastJoint =
   | 'body' | 'head' | 'tail'
   | 'foreL' | 'foreR' | 'hindL' | 'hindR'
-  | 'pawL' | 'pawR' | 'hockL' | 'hockR';
+  | 'pawL' | 'pawR' | 'hockL' | 'hockR'
+  /** Only a dragon has anything hung on these. */
+  | 'wingL' | 'wingR';
 
 export const BEAST: Joints<BeastJoint> = {
   body: [null, [0, BEAST_HEIGHT, 0]],
@@ -67,6 +69,8 @@ export const BEAST: Joints<BeastJoint> = {
   pawR: ['foreR', [0, -13, 0]],
   hockL: ['hindL', [0, -13, 0]],
   hockR: ['hindR', [0, -13, 0]],
+  wingL: ['body', [7, 9, -4]],
+  wingR: ['body', [7, 9, 4]],
 };
 
 /** Legs 0 to 3 are on the left from front to back, and 4 to 7 on the right. */

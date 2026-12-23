@@ -4,9 +4,48 @@ import type { SummonId } from './summons';
 // Every ability, described entirely by its numbers. A list has one entry per rank.
 // An ability does everything it has a field for, so new ones can be mixed from these.
 
+/** What a passive or a buff can add: anything an item can, and these. */
+export interface AbilityStats extends ItemStats {
+  /** Attacks also deal this fraction of their damage to monsters beside the target. */
+  cleave?: number;
+  /** Attacks also go to this many other monsters in reach. */
+  moreTargets?: number;
+  /** 0.05 means attacks are 5% faster for each blow in a row on the same monster. */
+  frenzy?: number;
+  /** 0.1 means the hero takes 10% less damage. */
+  toughness?: number;
+  /** Damage dealt to whoever strikes the hero close up. Grows with ability power. */
+  thorns?: number;
+  /** 0.05 means each ability cast makes those that follow soon after 5% stronger. */
+  flow?: number;
+  /** Fraction of ability damage returned as health. */
+  abilityLeech?: number;
+  manaPerKill?: number;
+}
+
+/** How far to the side a cleaving blow reaches from its target. */
+export const CLEAVE_REACH = 70;
+/** What each extra arrow deals, as a fraction of the main one. Extra arrows only do damage. */
+export const EXTRA_ARROW = 0.6;
+export const MOST_FRENZY = 10;
+export const FLOW = { most: 5, seconds: 7 };
+
+/** Turning into something else for as long as the buff lasts. */
+export interface Form {
+  /** The figure it is drawn as. */
+  model: string;
+  name: string;
+  /** Takes the place of the hero's own. */
+  attackRange: number;
+  /** What Q and E do meanwhile, at the rank of the ability that did the changing. */
+  abilities: string[];
+}
+
 export interface Ability {
   name: string;
   text: string;
+  /** Always at work once learned, and never cast. One entry per rank. */
+  passive?: AbilityStats[];
   mana: number;
   cooldownSeconds: number;
   /** Hero level needed for each rank. Its length is the number of ranks. */
@@ -29,10 +68,16 @@ export interface Ability {
   damage?: number[];
   stunSeconds?: number[];
   slow?: { toSpeed: number; seconds: number[] };
-  /** Drags them to the hero, unless a wall is in the way. */
-  pull?: true;
+  /** Holds them where they are. They can still fight what is in reach. */
+  rootSeconds?: number[];
+  /** They take more damage from everything. 0.2 means 20% more. */
+  weaken?: { more: number[]; seconds: number };
+  /** Turns them all on the hero, whoever they were chasing. */
+  taunt?: true;
+  /** Drags them to the hero or to the middle, unless a wall is in the way. */
+  pull?: 'toHero' | 'toMiddle';
   /**
-   * Repeats its damage and slow instead of dealing them once, where it was cast or
+   * Repeats its damage, slow and pull instead of doing them once, where it was cast or
    * around the hero as it moves. A stun still comes once, at the start.
    */
   pulses?: { count: number; everySeconds: number; follows?: true };
@@ -40,10 +85,14 @@ export interface Ability {
   // --- What it does for the hero ---
   /** Moves the hero to the chosen place. After a leap, the rest happens on landing. */
   dash?: 'leap' | 'through' | 'blink';
+  /** The hero goes along with the chain, and ends beside the last monster. */
+  ride?: true;
   shield?: { amount: number[]; seconds: number };
   heal?: number[];
   /** Adds these for a while, just as an item would. */
-  buff?: { seconds: number[]; stats: ItemStats[] };
+  buff?: { seconds: number[]; stats: AbilityStats[] };
+  /** For as long as the buff lasts. */
+  form?: Form;
   /** Monsters lose sight of the hero until it attacks or casts. The first attack does extra damage. */
   hide?: { seconds: number[]; ambush: number[] };
   summon?: { kind: SummonId; count: number[] };
@@ -138,7 +187,7 @@ export const ABILITIES = {
     cooldownSeconds: 13,
     levelNeeded: BASIC,
     radius: 240,
-    pull: true,
+    pull: 'toHero',
     damage: [30, 50, 70, 90],
     slow: { toSpeed: 0.6, seconds: [1.5, 2, 2.5, 3] },
   },
@@ -229,8 +278,8 @@ export const ABILITIES = {
   fork: {
     name: 'Forked lightning',
     text: 'A bolt that jumps from one monster to the next.',
-    mana: 45,
-    cooldownSeconds: 6,
+    mana: 32,
+    cooldownSeconds: 4,
     levelNeeded: BASIC,
     castRange: 400,
     chain: { targets: [4, 5, 6, 7], hop: 170 },
@@ -239,8 +288,8 @@ export const ABILITIES = {
   field: {
     name: 'Static field',
     text: 'Crackling ground that keeps hurting and slowing.',
-    mana: 55,
-    cooldownSeconds: 14,
+    mana: 45,
+    cooldownSeconds: 10,
     levelNeeded: BASIC,
     castRange: 400,
     radius: 125,
@@ -273,8 +322,8 @@ export const ABILITIES = {
   thorns: {
     name: 'Thorn wave',
     text: 'Thorns burst up in a line, hurting and slowing.',
-    mana: 45,
-    cooldownSeconds: 7,
+    mana: 32,
+    cooldownSeconds: 4.5,
     levelNeeded: BASIC,
     castRange: 400,
     line: { width: 100 },
@@ -312,6 +361,307 @@ export const ABILITIES = {
     stunSeconds: [2.5, 3.2, 4],
     damage: [38, 52, 66],
     pulses: { count: 8, everySeconds: 0.5 },
+  },
+
+  // --- Wyrmsworn ---
+  cinder: {
+    name: 'Cinder cleave',
+    text: 'A great burning swing through everything in front of you.',
+    mana: 35,
+    cooldownSeconds: 6,
+    levelNeeded: BASIC,
+    castRange: 210,
+    line: { width: 170 },
+    damage: [55, 90, 125, 160],
+  },
+  challenge: {
+    name: 'Challenge',
+    text: 'Turns every monster nearby on you, behind a shield of embers.',
+    mana: 40,
+    cooldownSeconds: 15,
+    levelNeeded: BASIC,
+    radius: 280,
+    taunt: true,
+    shield: { amount: [80, 130, 180, 230], seconds: 7 },
+  },
+  scales: {
+    name: 'Burning scales',
+    text: 'You take less damage, and whoever strikes you close up is burned.',
+    mana: 0,
+    cooldownSeconds: 0,
+    levelNeeded: BASIC,
+    passive: [
+      { toughness: 0.08, thorns: 5 },
+      { toughness: 0.13, thorns: 9 },
+      { toughness: 0.18, thorns: 13 },
+      { toughness: 0.23, thorns: 18 },
+    ],
+  },
+  dragon: {
+    name: 'Dragon form',
+    text: 'Become a dragon. Every bite hits a crowd, and Q and E become Fire breath and Wing beat.',
+    mana: 100,
+    cooldownSeconds: 80,
+    levelNeeded: ULTIMATE,
+    buff: {
+      seconds: [18, 20, 22],
+      stats: [
+        { damage: 25, cleave: 0.6, toughness: 0.15, speed: 30, healthPerSecond: 8 },
+        { damage: 45, cleave: 0.8, toughness: 0.2, speed: 40, healthPerSecond: 13 },
+        { damage: 70, cleave: 1, toughness: 0.25, speed: 50, healthPerSecond: 18 },
+      ],
+    },
+    form: { model: 'dragon', name: 'Dragon', attackRange: 45, abilities: ['breath', 'wings'] },
+  },
+  breath: {
+    name: 'Fire breath',
+    text: 'Burns everything in a long, wide line.',
+    mana: 15,
+    cooldownSeconds: 4,
+    levelNeeded: ULTIMATE,
+    castRange: 380,
+    line: { width: 170 },
+    damage: [120, 190, 260],
+  },
+  wings: {
+    name: 'Wing beat',
+    text: 'Leaps to a place on beating wings, stunning what it lands on. Can clear walls.',
+    mana: 15,
+    cooldownSeconds: 7,
+    levelNeeded: ULTIMATE,
+    castRange: 400,
+    dash: 'leap',
+    radius: 150,
+    damage: [70, 110, 150],
+    stunSeconds: [1, 1.3, 1.6],
+  },
+
+  // --- Tidebreaker ---
+  anchor: {
+    name: 'Anchor drop',
+    text: 'Slams the anchor down on a place close by. Slow, heavy and wide.',
+    mana: 40,
+    cooldownSeconds: 7,
+    levelNeeded: BASIC,
+    castRange: 170,
+    radius: 120,
+    damage: [60, 100, 140, 180],
+  },
+  undertow: {
+    name: 'Undertow',
+    text: 'Cold water holds monsters by the feet. They can still fight what they can reach.',
+    mana: 40,
+    cooldownSeconds: 13,
+    levelNeeded: BASIC,
+    castRange: 380,
+    radius: 140,
+    damage: [15, 25, 35, 45],
+    rootSeconds: [2, 2.6, 3.2, 3.8],
+  },
+  swing: {
+    name: 'Wide swing',
+    text: 'Your attacks also hit monsters beside the one you strike.',
+    mana: 0,
+    cooldownSeconds: 0,
+    levelNeeded: BASIC,
+    passive: [{ cleave: 0.25 }, { cleave: 0.4 }, { cleave: 0.55 }, { cleave: 0.7 }],
+  },
+  maelstrom: {
+    name: 'Maelstrom',
+    text: 'A whirlpool goes with you, dragging monsters in and grinding them down.',
+    mana: 100,
+    cooldownSeconds: 75,
+    levelNeeded: ULTIMATE,
+    radius: 250,
+    damage: [35, 50, 65],
+    pull: 'toHero',
+    pulses: { count: 10, everySeconds: 0.6, follows: true },
+  },
+
+  // --- Duskhunter ---
+  heartseeker: {
+    name: 'Heartseeker',
+    text: 'One very strong shot at the monster nearest the place you choose.',
+    mana: 35,
+    cooldownSeconds: 6,
+    levelNeeded: BASIC,
+    castRange: 480,
+    chain: { targets: [1, 1, 1, 1], hop: 0 },
+    damage: [110, 185, 260, 335],
+  },
+  mark: {
+    name: "Hunter's mark",
+    text: 'Marks a group of monsters, which then take more damage from everything.',
+    mana: 35,
+    cooldownSeconds: 13,
+    levelNeeded: BASIC,
+    castRange: 450,
+    radius: 150,
+    weaken: { more: [0.15, 0.22, 0.29, 0.36], seconds: 7 },
+    slow: { toSpeed: 0.8, seconds: [7, 7, 7, 7] },
+  },
+  split: {
+    name: 'Split shot',
+    text: 'You shoot at several monsters at once.',
+    mana: 0,
+    cooldownSeconds: 0,
+    levelNeeded: BASIC,
+    passive: [{ moreTargets: 1 }, { moreTargets: 2 }, { moreTargets: 3 }, { moreTargets: 4 }],
+  },
+  bloodmoon: {
+    name: 'Blood moon',
+    text: 'The hunt is on: you shoot and move much faster, and every arrow heals you.',
+    mana: 90,
+    cooldownSeconds: 70,
+    levelNeeded: ULTIMATE,
+    buff: {
+      seconds: [9, 10, 11],
+      stats: [
+        { attackSpeed: 0.8, speed: 40, lifeSteal: 0.1 },
+        { attackSpeed: 1.2, speed: 50, lifeSteal: 0.14 },
+        { attackSpeed: 1.6, speed: 60, lifeSteal: 0.18 },
+      ],
+    },
+  },
+
+  // --- Windlancer ---
+  skewer: {
+    name: 'Skewer',
+    text: 'A long thrust through everything in a narrow line.',
+    mana: 30,
+    cooldownSeconds: 6,
+    levelNeeded: BASIC,
+    castRange: 270,
+    line: { width: 80 },
+    damage: [60, 100, 140, 180],
+  },
+  tailwind: {
+    name: 'Tailwind',
+    text: 'For a while you move faster, and your attacks sweep through monsters beside the target.',
+    mana: 35,
+    cooldownSeconds: 16,
+    levelNeeded: BASIC,
+    buff: {
+      seconds: [6, 6.5, 7, 7.5],
+      stats: [
+        { speed: 35, cleave: 0.4 },
+        { speed: 45, cleave: 0.55 },
+        { speed: 55, cleave: 0.7 },
+        { speed: 65, cleave: 0.85 },
+      ],
+    },
+  },
+  frenzy: {
+    name: 'Frenzy',
+    text: 'You attack faster with each blow in a row on the same monster.',
+    mana: 0,
+    cooldownSeconds: 0,
+    levelNeeded: BASIC,
+    passive: [{ frenzy: 0.04 }, { frenzy: 0.06 }, { frenzy: 0.08 }, { frenzy: 0.1 }],
+  },
+  stormride: {
+    name: 'Storm ride',
+    text: 'Rides the wind from monster to monster, running each one through.',
+    mana: 90,
+    cooldownSeconds: 65,
+    levelNeeded: ULTIMATE,
+    castRange: 420,
+    chain: { targets: [7, 9, 11], hop: 230 },
+    ride: true,
+    damage: [200, 300, 400],
+  },
+
+  // --- Frostweaver ---
+  icelance: {
+    name: 'Ice lance',
+    text: 'A spear of ice through everything in a long line.',
+    mana: 32,
+    cooldownSeconds: 4,
+    levelNeeded: BASIC,
+    castRange: 440,
+    line: { width: 90 },
+    damage: [50, 80, 110, 140],
+  },
+  deepfreeze: {
+    name: 'Deep freeze',
+    text: 'Freezes everything around you solid.',
+    mana: 45,
+    cooldownSeconds: 12,
+    levelNeeded: BASIC,
+    radius: 170,
+    damage: [25, 40, 55, 70],
+    stunSeconds: [1.4, 1.8, 2.2, 2.6],
+  },
+  gathering: {
+    name: 'Gathering cold',
+    text: 'Each ability you cast makes the next ones stronger, so long as you keep casting.',
+    mana: 0,
+    cooldownSeconds: 0,
+    levelNeeded: BASIC,
+    passive: [{ flow: 0.05 }, { flow: 0.08 }, { flow: 0.11 }, { flow: 0.14 }],
+  },
+  glacier: {
+    name: 'Falling glacier',
+    text: 'A mountain of ice comes down on a very wide area. What survives is slowed.',
+    mana: 130,
+    cooldownSeconds: 70,
+    levelNeeded: ULTIMATE,
+    castRange: 500,
+    radius: 260,
+    damage: [240, 350, 460],
+    slow: { toSpeed: 0.4, seconds: [4, 5, 6] },
+  },
+
+  // --- Soulbinder ---
+  soulburst: {
+    name: 'Soul burst',
+    text: 'A soul torn open among the enemy.',
+    mana: 34,
+    cooldownSeconds: 4,
+    levelNeeded: BASIC,
+    castRange: 420,
+    radius: 100,
+    damage: [55, 88, 121, 154],
+  },
+  gravity: {
+    name: 'Grave pull',
+    text: 'Drags every monster in an area together into the middle.',
+    mana: 45,
+    cooldownSeconds: 11,
+    levelNeeded: BASIC,
+    castRange: 420,
+    radius: 200,
+    damage: [20, 32, 44, 56],
+    pull: 'toMiddle',
+    slow: { toSpeed: 0.5, seconds: [1.5, 2, 2.5, 3] },
+  },
+  feast: {
+    name: 'Soul feast',
+    text: 'Your abilities heal you, and every kill gives mana.',
+    mana: 0,
+    cooldownSeconds: 0,
+    levelNeeded: BASIC,
+    passive: [
+      { abilityLeech: 0.04, manaPerKill: 3 },
+      { abilityLeech: 0.06, manaPerKill: 5 },
+      { abilityLeech: 0.08, manaPerKill: 7 },
+      { abilityLeech: 0.1, manaPerKill: 9 },
+    ],
+  },
+  unbound: {
+    name: 'Unbound',
+    text: 'Leave your body behind: abilities are stronger, ready sooner, and mana pours back.',
+    mana: 60,
+    cooldownSeconds: 75,
+    levelNeeded: ULTIMATE,
+    buff: {
+      seconds: [12, 13, 14],
+      stats: [
+        { abilityPower: 0.3, cooldownReduction: 0.4, manaPerSecond: 12, speed: 30 },
+        { abilityPower: 0.45, cooldownReduction: 0.45, manaPerSecond: 17, speed: 40 },
+        { abilityPower: 0.6, cooldownReduction: 0.5, manaPerSecond: 22, speed: 50 },
+      ],
+    },
   },
 } satisfies Record<string, Ability>;
 

@@ -341,7 +341,8 @@ export function painted(id: string, picture: Picture): HTMLCanvasElement {
   if (made) fill(into, made);
   else {
     if (waiting.length === 0) setTimeout(next, 0);
-    waiting.push({ id, picture, into });
+    // The latest asked for is the one being looked at.
+    waiting.unshift({ id, picture, into });
   }
   return into;
 }

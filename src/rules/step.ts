@@ -191,6 +191,7 @@ function spawnMonster(world: World, type: MonsterTypeId, strength: number): void
     slowedTo: 1,
     vulnerableFor: 0,
     vulnerableTo: 1,
+    rootedFor: 0,
     pulledBy: null,
   });
 }
@@ -307,6 +308,7 @@ function updateMonster(world: World, monster: Monster, events: GameEvent[]): voi
   const stats = monsterStats(monster);
   if (monster.slowedFor > 0) monster.slowedFor--;
   if (monster.vulnerableFor > 0) monster.vulnerableFor--;
+  if (monster.rootedFor > 0) monster.rootedFor--;
   if (slide(world, monster)) return;
   if (monster.stunnedFor > 0) {
     monster.stunnedFor--;

@@ -21,7 +21,7 @@ export interface UnitStats {
  * attributes are added. See attributes.ts for what each point adds.
  */
 export interface HeroType extends UnitStats {
-  /** Each point of this one also adds damage. */
+  /** Each point of this one also adds damage and ability power. */
   primary: AttributeId;
   /** At level 1. */
   attributes: Attributes;
@@ -34,7 +34,7 @@ export interface HeroType extends UnitStats {
   arrowSpeed?: number;
   /** One line for the choice screen. */
   text: string;
-  /** On Q, E, F and R. */
+  /** On Q, E, F and R. For most: damage, something useful, a passive or a third spell, and the ultimate. */
   abilities: [AbilityId, AbilityId, AbilityId, AbilityId];
 }
 
@@ -131,7 +131,7 @@ export const HEROES = {
     attributes: { strength: 11, agility: 11, intellect: 20 },
     attributesPerLevel: { strength: 2, agility: 1.5, intellect: 3.5 },
     health: 50,
-    damage: 0,
+    damage: 4,
     secondsPerAttack: 1.25,
     speed: 180,
     radius: 16,
@@ -149,7 +149,7 @@ export const HEROES = {
     attributes: { strength: 14, agility: 10, intellect: 19 },
     attributesPerLevel: { strength: 2.4, agility: 1.3, intellect: 3.2 },
     health: 50,
-    damage: 0,
+    damage: 4,
     secondsPerAttack: 1.25,
     speed: 180,
     radius: 16,
@@ -159,6 +159,111 @@ export const HEROES = {
     manaPerSecond: 0.6,
     arrowSpeed: 460,
     abilities: ['thorns', 'regrowth', 'treants', 'roots'],
+  },
+  wyrmsworn: {
+    name: 'Wyrmsworn',
+    text: 'Dares a crowd to come closer. For a while, becomes the dragon.',
+    primary: 'strength',
+    attributes: { strength: 22, agility: 8, intellect: 10 },
+    attributesPerLevel: { strength: 4, agility: 1.3, intellect: 1.8 },
+    health: 100,
+    damage: 4,
+    secondsPerAttack: 1.25,
+    speed: 178,
+    radius: 18,
+    attackRange: 16,
+    noticeRange: 130,
+    mana: 40,
+    manaPerSecond: 0.6,
+    abilities: ['cinder', 'challenge', 'scales', 'dragon'],
+  },
+  tidebreaker: {
+    name: 'Tidebreaker',
+    text: 'Swings a ship\'s anchor. Every blow lands on several.',
+    primary: 'strength',
+    attributes: { strength: 21, agility: 8, intellect: 10 },
+    attributesPerLevel: { strength: 4.2, agility: 1.2, intellect: 1.8 },
+    health: 90,
+    damage: 12,
+    secondsPerAttack: 1.6,
+    speed: 176,
+    radius: 18,
+    attackRange: 24,
+    noticeRange: 130,
+    mana: 40,
+    manaPerSecond: 0.6,
+    abilities: ['anchor', 'undertow', 'swing', 'maelstrom'],
+  },
+  duskhunter: {
+    name: 'Duskhunter',
+    text: 'Marks the prey, then looses several arrows at once.',
+    primary: 'agility',
+    attributes: { strength: 11, agility: 19, intellect: 12 },
+    attributesPerLevel: { strength: 1.9, agility: 3.2, intellect: 2 },
+    health: 50,
+    damage: 0,
+    secondsPerAttack: 1.2,
+    speed: 188,
+    radius: 16,
+    attackRange: 220,
+    noticeRange: 270,
+    mana: 40,
+    manaPerSecond: 0.6,
+    arrowSpeed: 640,
+    abilities: ['heartseeker', 'mark', 'split', 'bloodmoon'],
+  },
+  windlancer: {
+    name: 'Windlancer',
+    text: 'A long spear that strikes faster and faster.',
+    primary: 'agility',
+    attributes: { strength: 15, agility: 17, intellect: 10 },
+    attributesPerLevel: { strength: 2.8, agility: 3.2, intellect: 1.6 },
+    health: 90,
+    damage: 1,
+    secondsPerAttack: 1,
+    speed: 195,
+    radius: 16,
+    attackRange: 34,
+    noticeRange: 140,
+    mana: 40,
+    manaPerSecond: 0.7,
+    abilities: ['skewer', 'tailwind', 'frenzy', 'stormride'],
+  },
+  frostweaver: {
+    name: 'Frostweaver',
+    text: 'Spells that grow stronger the faster they follow each other.',
+    primary: 'intellect',
+    attributes: { strength: 11, agility: 9, intellect: 21 },
+    attributesPerLevel: { strength: 2, agility: 1.2, intellect: 3.6 },
+    health: 50,
+    damage: 4,
+    secondsPerAttack: 1.3,
+    speed: 178,
+    radius: 16,
+    attackRange: 200,
+    noticeRange: 250,
+    mana: 40,
+    manaPerSecond: 0.6,
+    arrowSpeed: 480,
+    abilities: ['icelance', 'deepfreeze', 'gathering', 'glacier'],
+  },
+  soulbinder: {
+    name: 'Soulbinder',
+    text: 'Drags monsters together, bursts them, and lives off what is left.',
+    primary: 'intellect',
+    attributes: { strength: 13, agility: 9, intellect: 19 },
+    attributesPerLevel: { strength: 2.3, agility: 1.2, intellect: 3.4 },
+    health: 50,
+    damage: 4,
+    secondsPerAttack: 1.3,
+    speed: 180,
+    radius: 16,
+    attackRange: 190,
+    noticeRange: 240,
+    mana: 40,
+    manaPerSecond: 0.6,
+    arrowSpeed: 440,
+    abilities: ['soulburst', 'gravity', 'feast', 'unbound'],
   },
 } satisfies Record<string, HeroType>;
 

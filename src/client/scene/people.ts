@@ -5,17 +5,17 @@ import { cloth, loft, plate, tufts, type Look } from './sculpt';
 import type { Triple } from './shapes';
 import { PERSON, type Build } from './skeletons';
 
-// The heroes, their helper, and those they call on.
+// The first six heroes, their helper, and those they call on. The rest are in newcomers.ts.
 
-const SKIN: Look = { colour: '#b98564', deep: '#8f5a45', grain: 'skin', rough: 0.55, bumps: 0.12, size: 3 };
-const STEEL: Look = { colour: '#8d949b', deep: '#5f666d', grain: 'metal', rough: 0.36, metal: 0.9, bumps: 0.1, size: 4 };
-const DARK_STEEL: Look = { colour: '#565c63', deep: '#3a3f45', grain: 'metal', rough: 0.42, metal: 0.85, bumps: 0.1, size: 4 };
-const EDGE: Look = { colour: '#d5dbe0', deep: '#a4abb2', grain: 'metal', rough: 0.22, metal: 0.95 };
-const BRASS: Look = { colour: '#a9803a', deep: '#6e4e20', grain: 'metal', rough: 0.38, metal: 0.9 };
-const LEATHER: Look = { colour: '#5a3a24', deep: '#3a2416', grain: 'leather', rough: 0.6, bumps: 0.14, size: 3 };
-const DARK_LEATHER: Look = { colour: '#33241a', deep: '#201610', grain: 'leather', rough: 0.55, bumps: 0.14, size: 3 };
-const EYES: Look = { colour: '#1a1512', grain: 'bone', rough: 0.15 };
-const HAFT: Look = { colour: '#5b3f29', deep: '#3b2818', grain: 'bark', rough: 0.7 };
+export const SKIN: Look = { colour: '#b98564', deep: '#8f5a45', grain: 'skin', rough: 0.55, bumps: 0.12, size: 3 };
+export const STEEL: Look = { colour: '#8d949b', deep: '#5f666d', grain: 'metal', rough: 0.36, metal: 0.9, bumps: 0.1, size: 4 };
+export const DARK_STEEL: Look = { colour: '#565c63', deep: '#3a3f45', grain: 'metal', rough: 0.42, metal: 0.85, bumps: 0.1, size: 4 };
+export const EDGE: Look = { colour: '#d5dbe0', deep: '#a4abb2', grain: 'metal', rough: 0.22, metal: 0.95 };
+export const BRASS: Look = { colour: '#a9803a', deep: '#6e4e20', grain: 'metal', rough: 0.38, metal: 0.9 };
+export const LEATHER: Look = { colour: '#5a3a24', deep: '#3a2416', grain: 'leather', rough: 0.6, bumps: 0.14, size: 3 };
+export const DARK_LEATHER: Look = { colour: '#33241a', deep: '#201610', grain: 'leather', rough: 0.55, bumps: 0.14, size: 3 };
+export const EYES: Look = { colour: '#1a1512', grain: 'bone', rough: 0.15 };
+export const HAFT: Look = { colour: '#5b3f29', deep: '#3b2818', grain: 'bark', rough: 0.7 };
 
 interface Wear {
   under: Look;

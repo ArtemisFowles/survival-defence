@@ -3,6 +3,7 @@ import { FINER } from './detail';
 import { fewer } from './fewer';
 import { figureMaterial } from './materials';
 import * as monsters from './monsters';
+import * as newcomers from './newcomers';
 import * as people from './people';
 import type { Sculpture } from './sculpt';
 import type { Triple } from './shapes';
@@ -11,7 +12,7 @@ import { BEAST, SPIDER, uprightJoints, type BeastJoint, type Build, type Joints,
 // What each figure is made of is in people.ts and monsters.ts, and how it moves in poses.ts.
 
 /** How an upright figure fights, which decides how it moves its arms. */
-export type Fighting = 'sword' | 'axe' | 'daggers' | 'bow' | 'claws' | 'staff' | 'orb';
+export type Fighting = 'sword' | 'axe' | 'daggers' | 'bow' | 'claws' | 'staff' | 'orb' | 'spear';
 
 interface Look<J extends string> {
   /** Size of the whole figure. */
@@ -31,8 +32,8 @@ export interface Upright extends Look<UprightJoint> {
 
 export interface Beast extends Look<BeastJoint> {
   body: 'beast';
-  /** Bounds along, or trots with opposite legs together. */
-  gait: 'bound' | 'trot';
+  /** Bounds along, trots with opposite legs together, or stalks like that but on wings. */
+  gait: 'bound' | 'trot' | 'stalk';
 }
 
 export interface Spider extends Look<SpiderJoint> {
@@ -48,6 +49,13 @@ const MAKERS = {
   nightblade: people.nightblade,
   stormcaller: people.stormcaller,
   wildkeeper: people.wildkeeper,
+  wyrmsworn: newcomers.wyrmsworn,
+  tidebreaker: newcomers.tidebreaker,
+  duskhunter: newcomers.duskhunter,
+  windlancer: newcomers.windlancer,
+  frostweaver: newcomers.frostweaver,
+  soulbinder: newcomers.soulbinder,
+  dragon: newcomers.dragon,
   helper: people.helper,
   guard: people.guard,
   treant: people.treant,

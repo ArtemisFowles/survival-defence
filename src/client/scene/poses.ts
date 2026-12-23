@@ -83,7 +83,17 @@ function poseBeast(j: Record<BeastJoint, Object3D>, { gait }: Beast, m: Motion):
   j.head.rotation.z = -0.12 + Math.sin(m.time * 2) * 0.04 - Math.cos(m.stride) * 0.1 * m.walking;
   // A hound snaps downwards; a boar tosses its head up.
   j.head.rotation.z += bounding ? raised * 0.5 - through * 0.35 : -raised * 0.55 + through * 0.65;
-  j.tail.rotation.set(0, Math.sin(m.time * 7) * 0.25, m.walking * -0.25);
+  j.tail.rotation.set(0, Math.sin(m.time * (gait === 'stalk' ? 1.6 : 7)) * 0.25, gait === 'stalk' ? 0 : m.walking * -0.25);
+  if (gait === 'stalk') {
+    // Wings half folded, beating as it hurries or rears, and thrown wide on landing.
+    const wide = m.gesture ? hump(m.sinceGesture / GESTURE_SECONDS[m.gesture]) : 0;
+    const beat = Math.sin(m.time * (2 + m.walking * 6)) * (0.07 + 0.2 * m.walking);
+    const up = 0.62 + beat + raised * 0.35 - through * 0.5 - wide * 0.7;
+    j.wingL.rotation.set(up, 0.5 - wide * 0.5, 0);
+    j.wingR.rotation.set(-up, -0.5 + wide * 0.5, 0);
+    j.body.rotation.z += wide * 0.16;
+    j.head.rotation.z += wide * 0.25;
+  }
 
   if (m.sinceDeath !== null) {
     const fall = ease(m.sinceDeath / 0.4);
@@ -217,6 +227,20 @@ function poseUpright(j: Record<UprightJoint, Object3D>, model: Upright, m: Motio
       j.foreL.rotation.z = mix(0.35, 0, aiming);
       j.toolL.rotation.y = mix(Math.PI / 2, 0, aiming);
       reachFor(j.armR, j.foreR, model.build, j.armR.position, hand, elbow, aiming);
+      break;
+    }
+    case 'spear': {
+      // Held level in both hands, drawn back and driven straight forward.
+      const { raised, through } = swing(m);
+      const back = mix(mix(-0.35 + step * 0.15, -1, raised), 0.95, through);
+      const bent = mix(mix(1.15, 1.9, raised), 0.35, through);
+      j.armR.rotation.set(-0.1, 0, back);
+      j.foreR.rotation.z = bent;
+      j.toolR.rotation.z = -(back + bent) + j.torso.rotation.z * -1 + 0.1 - through * 0.08;
+      j.armL.rotation.set(-0.5, 0, mix(0.3 - step * 0.15, 0.95, through));
+      j.foreL.rotation.set(-0.95, 0, mix(0.85, 0.4, through));
+      j.torso.rotation.y += -0.5 * raised + 0.55 * through;
+      j.torso.rotation.z -= through * 0.2;
       break;
     }
     case 'staff': {

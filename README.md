@@ -2,7 +2,7 @@
 
 A browser game in 3D: control one hero, seen from above and behind, and stop waves of monsters
 reaching your goal. Built one stage at a time. **Stages 1 to 5 are done**, along with
-attributes, 3D, six heroes, seven kinds of monster and fifty waves. The rival team
+attributes, 3D, twelve heroes, seven kinds of monster and fifty waves. The rival team
 (stage 6) waits until there is multiplayer.
 
 ## Play a saved build
@@ -43,8 +43,9 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 | Agility | 1% attack speed |
 | Intellect | 8 mana, and 0.05 mana a second |
 
-Each hero has one primary attribute, which also adds 1 damage and 1% stronger abilities a point. All three
-grow with every level, by amounts set for each hero, and items can add more.
+Each hero has one primary attribute, which adds more. For strength and agility that is 1 damage and
+1% stronger abilities a point. Intellect is for casting: 0.4 damage, 1.5% stronger abilities and another
+0.1 mana a second. All three grow with every level, by amounts set for each hero, and items can add more.
 
 ### Heroes
 
@@ -56,6 +57,16 @@ grow with every level, by amounts set for each hero, and items can add more.
 | Nightblade | Agility | Close | Flicker strike | Fan of knives | Vanish | Thousand cuts |
 | Stormcaller | Intellect | Afar | Forked lightning | Static field | Blink | Tempest |
 | Wildkeeper | Intellect | Afar | Thorn wave | Regrowth | Wake the wood | Grasping roots |
+| Wyrmsworn | Strength | Close | Cinder cleave | Challenge | *Burning scales* | Dragon form |
+| Tidebreaker | Strength | Close | Anchor drop | Undertow | *Wide swing* | Maelstrom |
+| Duskhunter | Agility | Afar | Heartseeker | Hunter's mark | *Split shot* | Blood moon |
+| Windlancer | Agility | Close | Skewer | Tailwind | *Frenzy* | Storm ride |
+| Frostweaver | Intellect | Afar | Ice lance | Deep freeze | *Gathering cold* | Falling glacier |
+| Soulbinder | Intellect | Afar | Soul burst | Grave pull | *Soul feast* | Unbound |
+
+Those in italics are **passives**: always at work once learned, with nothing to press. The usual pattern
+for a hero is high damage on Q, something useful on E, a passive on F and the ultimate on R. In Dragon form,
+Q and E become Fire breath and Wing beat for as long as it lasts.
 
 ### The helper
 
@@ -109,7 +120,7 @@ walled and units block each other.
   `combat.ts` the fighting, `abilities.ts` the casting, `items.ts` the shop, `helper.ts` the helper and `summons.ts` those it or a hero calls.
 - `src/client/`: drawing, mouse and keyboard. Reads the world and sends
   commands; never changes the world directly. `render.ts` draws each frame in 3D
-  with [three.js](https://threejs.org). In `scene/`, `people.ts` and `monsters.ts`
+  with [three.js](https://threejs.org). In `scene/`, `people.ts`, `newcomers.ts` and `monsters.ts`
   describe every figure as muscles, plates and cloth, `bodies.ts` has the parts they share, `sculpt.ts` turns that into one
   smooth skin, and `models.ts` hangs it on the joints in `skeletons.ts` (upright, four legs, eight legs). `CELL` in `models.ts`
   sets how finely figures are made.

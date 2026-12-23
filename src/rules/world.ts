@@ -45,12 +45,14 @@ export type GameEvent =
   /** `from` is where the hero stood. */
   | { type: 'cast'; heroId: number; ability: AbilityId; x: number; y: number; from: Point }
   /** A bolt that went to each of these places in turn, from the hero or from a monster it struck. */
-  | { type: 'chain'; heroId: number; points: Point[]; from?: Point }
+  | { type: 'chain'; heroId: number; points: Point[]; from?: Point; ability?: AbilityId }
+  /** A blow that went on to monsters beside its target. */
+  | { type: 'cleave'; heroId: number; x: number; y: number }
   /** An ability that needs a monster found none, and was not used up. */
   | { type: 'noTarget'; heroId: number }
   /** The end of a leap. */
   | { type: 'landed'; heroId: number; ability: AbilityId; x: number; y: number }
-  | { type: 'pulled'; heroId: number; monsterId: number }
+  | { type: 'pulled'; heroId: number; monsterId: number; ability: AbilityId }
   | { type: 'monsterKilled'; monsterId: number; x: number; y: number }
   | { type: 'leak'; monsterId: number }
   | { type: 'waveStarted'; wave: number }
@@ -134,6 +136,10 @@ export interface Hero extends Unit {
   /** Ticks for which monsters cannot see it, and the extra damage of its next attack. */
   hiddenFor: number;
   ambush: number;
+  /** The monster it struck last, and how many times in a row. */
+  streak: { targetId: number; blows: number };
+  /** Abilities cast in quick succession, and ticks until that is forgotten. */
+  flow: { casts: number; ticksLeft: number };
   skillPoints: number;
   /** In the order Q, E, F, R. */
   abilities: AbilityState[];
@@ -181,8 +187,10 @@ export interface Monster extends Unit {
   /** Ticks for which it takes more damage, and how many times as much. */
   vulnerableFor: number;
   vulnerableTo: number;
-  /** Being dragged to a hero. */
-  pulledBy: { heroId: number; ticksLeft: number } | null;
+  /** Ticks for which it cannot leave its place. */
+  rootedFor: number;
+  /** Being dragged to a hero, or to a place. */
+  pulledBy: { heroId: number; to: Point | null; ticksLeft: number } | null;
 }
 
 /** An arrow in flight. Follows its target. */
@@ -191,6 +199,8 @@ export interface Arrow extends Point {
   heroId: number;
   targetId: number;
   damage: number;
+  /** One of the others of a split shot, which only do damage. */
+  extra?: true;
 }
 
 /** Something spat by a monster. Follows its target, a hero or guard. */
@@ -290,6 +300,8 @@ export function createWorld(
         dash: null,
         hiddenFor: 0,
         ambush: 0,
+        streak: { targetId: 0, blows: 0 },
+        flow: { casts: 0, ticksLeft: 0 },
         skillPoints: 1,
         abilities: HEROES[heroType].abilities.map(() => ({ rank: 0, cooldown: 0 })),
         gold: 0,

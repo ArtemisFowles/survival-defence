@@ -181,6 +181,158 @@ const PICTURES: Record<AbilityId | 'soothe' | 'callGuard' | 'mire' | 'recall', P
     { of: 'root', path: 'M23 48c-3-16 6-20 4-33C26 6 17 7 19 15', line: 5.6 },
     { of: 'shard', path: 'M0 48v-7l10-3 9 4 9-3 10 3 10-3v9Z', deep: 3 },
   ] },
+  // --- Wyrmsworn ---
+  cinder: { behind: '#f05a18', from: [30, 28], rays: true, sparks: 26, strokes: [
+    { light: '#ff7a26', path: 'M3 14C16 6 38 12 45 40 34 26 20 20 3 14Z', soft: 5, power: 0.8 },
+    { of: 'iron', path: 'M12 45L34 9l8-6-2 10-21 34Z', deep: 4 },
+    { light: '#ffb35c', path: 'M17 42L38 8', soft: 2, line: 1.2, power: 1.2 },
+    { of: 'bone', path: 'M9 34l14 10', line: 3 },
+  ] },
+  challenge: { behind: '#e0561c', from: [24, 24], rays: true, sparks: 14, strokes: [
+    { light: '#ff7a2a', path: SHIELD, soft: 6, power: 0.5 },
+    { of: 'iron', path: SHIELD, deep: 6 },
+    { of: 'bone', path: 'M14 13l7 9-6-2ZM34 13l-7 9 6-2ZM15 28l18 0-3 7-3-4-3 5-3-5-3 4Z', deep: 1.6 },
+    { light: '#ffa04a', path: 'M17 22l4 2M31 22l-4 2', soft: 2.4, line: 1.8, power: 1.4 },
+  ] },
+  scales: { behind: '#c8401c', from: [24, 30], sparks: 14, strokes: [
+    { light: '#ff7a2a', path: 'M2 46h44M6 30h36M4 15h40', soft: 5, line: 2, power: 0.7 },
+    ...[[12, 6], [24, 6], [36, 6], [6, 18], [18, 18], [30, 18], [42, 18], [12, 30], [24, 30], [36, 30]].map(([x, y]): Stroke => ({ of: 'bloodsteel', path: `M${x! - 6} ${y! - 4}h12v8l-6 9-6-9Z`, deep: 4 })),
+  ] },
+  dragon: { behind: '#ff5a14', from: [34, 30], rays: true, sparks: 24, strokes: [
+    { of: 'bone', path: 'M17 17C12 10 6 7 1 8 8 11 9 17 13 23ZM23 14C21 7 16 2 9 1 14 6 15 11 18 18Z', deep: 2 },
+    { of: 'bloodsteel', path: 'M12 21c5-9 15-9 22-3l12 7-3 5-13-1-4 3 14 2-3 6c-9 2-14 0-18-4-2 5-1 8 0 12H4c0-11 3-20 8-27Z', deep: 6 },
+    { of: 'bone', path: 'M43 30l-2 5-2-5ZM37 29.500l-2 4-1.500-4Z', deep: 1 },
+    { light: '#ffc040', path: 'M25 20l4 1.500', soft: 2.6, line: 2, power: 1.5 },
+    { light: '#ff8a30', path: 'M32 33l14 1', soft: 4, line: 1.4 },
+  ] },
+  breath: { behind: '#ff5a14', from: [14, 24], rays: true, sparks: 34, strokes: [
+    { light: '#ff5a18', path: 'M2 24C14 20 24 4 47 5 42 12 45 17 47 24 43 30 45 38 46 44 24 44 14 28 2 24Z', soft: 6, power: 0.22 },
+    { light: '#ffc45a', path: 'M4 24C16 22 24 15 40 13M4 24c14 0 22 1 38 0M4 24c12 2 20 9 36 12M14 22c10-6 14-10 24-14M14 26c10 6 14 10 24 14', soft: 4, line: 1.8, power: 0.9 },
+  ] },
+  wings: { behind: '#c8481c', from: [24, 40], rays: true, sparks: 14, strokes: [
+    ...[-1, 1].map((k): Stroke => ({ of: 'bloodsteel', path: `M24 32C${24 + k * 4} 18 ${24 + k * 10} 7 ${24 + k * 22} 4c${k * -2} 8 ${k * -2} 12 ${k * 1} 20l${k * -7} -2 ${k * -1} 9 ${k * -6} -3 ${k * -4} 9Z`, deep: 5 })),
+    { of: 'bone', path: 'M24 32C20 18 14 9 3 5M24 32C28 18 34 9 45 5', line: 2 },
+    { light: '#ffb35c', path: 'M8 44h32', soft: 5, line: 2 },
+  ] },
+
+  // --- Tidebreaker ---
+  anchor: { behind: '#4aa0a0', from: [24, 34], rays: true, sparks: 18, strokes: [
+    { light: '#9ff0ea', path: 'M4 42h40', soft: 5, line: 2 },
+    { of: 'oldiron', path: 'M24 14v28', line: 5 },
+    { of: 'oldiron', path: 'M14 17h20', line: 4 },
+    { of: 'oldiron', path: 'M24 3a5 5 0 1 1-0.100 0', line: 3 },
+    { of: 'oldiron', path: 'M7 27C8 38 15 43 24 44c9-1 16-6 17-17', line: 5 },
+    { of: 'oldiron', path: 'M2 32l5-10 7 8ZM46 32l-5-10-7 8Z', deep: 2.6 },
+  ] },
+  undertow: { behind: '#2f8a98', from: [24, 32], sparks: 14, strokes: [
+    { of: 'darkleather', path: 'M18 2h11v22c2 4 9 4 11 8l0 5H17c-1-8 2-14 1-35Z', deep: 5 },
+    { of: 'ice', path: 'M10 47C4 38 9 31 16 34c-3-8 5-12 9-6-2 5 1 7 4 5 0 6 8 6 9 0 6 4 5 11 0 14Z', deep: 5 },
+    { light: '#9ff0f4', path: 'M4 42c8-5 13 2 20-1s12-3 20 0', soft: 3, line: 1.3 },
+  ] },
+  swing: { behind: '#5f9a98', from: [20, 28], sparks: 8, strokes: [
+    { light: '#9fe8e0', path: 'M4 12C20 2 42 8 45 32', soft: 4, line: 2.6 },
+    { light: '#d8fffa', path: 'M9 19C21 11 36 16 38 34', soft: 3, line: 1.4 },
+    { of: 'oldiron', path: 'M8 45L30 23', line: 4 },
+    { of: 'oldiron', path: 'M21 14C32 13 39 20 39 31', line: 4.600 },
+    { of: 'oldiron', path: 'M18 20l1-11 9 6ZM33 34l11-1-5-9Z', deep: 2 },
+  ] },
+  maelstrom: { behind: '#2a8fa0', from: [24, 24], sparks: 20, strokes: [
+    { light: '#5cd0d8', path: 'M24 24c3-4 9 0 7 5-3 8-17 7-19-3C10 13 25 5 36 11c12 7 11 24 0 32M24 24c-3 4-9 0-7-5', soft: 4, line: 3 },
+    { light: '#d8fffa', path: 'M31 29c-3 7-16 6-18-3C11 14 25 7 35 13', soft: 2, line: 1 },
+    { of: 'void', path: 'M24 20a4 4 0 1 1-0.100 0', deep: 2 },
+  ] },
+
+  // --- Duskhunter ---
+  heartseeker: { behind: '#d02a3a', from: [32, 18], rays: true, sparks: 16, strokes: [
+    { of: 'blood', path: 'M30 32C18 24 18 15 22 11c4-4 9-2 10 3 2-5 8-6 11-2 4 5 1 13-13 20Z', deep: 7 },
+    ...arrow(4, 45, 40, 8),
+    { light: '#ffb0a8', path: 'M6 43L22 27', soft: 3, line: 1.2 },
+  ] },
+  mark: { behind: '#8a3ab8', from: [24, 24], rays: true, sparks: 10, strokes: [
+    { light: '#d07aff', path: 'M24 7a17 17 0 1 1-0.100 0', soft: 3.4, line: 2.2 },
+    { light: '#e8b8ff', path: 'M24 1v12M24 35v12M1 24h12M35 24h12', soft: 2.4, line: 1.8 },
+    { of: 'bone', path: 'M16 19c0-10 16-10 16 0 0 4-2 5-2 8h-12c0-3-2-4-2-8Z', deep: 4 },
+    { of: 'void', path: 'M20 20l0.01 0M28 20l0.01 0', line: 4 },
+  ] },
+  split: { behind: '#6a78a8', from: [10, 24], sparks: 8, strokes: [
+    ...arrow(4, 26, 42, 5), ...arrow(4, 24, 46, 24), ...arrow(4, 22, 42, 43),
+  ] },
+  bloodmoon: { behind: '#c01c24', from: [26, 20], rays: true, sparks: 16, strokes: [
+    { light: '#ff4a40', path: 'M26 5a16 16 0 1 1-0.100 0', soft: 6, power: 0.5 },
+    { of: 'ruby', path: 'M26 5a16 16 0 1 1-0.100 0', deep: 12 },
+    { of: 'void', path: 'M0 48V37l6-4 3 5 5-8 5 9 6-5 5 6 6-9 5 6 7-4v15Z', deep: 3 },
+  ] },
+
+  // --- Windlancer ---
+  skewer: { behind: '#5ab0ac', from: [32, 16], rays: true, sparks: 12, strokes: [
+    { light: '#b8fff2', path: 'M2 34L34 2M14 46L46 14', soft: 3, line: 1.4 },
+    { of: 'wood', path: 'M3 45L30 18', line: 3 },
+    { of: 'steel', path: edge(28, 20, 46, 2, 10), deep: 4 },
+    { of: 'gold', path: 'M24 17l7 7', line: 3 },
+  ] },
+  tailwind: { behind: '#3f9a94', from: [18, 24], sparks: 10, strokes: [
+    { light: '#a8fff0', path: 'M2 16h26c8 0 8-11 1-11-4 0-5 4-3 6M2 25h36c9 0 9 12 1 12-4 0-5-4-3-6M2 34h20c7 0 7 10 1 10-4 0-4-3-3-5', soft: 3, line: 2.2 },
+    { of: 'steel', path: edge(18, 30, 46, 14, 5), deep: 2 },
+  ] },
+  frenzy: { behind: '#4aa89a', from: [40, 10], rays: true, sparks: 14, strokes: [
+    ...[0, 1, 2].flatMap((i): Stroke[] => [
+      { light: '#8ff5e6', path: `M${2 + i * 7} ${30 + i * 7}L${22 + i * 7} ${10 + i * 7}`, soft: 2.4, line: 1 },
+      { of: 'steel', path: edge(8 + i * 7, 24 + i * 7, 27 + i * 8, 4 + i * 8, 6), deep: 2.4 },
+    ]),
+  ] },
+  stormride: { behind: '#3aa0a0', from: [30, 14], rays: true, sparks: 20, strokes: [
+    { light: '#8ff5e6', path: 'M3 42L17 26 13 21 32 17 27 11 45 5', soft: 4, line: 2.4, power: 1.2 },
+    { of: 'steel', path: edge(24, 24, 46, 4, 8), deep: 3 },
+    { light: '#d8fff8', path: 'M17 26l0.01 0M32 17l0.01 0M4 41l0.01 0', soft: 4, line: 4 },
+  ] },
+
+  // --- Frostweaver ---
+  icelance: { behind: '#4aa8e0', from: [32, 16], rays: true, sparks: 16, strokes: [
+    { light: '#9fdcf5', path: 'M2 46L30 18', soft: 4, line: 2 },
+    { of: 'ice', path: 'M8 42L22 18 46 2 30 26Z', deep: 6 },
+    { of: 'ice', path: 'M4 30l8-10 6 1-6 9ZM18 44l10-8 2-6-10 6Z', deep: 2.6 },
+    { light: '#f0fcff', path: 'M10 40L44 4', soft: 1.4, line: 0.6 },
+  ] },
+  deepfreeze: { behind: '#3f98d0', from: [24, 24], sparks: 18, strokes: [
+    { light: '#9fe0ff', path: 'M24 2v44M5 13l38 22M43 13L5 35', soft: 4, line: 2.2 },
+    { of: 'ice', path: 'M24 2v44M5 13l38 22M43 13L5 35', line: 3 },
+    { of: 'ice', path: 'M17 5l7 7 7-7M17 43l7-7 7 7M4 22l10-3-3-10M44 26l-10 3 3 10M44 22l-10-3 3-10M4 26l10 3-3 10', line: 2.2 },
+  ] },
+  gathering: { behind: '#3f86c8', from: [24, 40], sparks: 16, strokes: [
+    { light: '#8fd4ff', path: 'M6 44h36', soft: 5, line: 2 },
+    { of: 'ice', path: 'M4 44l3-10 5 10Z', deep: 2 },
+    { of: 'ice', path: 'M13 44l4-20 6 20Z', deep: 3 },
+    { of: 'ice', path: 'M24 44L32 4l12 40Z', deep: 5 },
+    { light: '#f0fcff', path: 'M7 28L15 18 29 2', soft: 2, line: 1 },
+  ] },
+  glacier: { behind: '#58b0e0', from: [24, 42], rays: true, sparks: 24, strokes: [
+    { light: '#cfefff', path: 'M4 0l6 18M44 0l-6 18M14 0l4 10M34 0l-4 10', soft: 3, line: 1.6 },
+    { of: 'ice', path: 'M10 6l14-4 15 5 3 15-8 9-9 13-9-14-9-8Z', deep: 9 },
+    { of: 'shard', path: 'M0 48v-6l12-2 8 3 9-1 8-3 11 3v6Z', deep: 3 },
+    { light: '#ffffff', path: 'M16 8l8 14 11-12M24 22l1 18', soft: 1.4, line: 0.6 },
+  ] },
+
+  // --- Soulbinder ---
+  soulburst: { behind: '#2fae74', from: [24, 24], rays: true, sparks: 28, strokes: [
+    { light: '#5cffb0', path: 'M24 2l5 13 14-6-7 13 11 6-13 3 2 14-11-9-10 10 1-14-14-2 11-8-5-13 12 7Z', soft: 5, power: 0.7 },
+    { of: 'bone', path: 'M15 21c0-11 18-11 18 0 0 5-2 6-3 10H18c-1-4-3-5-3-10Z', deep: 5 },
+    { of: 'void', path: 'M20 22l0.01 0M28 22l0.01 0M24 27l0.01 0', line: 4.4 },
+  ] },
+  gravity: { behind: '#1f7a58', from: [24, 24], sparks: 14, strokes: [
+    { light: '#5cffb0', path: 'M2 6c12 0 18 6 19 14M46 6c-12 0-18 6-19 14M2 42c12 0 18-6 19-14M46 42c-12 0-18-6-19-14', soft: 3.4, line: 1.8 },
+    { light: '#a8ffd6', path: 'M24 12a12 12 0 1 1-0.100 0', soft: 3, line: 1.8 },
+    { of: 'void', path: 'M24 14a10 10 0 1 1-0.100 0', deep: 5 },
+  ] },
+  feast: { behind: '#2a9a68', from: [24, 16], sparks: 16, strokes: [
+    { light: '#5cffb0', path: 'M24 2c-4 8 5 10 0 18M14 6c-3 7 5 8 3 14M34 6c3 7-5 8-3 14', soft: 3.6, line: 2 },
+    { of: 'oldiron', path: 'M6 21h36c0 9-6 15-14 16v5h7v4H13v-4h7v-5C12 36 6 30 6 21Z', deep: 6 },
+    { light: '#8dffc6', path: 'M9 22h30', soft: 3, line: 2 },
+  ] },
+  unbound: { behind: '#36c484', from: [24, 16], rays: true, sparks: 22, strokes: [
+    { light: '#6dffb4', path: 'M24 3c6 0 8 5 7 9 9 3 12 11 13 22-6-5-9-6-12-5 2 7-3 12-9 17-1-6-3-9-7-12-2 0-7 0-12 4C4 24 8 15 17 12c-1-4 1-9 7-9Z', soft: 5, power: 0.8 },
+    { of: 'void', path: 'M20.500 10l0.01 0M27.500 10l0.01 0', line: 2.600 },
+    { of: 'oldiron', path: 'M3 45c3-4 7-4 10 0M35 45c3-4 7-4 10 0', line: 3 },
+  ] },
   soothe: { behind: '#6fc04a', from: [24, 22], rays: true, sparks: 14, strokes: [
     { light: '#a4f070', path: HEART, soft: 5, power: 0.35 },
     { of: 'emerald', path: HEART, deep: 9 },

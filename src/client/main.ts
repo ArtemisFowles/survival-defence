@@ -1,4 +1,5 @@
 import { makeFrame } from './frame';
+import { ABILITIES, type Ability } from '../data/abilities';
 import { HELPER } from '../data/helper';
 import { ITEM_SLOTS } from '../data/items';
 import { experienceForNextLevel } from '../data/levelling';
@@ -136,31 +137,52 @@ element('minimap').addEventListener('pointerdown', (e) => {
 });
 
 // Shaping the figures takes a few seconds in all, so it is done one at a time while the player reads.
-const gettingReady: (() => void)[] = [];
+interface Job {
+  run: () => void;
+  /** Only needed to play as this hero. */
+  hero?: HeroTypeId;
+}
+let gettingReady: Job[] = [];
 let jobs = 0;
 /** The hero picked before everything was ready. */
 let wanted: HeroTypeId | null = null;
+
+/** What must be done before the game can start as the hero that was picked. */
+const needed = () => gettingReady.filter(({ hero }) => !wanted || !hero || hero === wanted);
+
 function getReady(): void {
-  gettingReady.shift()?.();
-  showReady();
-  if (gettingReady.length > 0) setTimeout(getReady, 30);
-  else if (wanted) startGame(wanted);
+  // The rest of the faces can wait until the choice screen is next open.
+  if (choosing) {
+    const [job] = needed();
+    gettingReady = gettingReady.filter((other) => other !== job);
+    job?.run();
+    showReady();
+    if (wanted && needed().length === 0) startGame(wanted);
+  }
+  if (gettingReady.length > 0) setTimeout(getReady, choosing ? 30 : 500);
 }
 
 function showReady(): void {
-  const percent = Math.floor((1 - gettingReady.length / jobs) * 100);
+  const percent = Math.floor((1 - needed().length / jobs) * 100);
   setText(ui.ready, `${wanted ? `Starting as ${HEROES[wanted].name} when the figures are ready` : 'Getting the figures ready'}: ${percent}%`);
-  ui.ready.hidden = gettingReady.length === 0;
+  ui.ready.hidden = needed().length === 0;
 }
 
-buildHeroChoice(element('heroes'), (canvas, type) => gettingReady.push(() => renderer.portrait(canvas, type)), startGame);
-gettingReady.push(() => makeFrame(document.querySelector('footer')!));
+buildHeroChoice(element('heroes'), (canvas, type) => gettingReady.push({ hero: type, run: () => renderer.portrait(canvas, type) }), startGame);
+gettingReady.push({ run: () => makeFrame(document.querySelector('footer')!) });
 // Drawn once behind the choice screen, which gets everything else ready.
-gettingReady.push(() => draw(0), ...MODEL_IDS.filter((id) => !(id in HEROES) && id !== 'helper').map((id) => () => renderer.prepare(id)));
+gettingReady.push({ run: () => draw(0) });
+for (const id of MODEL_IDS) {
+  if (id in HEROES || id === 'helper') continue;
+  const owner = (Object.keys(HEROES) as HeroTypeId[]).find((type) =>
+    HEROES[type].abilities.some((ability) => (ABILITIES[ability] as Ability).form?.model === id),
+  );
+  gettingReady.push({ hero: owner, run: () => renderer.prepare(id) });
+}
 jobs = gettingReady.length;
 showReady();
 setTimeout(getReady, 60);
-abilityBar.build(myHero().type);
+abilityBar.build(HEROES[myHero().type].abilities);
 
 ui.restart.addEventListener('click', () => {
   choosing = true;
@@ -170,11 +192,11 @@ ui.restart.addEventListener('click', () => {
 function startGame(type: HeroTypeId): void {
   wanted = type;
   // Starting sooner would make the game stop and start while figures are made.
-  if (gettingReady.length > 0) return showReady();
+  if (needed().length > 0) return showReady();
   wanted = null;
   world = createWorld(Date.now(), undefined, undefined, type);
   renderer.reset();
-  abilityBar.build(type);
+  abilityBar.build(HEROES[type].abilities);
   input.cancelAim();
   shop.toggle(false);
   steered = { dx: 0, dy: 0 };
