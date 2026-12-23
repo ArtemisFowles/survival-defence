@@ -1,7 +1,7 @@
 import type { Level, Point } from '../data/level';
 import { MONSTERS, type MonsterTypeId } from '../data/units';
 import { WAVE_TIMING } from '../data/waves';
-import { castIfInRange, continueDash, learn, slide, updateBuffs, updateZones } from './abilities';
+import { castIfInRange, continueDash, keepUp, learn, slide, updateBuffs, updateZones } from './abilities';
 import { foes, heroFights, inReach, monsterFights, refill, updateArrows, updateSpits } from './combat';
 import { distance } from './geometry';
 import { castHelperSpell, sendHero, updateHelper } from './helper';
@@ -75,6 +75,9 @@ function applyCommand(world: World, command: Command, events: GameEvent[]): void
       hero.order = { type: 'cast', slot: command.slot, at };
       break;
     }
+    case 'letGo':
+      hero.holding = null;
+      return;
     case 'steer':
       if (!Number.isFinite(command.dx) || !Number.isFinite(command.dy)) return;
       if (command.dx !== 0 || command.dy !== 0) {
@@ -189,6 +192,8 @@ function spawnMonster(world: World, type: MonsterTypeId, strength: number): void
     stunnedFor: 0,
     slowedFor: 0,
     slowedTo: 1,
+    hamperedFor: 0,
+    hamperedTo: 1,
     vulnerableFor: 0,
     vulnerableTo: 1,
     rootedFor: 0,
@@ -233,6 +238,7 @@ function updateHero(world: World, hero: Hero, events: GameEvent[]): void {
     continueDash(world, hero, hero.dash, events);
     return;
   }
+  keepUp(world, hero, events);
 
   const order = hero.order;
   switch (order.type) {
@@ -307,6 +313,7 @@ function updateMonster(world: World, monster: Monster, events: GameEvent[]): voi
   if (monster.health <= 0) return;
   const stats = monsterStats(monster);
   if (monster.slowedFor > 0) monster.slowedFor--;
+  if (monster.hamperedFor > 0) monster.hamperedFor--;
   if (monster.vulnerableFor > 0) monster.vulnerableFor--;
   if (monster.rootedFor > 0) monster.rootedFor--;
   if (slide(world, monster)) return;

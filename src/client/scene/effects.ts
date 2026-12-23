@@ -57,8 +57,38 @@ const SPARK = new IcosahedronGeometry(1, 0);
 const BUBBLE = new IcosahedronGeometry(1, 3);
 const ROD = new CylinderGeometry(1, 1, 1, 5).rotateZ(Math.PI / 2);
 const SPIKE = new ConeGeometry(1, 1, 5).translate(0, 0.5, 0);
+const SLAB = new IcosahedronGeometry(0.62, 0).scale(1, 1, 0.8);
 const SLASH = sweep(0.13);
 const THREAD = sweep(0.028);
+
+/** Part of a ring, `degrees` wide and facing along x, with a crest that fades out on its inner side. */
+function crest(degrees: number): BufferGeometry {
+  const parts = 36;
+  const half = (degrees * Math.PI) / 360;
+  const at: number[] = [];
+  const colours: number[] = [];
+  // Across the wave: the still ground ahead, the crest, and the long slope behind it.
+  const profile = [[1, 0, 0], [0.975, 1, 1], [0.93, 0.4, 0.3], [0.8, 0, 0]] as const;
+  const corner = (i: number, k: number) => {
+    const t = i / parts;
+    const angle = (t - 0.5) * 2 * half;
+    const [r, up, alpha] = profile[k]!;
+    const sides = Math.min(1, Math.sin(t * Math.PI) * 3);
+    at.push(Math.cos(angle) * r, up * sides, Math.sin(angle) * r);
+    colours.push(1, 1, 1, alpha * sides);
+  };
+  for (let i = 0; i < parts; i++) {
+    for (let k = 0; k < profile.length - 1; k++) {
+      corner(i, k); corner(i + 1, k); corner(i + 1, k + 1);
+      corner(i, k); corner(i + 1, k + 1); corner(i, k + 1);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
+  g.setAttribute('color', new BufferAttribute(new Float32Array(colours), 4));
+  return g;
+}
+const CRESTS = new Map<number, BufferGeometry>();
 
 /** The track of a blade: broad and bright at its head, thinning to nothing behind. */
 function sweep(broad: number): BufferGeometry {
@@ -420,6 +450,103 @@ export class Effects {
         const grown = Math.min(1, age / 0.08) * (1 - Math.max(0, (age - 0.4) / 0.3));
         part.scale.set(tall * 0.2, Math.max(0.01, tall * grown), tall * 0.2);
         material.opacity = Math.min(1, (1 - t) * 4);
+      }
+    };
+  }
+
+  /** Shockwaves rolling out one after another through a wedge of ground, heaving up the stones they pass. */
+  ripple(at: Point, facing: number, degrees: number, reach: number, colour: string, delay = 0): void {
+    const shape = CRESTS.get(degrees) ?? crest(degrees);
+    CRESTS.set(degrees, shape);
+    const { effect, piece } = this.add(at, 1.15, delay);
+    effect.mesh.rotation.y = -facing;
+    const waves = [0, 0.14, 0.28, 0.42].map((start, i) => {
+      const dust = piece(shape, '#3d342a');
+      const light = piece(shape, colour, true);
+      for (const { material } of [dust, light]) material.vertexColors = true;
+      return { dust, light, start, tall: 17 - i * 3 };
+    });
+    const stone = new MeshStandardMaterial({ color: '#4a4640', roughness: 0.95, flatShading: true });
+    effect.materials.push(stone);
+    const half = (degrees * Math.PI) / 360;
+    const slabs = Array.from({ length: 90 }, (_, i) => {
+      const n = this.seed++ * 3;
+      const part = new Mesh(SLAB, stone);
+      const away = reach * (0.14 + 0.84 * Math.sqrt((i + scatter(n)) / 90));
+      const angle = (scatter(n + 0.4) * 2 - 1) * half * 0.94;
+      part.position.set(Math.cos(angle) * away, 0, Math.sin(angle) * away);
+      part.castShadow = true;
+      effect.mesh.add(part);
+      return { part, away: away / reach, angle, size: 9 + scatter(n + 0.7) ** 2 * 20, lean: 0.5 + scatter(n + 0.9) * 0.7 };
+    });
+    const ROLL = 0.5; // Share of the time each wave takes to cross.
+    effect.update = (t) => {
+      for (const { dust, light, start, tall } of waves) {
+        const gone = (t - start) / ROLL;
+        const seen = gone > 0 && gone < 1;
+        const size = reach * (0.08 + 0.92 * Math.max(0, gone));
+        for (const { part, material } of [dust, light]) {
+          part.visible = seen;
+          part.scale.set(size, tall * (1 - gone * 0.45), size);
+          material.opacity = (1 - gone) ** 0.6 * (part === light.part ? 0.3 : 0.85);
+        }
+        light.part.position.y = 2;
+      }
+      for (const { part, away, angle, size, lean } of slabs) {
+        // Thrown up as the first wave comes by, and dropped again after the last.
+        const since = t - away * ROLL;
+        const up = since <= 0 ? 0 : Math.min(1, since / 0.06) * (1 - Math.max(0, (since - 0.34) / 0.16));
+        part.visible = up > 0;
+        const shake = Math.abs(Math.sin(since * 22)) * 0.35 + 0.65;
+        part.scale.set(size, size * 0.8, size * 0.9);
+        part.position.y = up * shake * size * 0.75 - size * 0.2;
+        part.rotation.set(0, -angle, up * lean);
+      }
+    };
+    for (let i = 1; i <= 5; i++) {
+      for (const side of [-0.6, 0, 0.6]) {
+        const angle = facing + side * half;
+        const spot = { x: at.x + Math.cos(angle) * reach * i * 0.19, y: at.y + Math.sin(angle) * reach * i * 0.19 };
+        this.burst(spot, '#5d5348', 6, 75, delay + i * 0.11, 4);
+        if (side === 0 || i > 2) this.stain('crater', spot, 22 + i * 9, 5);
+      }
+    }
+  }
+
+  /** A flurry of arrows loosed all at once, spreading out as they go. */
+  flurry(arrow: BufferGeometry, trail: BufferGeometry, at: Spot, facing: number, degrees: number, reach: number): void {
+    const { effect, piece } = this.add(at, 0.62);
+    this.lamps.flash(at, 44, '#ffc27a', 1, 0.3);
+    const wood = new MeshStandardMaterial({ vertexColors: true, emissive: '#6a4a22', roughness: 0.6 });
+    effect.materials.push(wood);
+    const count = 27;
+    const half = (degrees * Math.PI) / 360;
+    const shots = Array.from({ length: count }, (_, i) => {
+      const n = this.seed++ * 7;
+      const angle = facing + ((i + 0.5) / count - 0.5) * 2 * half;
+      const part = new Mesh(arrow, wood);
+      const { part: streak, material } = piece(trail, '#ffc78a', true);
+      part.rotation.set(0, -angle, 0, 'YZX');
+      streak.removeFromParent();
+      streak.scale.set(1.1, 1, 0.9);
+      part.add(streak);
+      part.scale.setScalar(1.25);
+      effect.mesh.add(part);
+      const far = reach * (0.74 + scatter(n) * 0.26);
+      const end = { x: at.x + Math.cos(angle) * far, y: at.y + Math.sin(angle) * far };
+      const start = scatter(n + 0.3) * 0.22;
+      this.burst(end, i % 3 ? '#5d5348' : '#ffb35c', 3, 38, 0.62 * (start + 0.5), 3);
+      return { part, material, angle, far, start, high: 8 + scatter(n + 0.6) * 22 };
+    });
+    effect.update = (t) => {
+      for (const { part, material, angle, far, start, high } of shots) {
+        const gone = Math.min(1, Math.max(0, (t - start) / 0.5));
+        part.visible = t > start;
+        part.position.set(Math.cos(angle) * far * gone, at.height * (1 - gone) + Math.sin(gone * Math.PI) * high + 3, Math.sin(angle) * far * gone);
+        part.rotation.z = Math.atan2(Math.cos(gone * Math.PI) * Math.PI * high - at.height, far);
+        // Stays stuck in the ground for a moment.
+        material.opacity = gone < 1 ? 0.4 : 0;
+        if (gone === 1) part.rotation.z = -0.5;
       }
     };
   }

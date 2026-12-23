@@ -63,9 +63,17 @@ function nearestOn({ a, b }: Stretch, p: Point): Point {
   return pointAlong(a, b, progressAlong(p, a, b));
 }
 
+/** Whether a place is this close to the middle of a stretch. Asked very often, so it makes no new points. */
+function isOn({ a, b }: Stretch, p: Point, room: number): boolean {
+  const t = progressAlong(p, a, b);
+  const dx = p.x - a.x - (b.x - a.x) * t;
+  const dy = p.y - a.y - (b.y - a.y) * t;
+  return dx * dx + dy * dy <= room * room;
+}
+
 export function fits(level: Level, p: Point, radius: number): boolean {
   const room = roomEachSide(level, radius) + ROUNDING;
-  return groundOf(level).stretches.some((s) => distance(p, nearestOn(s, p)) <= room);
+  return groundOf(level).stretches.some((s) => isOn(s, p, room));
 }
 
 /** The nearest place to `p` where a unit fits. */
@@ -89,7 +97,7 @@ export function clearLine(level: Level, a: Point, b: Point, radius: number): boo
   // Nothing can be in the way between two places on the same straight stretch.
   const room = roomEachSide(level, radius) + ROUNDING;
   for (const s of groundOf(level).stretches) {
-    if (distance(a, nearestOn(s, a)) <= room && distance(b, nearestOn(s, b)) <= room) return true;
+    if (isOn(s, a, room) && isOn(s, b, room)) return true;
   }
   const checks = Math.ceil(distance(a, b) / 8);
   for (let i = 1; i <= checks; i++) {
@@ -107,19 +115,16 @@ export function nextWaypoint(level: Level, from: Point, to: Point, radius: numbe
   const ends = points.flatMap((p, i) =>
     clearLine(level, p, to, radius) ? [{ i, left: distance(p, to) }] : [],
   );
-  let best: Point = to;
-  let shortest = Infinity;
-  points.forEach((p, i) => {
+  // Shortest first, as looking for walls takes longest: the first with a clear way is the one.
+  const ways = points.flatMap((p, i) => {
     const first = distance(from, p);
-    if (first < 0.5) return; // Already there; look to the next corner.
+    if (first < 0.5) return []; // Already there; look to the next corner.
     let total = Infinity;
     for (const end of ends) total = Math.min(total, first + walk[i]![end.i]! + end.left);
-    if (total < shortest && clearLine(level, from, p, radius)) {
-      shortest = total;
-      best = p;
-    }
+    return total < Infinity ? [{ p, total }] : [];
   });
-  return best;
+  ways.sort((a, b) => a.total - b.total);
+  return ways.find(({ p }) => clearLine(level, from, p, radius))?.p ?? to;
 }
 
 function cornersFor(level: Level, radius: number): Corners {

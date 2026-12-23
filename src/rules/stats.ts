@@ -5,7 +5,7 @@ import { ITEMS, MOST_COOLDOWN_REDUCTION, type Item, type ItemStats } from '../da
 import { HEROES, MONSTERS, type HeroType, type MonsterType } from '../data/units';
 import type { Guard, Hero, Monster } from './world';
 
-const TRAITS = ['cleave', 'moreTargets', 'thorns', 'abilityLeech', 'manaPerKill', 'flow'] as const;
+const TRAITS = ['cleave', 'moreTargets', 'thorns', 'abilityLeech', 'manaPerKill', 'flow', 'farDamage'] as const;
 
 export type HeroStats = HeroType &
   Required<
@@ -33,7 +33,8 @@ export function heroStats({
   abilities = [],
   streak,
   flow,
-}: Pick<Hero, 'type' | 'level' | 'items'> & Partial<Pick<Hero, 'buffs' | 'abilities' | 'streak' | 'flow'>>): HeroStats {
+  holding,
+}: Pick<Hero, 'type' | 'level' | 'items'> & Partial<Pick<Hero, 'buffs' | 'abilities' | 'streak' | 'flow' | 'holding'>>): HeroStats {
   const base: HeroType = HEROES[type];
   const fromItems = (stat: keyof ItemStats) =>
     items.reduce((sum, held) => {
@@ -71,6 +72,7 @@ export function heroStats({
     added('abilityPower') +
     fromAbilities('flow') * Math.min(FLOW.most, flow?.casts ?? 0);
   const traits = Object.fromEntries(TRAITS.map((id) => [id, fromAbilities(id)])) as Record<(typeof TRAITS)[number], number>;
+  const held: Ability | null = holding ? ABILITIES[base.abilities[holding.slot]!] : null;
   return {
     ...base,
     ...traits,
@@ -78,17 +80,19 @@ export function heroStats({
     attackRange: formOf(buffs)?.form.attackRange ?? base.attackRange,
     // Whole numbers, as attributes can have halves.
     health: Math.round(base.health + strength.health * attributes.strength + added('health')),
-    mana: Math.round(base.mana + intellect.mana * attributes.intellect + added('mana')),
+    // Nothing adds to fury.
+    mana: base.fury?.most ?? Math.round(base.mana + intellect.mana * attributes.intellect + added('mana')),
     damage: Math.round(
       base.damage + primary.damage * attributes[base.primary] + added('damage'),
     ),
-    speed: base.speed + added('speed'),
+    speed: (base.speed + added('speed')) * (held?.hold?.speed ?? 1),
     secondsPerAttack: base.secondsPerAttack / attackSpeed,
-    manaPerSecond:
-      base.manaPerSecond +
-      intellect.manaPerSecond * attributes.intellect +
-      primary.manaPerSecond * attributes[base.primary] +
-      added('manaPerSecond'),
+    manaPerSecond: base.fury
+      ? 0
+      : base.manaPerSecond +
+        intellect.manaPerSecond * attributes.intellect +
+        primary.manaPerSecond * attributes[base.primary] +
+        added('manaPerSecond'),
     // An ability's healing grows with its hero, but an item's does not.
     healthPerSecond: fromItems('healthPerSecond') + fromAbilities('healthPerSecond') * (1 + abilityPower),
     lifeSteal: added('lifeSteal'),
@@ -100,7 +104,7 @@ export function heroStats({
 
 /** A monster's numbers in the wave it came with, and as slowed or as set on charging as it is now. */
 export function monsterStats(
-  monster: Pick<Monster, 'type' | 'strength'> & Partial<Pick<Monster, 'slowedFor' | 'slowedTo' | 'rootedFor' | 'mood'>>,
+  monster: Pick<Monster, 'type' | 'strength'> & Partial<Pick<Monster, 'slowedFor' | 'slowedTo' | 'hamperedFor' | 'hamperedTo' | 'rootedFor' | 'mood'>>,
 ): MonsterType {
   const base: MonsterType = MONSTERS[monster.type];
   const { mood } = monster;
@@ -110,6 +114,7 @@ export function monsterStats(
     ...base,
     health: Math.round(base.health * monster.strength),
     damage: Math.round(base.damage * monster.strength * (charging ? base.charge!.damage : 1)),
+    secondsPerAttack: base.secondsPerAttack / (monster.hamperedFor ? (monster.hamperedTo ?? 1) : 1),
     speed: monster.rootedFor ? 0 : monster.slowedFor ? pace * (monster.slowedTo ?? 1) : pace,
   };
 }

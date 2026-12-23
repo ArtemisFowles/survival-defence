@@ -4,9 +4,11 @@ import { HELPER } from '../data/helper';
 import type { ItemId } from '../data/items';
 import { LEVEL, type Level, type Point } from '../data/level';
 import { WAVE_TIMING, WAVES, type Wave } from '../data/waves';
-import { HEROES, type HeroTypeId, type MonsterTypeId } from '../data/units';
+import { HEROES as HERO_DATA, type HeroType, type HeroTypeId, type MonsterTypeId } from '../data/units';
 import { noItems } from './items';
 import { heroStats } from './stats';
+
+const HEROES: Record<HeroTypeId, HeroType> = HERO_DATA;
 
 export const TICKS_PER_SECOND = 30;
 
@@ -31,6 +33,8 @@ export type Command =
   | { type: 'helperCast'; heroId: number; slot: number; x: number; y: number }
   /** `x` and `y` are only used by abilities cast at a place. */
   | { type: 'cast'; heroId: number; slot: number; x: number; y: number }
+  /** Ends an ability that lasts for as long as its key is held. */
+  | { type: 'letGo'; heroId: number }
   | { type: 'learn'; heroId: number; slot: number }
   /** From the dev menu. */
   | { type: 'testGold'; heroId: number; amount: number }
@@ -46,6 +50,10 @@ export type GameEvent =
   | { type: 'cast'; heroId: number; ability: AbilityId; x: number; y: number; from: Point }
   /** A bolt that went to each of these places in turn, from the hero or from a monster it struck. */
   | { type: 'chain'; heroId: number; points: Point[]; from?: Point; ability?: AbilityId }
+  /** Bolts from a ball of lightning, one to each place. */
+  | { type: 'zap'; zoneId: number; points: Point[] }
+  /** One turn of a held ability. */
+  | { type: 'whirl'; heroId: number; ability: AbilityId }
   /** A blow that went on to monsters beside its target. */
   | { type: 'cleave'; heroId: number; x: number; y: number }
   /** An ability that needs a monster found none, and was not used up. */
@@ -127,11 +135,14 @@ export interface Hero extends Unit {
   level: number;
   /** Experience towards the next level. */
   experience: number;
+  /** Or fury, for a hero that has that instead. */
   mana: number;
   /** Damage the shield can still take, and ticks until it fades. */
   shield: number;
   shieldFor: number;
   buffs: Buff[];
+  /** The ability being kept up by holding its key, and ticks until it next strikes. */
+  holding: { slot: number; nextPulseIn: number } | null;
   dash: Dash | null;
   /** Ticks for which monsters cannot see it, and the extra damage of its next attack. */
   hiddenFor: number;
@@ -159,6 +170,8 @@ export interface Guard extends Unit {
   heroLevel: number;
   strength: number;
   post: Point;
+  /** Health gained each tick, and for how many more. */
+  mending: { perTick: number; ticksLeft: number } | null;
   /** Ticks until it leaves. */
   leavesIn: number;
 }
@@ -184,6 +197,9 @@ export interface Monster extends Unit {
   slowedFor: number;
   /** Fraction of its speed while slowed. */
   slowedTo: number;
+  /** Ticks for which it attacks more slowly, and the fraction of its pace it keeps. */
+  hamperedFor: number;
+  hamperedTo: number;
   /** Ticks for which it takes more damage, and how many times as much. */
   vulnerableFor: number;
   vulnerableTo: number;
@@ -221,6 +237,8 @@ export interface Zone extends Point {
   slow: { toSpeed: number; ticks: number } | null;
   heroId: number;
   radius: number;
+  /** Covers a strip from its place to another instead of a circle. */
+  strip: { to: Point; width: number } | null;
   damage: number;
   pulsesLeft: number;
   ticksBetween: number;
@@ -293,10 +311,11 @@ export function createWorld(
         respawnIn: 0,
         level: 1,
         experience: 0,
-        mana,
+        mana: HEROES[heroType].fury ? 0 : mana,
         shield: 0,
         shieldFor: 0,
         buffs: [],
+        holding: null,
         dash: null,
         hiddenFor: 0,
         ambush: 0,

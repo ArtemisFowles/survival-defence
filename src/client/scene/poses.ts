@@ -22,6 +22,8 @@ export interface Motion {
   leisure: number;
   /** 0 to 1: how far a bow is raised. */
   aiming: number;
+  /** Spinning round and round, for as long as it lasts. */
+  whirling: boolean;
   gesture: Gesture | null;
   sinceGesture: number;
   /** Since it died, or null. */
@@ -305,6 +307,17 @@ function poseUpright(j: Record<UprightJoint, Object3D>, model: Upright, m: Motio
         break;
       }
     }
+  }
+
+  if (m.whirling) {
+    j.body.rotation.y = -m.time * 19;
+    j.torso.rotation.set(0, 0, -0.18);
+    j.armR.rotation.set(-1.4, 0, 0.1);
+    j.armL.rotation.set(1.1, 0, 0.7);
+    j.foreR.rotation.z = j.foreL.rotation.z = 0.1;
+    j.toolR.rotation.set(0, 0, -1.45);
+    j.cape.rotation.z = -1.1;
+    j.hem.rotation.z = 0.5;
   }
 
   if (m.sinceDeath !== null) {

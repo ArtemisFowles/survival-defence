@@ -16,6 +16,7 @@ export function callSummon(world: World, hero: Hero, kind: SummonId, place: Poin
     strength: waveStrength(world),
     ...place,
     post: { ...place },
+    mending: null,
     health: 0,
     cooldown: 0,
     detourSide: 1,
@@ -33,6 +34,10 @@ export function updateGuards(world: World, events: GameEvent[]): void {
     guard.leavesIn--;
     if (guard.cooldown > 0) guard.cooldown--;
     const stats = guardStats(guard);
+    if (guard.mending) {
+      guard.health = Math.min(stats.health, guard.health + guard.mending.perTick);
+      if (--guard.mending.ticksLeft === 0) guard.mending = null;
+    }
     const near = world.monsters
       .filter(
         (m) =>

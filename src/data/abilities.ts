@@ -21,6 +21,8 @@ export interface AbilityStats extends ItemStats {
   /** Fraction of ability damage returned as health. */
   abilityLeech?: number;
   manaPerKill?: number;
+  /** 0.3 means attacks do 30% more damage at the hero's full reach, and less of that the closer the target. */
+  farDamage?: number;
 }
 
 /** How far to the side a cleaving blow reaches from its target. */
@@ -51,8 +53,8 @@ export interface Ability {
   /** Hero level needed for each rank. Its length is the number of ranks. */
   levelNeeded: number[];
   /**
-   * Cast at a chosen place up to this far away. Without it, cast on the spot. The
-   * hero walks into range first, except for lines and dashes, which only need a direction.
+   * Cast at a chosen place up to this far away. Without it, cast on the spot. The hero
+   * walks into range first, except for lines, cones and dashes, which only need a direction.
    */
   castRange?: number;
 
@@ -61,13 +63,19 @@ export interface Ability {
   radius?: number;
   /** Monsters in a strip this wide, from the hero to the end of the cast range or dash. */
   line?: { width: number };
+  /** Monsters in a wedge this wide, from the hero to the end of the cast range. */
+  cone?: { degrees: number };
   /** Jumps from monster to monster, starting with the one nearest the chosen place. */
   chain?: { targets: number[]; hop: number };
 
   // --- What it does to them ---
   damage?: number[];
+  /** Adds this fraction of the hero's attack damage. 0.5 means half. */
+  attackShare?: number[];
   stunSeconds?: number[];
   slow?: { toSpeed: number; seconds: number[] };
+  /** They attack at this fraction of their usual pace. */
+  hamper?: { toSpeed: number; seconds: number };
   /** Holds them where they are. They can still fight what is in reach. */
   rootSeconds?: number[];
   /** They take more damage from everything. 0.2 means 20% more. */
@@ -81,6 +89,10 @@ export interface Ability {
    * around the hero as it moves. A stun still comes once, at the start.
    */
   pulses?: { count: number; everySeconds: number; follows?: true };
+  /** What repeats its damage is a ball this big. Monsters pay it no attention, and blame nobody. */
+  ball?: { size: number };
+  /** Goes on for as long as the key is held and there is mana or fury to feed it. */
+  hold?: { perSecond: number; everySeconds: number; /** Times its usual speed. */ speed: number };
 
   // --- What it does for the hero ---
   /** Moves the hero to the chosen place. After a leap, the rest happens on landing. */
@@ -88,9 +100,14 @@ export interface Ability {
   /** The hero goes along with the chain, and ends beside the last monster. */
   ride?: true;
   shield?: { amount: number[]; seconds: number };
-  heal?: number[];
+  /** Only for heroes with fury: gains this much for each monster struck, up to the most. */
+  fury?: { perMonster: number; most: number };
+  /** Ready again this soon if it killed something. */
+  againAfterKill?: number;
   /** Adds these for a while, just as an item would. */
   buff?: { seconds: number[]; stats: AbilityStats[] };
+  /** The buff goes to everyone on the hero's side in the area. Those called to fight only gain its healing. */
+  shared?: true;
   /** For as long as the buff lasts. */
   form?: Form;
   /** Monsters lose sight of the hero until it attacks or casts. The first attack does extra damage. */
@@ -131,22 +148,23 @@ export const ABILITIES = {
   },
   quake: {
     name: 'Quake',
-    text: 'Breaks the ground: heavy damage and a stun over a wide area.',
+    text: 'Shockwaves roll out in front of you: heavy damage and a stun for everything they pass.',
     mana: 100,
     cooldownSeconds: 75,
     levelNeeded: ULTIMATE,
-    radius: 240,
+    castRange: 360,
+    cone: { degrees: 80 },
     damage: [220, 330, 440],
     stunSeconds: [2, 2.5, 3],
   },
-  blast: {
-    name: 'Blast shot',
-    text: 'An arrow that explodes where it lands.',
+  volley: {
+    name: 'Flurry',
+    text: 'Looses a flurry of arrows that spreads out in front of you.',
     mana: 40,
     cooldownSeconds: 6,
     levelNeeded: BASIC,
-    castRange: 420,
-    radius: 90,
+    castRange: 340,
+    cone: { degrees: 50 },
     damage: [45, 70, 95, 120],
   },
   frost: {
@@ -159,13 +177,13 @@ export const ABILITIES = {
     radius: 125,
     slow: { toSpeed: 0.45, seconds: [3, 4, 5, 6] },
   },
-  mend: {
-    name: 'Mend',
-    text: 'Heals you at once.',
-    mana: 55,
-    cooldownSeconds: 22,
+  farshot: {
+    name: 'Long draw',
+    text: 'The further away the monster, the harder your arrows hit it.',
+    mana: 0,
+    cooldownSeconds: 0,
     levelNeeded: BASIC,
-    heal: [80, 130, 180, 230],
+    passive: [{ farDamage: 0.1 }, { farDamage: 0.17 }, { farDamage: 0.24 }, { farDamage: 0.3 }],
   },
   storm: {
     name: 'Arrow storm',
@@ -182,31 +200,31 @@ export const ABILITIES = {
   // --- Warbrand ---
   chains: {
     name: 'Iron chains',
-    text: 'Drags everything around you into reach.',
-    mana: 30,
+    text: 'Drags everything around you into reach. Tangled in chain, they attack at half their pace.',
+    mana: 0,
     cooldownSeconds: 13,
     levelNeeded: BASIC,
     radius: 240,
     pull: 'toHero',
     damage: [30, 50, 70, 90],
-    slow: { toSpeed: 0.6, seconds: [1.5, 2, 2.5, 3] },
+    hamper: { toSpeed: 0.5, seconds: 5 },
+    fury: { perMonster: 10, most: 40 },
   },
-  leap: {
-    name: 'Crushing leap',
-    text: 'Leaps to a place and lands hard. Can clear walls.',
-    mana: 35,
-    cooldownSeconds: 11,
+  whirlwind: {
+    name: 'Whirlwind',
+    text: 'Hold the key to spin round and round, cutting everything close by and moving faster, until your fury runs out.',
+    mana: 10,
+    cooldownSeconds: 1,
     levelNeeded: BASIC,
-    castRange: 330,
-    dash: 'leap',
-    radius: 110,
-    damage: [50, 80, 110, 140],
-    stunSeconds: [0.6, 0.8, 1, 1.2],
+    radius: 100,
+    damage: [6, 9, 12, 15],
+    attackShare: [0.16, 0.2, 0.24, 0.28],
+    hold: { perSecond: 22, everySeconds: 0.3, speed: 1.2 },
   },
   bloodrage: {
     name: 'Blood rage',
     text: 'Attacks faster and heals from every blow.',
-    mana: 30,
+    mana: 20,
     cooldownSeconds: 18,
     levelNeeded: BASIC,
     buff: {
@@ -219,29 +237,33 @@ export const ABILITIES = {
       ],
     },
   },
-  sunder: {
-    name: 'Sunder',
-    text: 'Splits the ground in a long line, stunning all it hits.',
-    mana: 85,
-    cooldownSeconds: 65,
+  leap: {
+    name: 'Crushing leap',
+    text: 'Leaps over everything and lands hard. Can clear walls.',
+    mana: 15,
+    cooldownSeconds: 9,
     levelNeeded: ULTIMATE,
-    castRange: 480,
-    line: { width: 140 },
-    damage: [260, 390, 520],
-    stunSeconds: [1.5, 2, 2.5],
+    castRange: 400,
+    dash: 'leap',
+    radius: 120,
+    damage: [100, 160, 220],
+    stunSeconds: [0.8, 1, 1.2],
+    fury: { perMonster: 10, most: 40 },
   },
 
   // --- Nightblade ---
   flicker: {
     name: 'Flicker strike',
-    text: 'Dashes through everything in the way, cutting it.',
-    mana: 30,
+    text: 'Dashes through everything in the way, cutting it. If that kills something, it is ready again almost at once.',
+    mana: 15,
     cooldownSeconds: 7,
+    againAfterKill: 1,
     levelNeeded: BASIC,
     castRange: 280,
     dash: 'through',
     line: { width: 90 },
-    damage: [45, 75, 105, 135],
+    damage: [27, 45, 63, 81],
+    attackShare: [0.4, 0.55, 0.7, 0.85],
   },
   knives: {
     name: 'Fan of knives',
@@ -283,7 +305,7 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 400,
     chain: { targets: [4, 5, 6, 7], hop: 170 },
-    damage: [45, 70, 95, 120],
+    damage: [40, 63, 86, 108],
   },
   field: {
     name: 'Static field',
@@ -307,45 +329,51 @@ export const ABILITIES = {
     dash: 'blink',
     shield: { amount: [40, 80, 120, 160], seconds: 4 },
   },
-  tempest: {
-    name: 'Tempest',
-    text: 'Lightning strikes all around you, wherever you go.',
+  ball: {
+    name: 'Ball lightning',
+    text: 'Sets down a great ball of lightning that strikes everything near it. Monsters walk right past it.',
     mana: 140,
     cooldownSeconds: 75,
     levelNeeded: ULTIMATE,
-    radius: 230,
-    damage: [36, 50, 64],
-    pulses: { count: 12, everySeconds: 0.5, follows: true },
+    castRange: 400,
+    radius: 140,
+    damage: [22, 32, 42],
+    ball: { size: 28 },
+    pulses: { count: 41, everySeconds: 0.5 },
   },
 
   // --- Wildkeeper ---
-  thorns: {
-    name: 'Thorn wave',
-    text: 'Thorns burst up in a line, hurting and slowing.',
-    mana: 32,
-    cooldownSeconds: 4.5,
+  tangle: {
+    name: 'Tangling roots',
+    text: 'Roots sprawl out over the ground in front of you, crushing and slowing whatever walks through them.',
+    mana: 40,
+    cooldownSeconds: 15,
     levelNeeded: BASIC,
-    castRange: 400,
-    line: { width: 100 },
-    damage: [40, 65, 90, 115],
-    slow: { toSpeed: 0.55, seconds: [2, 2.5, 3, 3.5] },
+    castRange: 340,
+    line: { width: 120 },
+    damage: [5, 7, 9, 11],
+    slow: { toSpeed: 0.5, seconds: [0.7, 0.7, 0.7, 0.7] },
+    pulses: { count: 21, everySeconds: 0.5 },
   },
   regrowth: {
     name: 'Regrowth',
-    text: 'Heals you steadily.',
-    mana: 55,
-    cooldownSeconds: 16,
+    text: 'Heals you, your treants and any other friend in the area steadily.',
+    mana: 50,
+    cooldownSeconds: 14,
     levelNeeded: BASIC,
+    castRange: 380,
+    radius: 130,
+    shared: true,
     buff: {
       seconds: [7, 7, 7, 7],
-      stats: [{ healthPerSecond: 13 }, { healthPerSecond: 20 }, { healthPerSecond: 27 }, { healthPerSecond: 34 }],
+      stats: [{ healthPerSecond: 10 }, { healthPerSecond: 15 }, { healthPerSecond: 20 }, { healthPerSecond: 25 }],
     },
   },
   treants: {
     name: 'Wake the wood',
     text: 'Calls treants to hold a spot. They grow stronger with your level.',
     mana: 75,
-    cooldownSeconds: 26,
+    cooldownSeconds: 30,
     levelNeeded: BASIC,
     castRange: 350,
     summon: { kind: 'treant', count: [1, 2, 3, 4] },
@@ -359,7 +387,7 @@ export const ABILITIES = {
     castRange: 480,
     radius: 220,
     stunSeconds: [2.5, 3.2, 4],
-    damage: [38, 52, 66],
+    damage: [30, 42, 54],
     pulses: { count: 8, everySeconds: 0.5 },
   },
 

@@ -155,6 +155,12 @@ footer {
 #mana-fill {
   background: linear-gradient(#41689f, #1c4488 30%, #122f68 65%, #0a1a3d);
 }
+#mana-fill.fury {
+  background: linear-gradient(#d0832f, #b45a17 30%, #7f360c 65%, #431a06);
+}
+.fury .cost {
+  color: #ffc08a;
+}
 #experience {
   grid-column: 1 / -1;
 }

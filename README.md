@@ -52,11 +52,11 @@ Each hero has one primary attribute, which adds more. For strength and agility t
 | Hero | Primary | Fights | Q | E | F | R |
 | --- | --- | --- | --- | --- | --- | --- |
 | Bulwark | Strength | Close | Sweep | Stomp | Guard | Quake |
-| Longshot | Agility | Afar | Blast | Frost | Mend | Arrow storm |
-| Warbrand | Strength | Close | Iron chains | Crushing leap | Blood rage | Sunder |
+| Longshot | Agility | Afar | Flurry | Frost | *Long draw* | Arrow storm |
+| Warbrand | Strength | Close | Iron chains | Whirlwind | Blood rage | Crushing leap |
 | Nightblade | Agility | Close | Flicker strike | Fan of knives | Vanish | Thousand cuts |
-| Stormcaller | Intellect | Afar | Forked lightning | Static field | Blink | Tempest |
-| Wildkeeper | Intellect | Afar | Thorn wave | Regrowth | Wake the wood | Grasping roots |
+| Stormcaller | Intellect | Afar | Forked lightning | Static field | Blink | Ball lightning |
+| Wildkeeper | Intellect | Afar | Tangling roots | Regrowth | Wake the wood | Grasping roots |
 | Wyrmsworn | Strength | Close | Cinder cleave | Challenge | *Burning scales* | Dragon form |
 | Tidebreaker | Strength | Close | Anchor drop | Undertow | *Wide swing* | Maelstrom |
 | Duskhunter | Agility | Afar | Heartseeker | Hunter's mark | *Split shot* | Blood moon |
@@ -67,6 +67,9 @@ Each hero has one primary attribute, which adds more. For strength and agility t
 Those in italics are **passives**: always at work once learned, with nothing to press. The usual pattern
 for a hero is high damage on Q, something useful on E, a passive on F and the ultimate on R. In Dragon form,
 Q and E become Fire breath and Wing beat for as long as it lasts.
+
+Warbrand uses **fury** in place of mana. It starts at none, and comes from blows struck and from monsters caught by
+Iron chains and Crushing leap. Whirlwind burns it for as long as E is held down.
 
 ### The helper
 
@@ -85,6 +88,8 @@ about ten times the strength at twelve times the price, at the grand shop down t
 experience. A new level adds to all three attributes, refills both bars and gives
 a skill point. Otherwise only abilities and items that say so will heal. Time away after
 death grows by a second with each level.
+
+Monsters grow stronger faster from wave 9 on. Without buying items a hero is meant to lose at around wave 15 to 20.
 
 Some items have an **on-hit effect**: healing from the damage, slowing, a chance of chain
 lightning, or a chance to make a monster take more damage from everything. Only one works at a

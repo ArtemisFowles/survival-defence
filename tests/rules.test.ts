@@ -83,6 +83,8 @@ function addMonster(world: World, x: number, y: number, nextPoint = 4): Monster 
     stunnedFor: 0,
     slowedFor: 0,
     slowedTo: 1,
+    hamperedFor: 0,
+    hamperedTo: 1,
     vulnerableFor: 0,
     vulnerableTo: 1,
     rootedFor: 0,
@@ -745,28 +747,58 @@ describe('abilities', () => {
     expect(hero.health).toBe(H.health - M.damage);
   });
 
-  it('Mend heals, but never past full', () => {
+  it('Quake rolls out ahead, and leaves alone what is behind, beside or too far off', () => {
+    const { world } = ready();
+    const far = ABILITIES.quake.castRange;
+    const [near, end] = [addMonster(world, 660, 350), addMonster(world, 600 + far, 380)];
+    const spared = [addMonster(world, 480, 350), addMonster(world, 610, 410), addMonster(world, 640 + far, 350)];
+    for (const m of [near, end, ...spared]) Object.assign(m, { health: 9999, cooldown: 99 });
+    world.heroes[0]!.cooldown = 99;
+    world.heroes[0]!.mana = 200;
+    step(world, [cast(R, 700, 350)]);
+    for (const m of [near, end]) {
+      expect(m.health).toBe(9999 - powered(H, ABILITIES.quake.damage[0]!));
+      expect(m.stunnedFor).toBeGreaterThan(0);
+    }
+    for (const m of spared) expect(m.health).toBe(9999);
+  });
+
+  it('Flurry spreads out from the hero towards the chosen place', () => {
     const { world, hero } = ready('longshot');
-    hero.health = 50;
-    step(world, [cast(E)]);
-    expect(hero.health).toBe(50 + powered(ARCHER, ABILITIES.mend.heal[0]!));
-    hero.health = ARCHER.health - 5;
-    hero.abilities[E]!.cooldown = 0;
-    step(world, [cast(E)]);
-    expect(hero.health).toBe(ARCHER.health);
+    hero.cooldown = 99;
+    const inside = [addMonster(world, 700, 350), addMonster(world, 900, 400)];
+    const outside = [addMonster(world, 500, 350), addMonster(world, 640, 410)];
+    step(world, [cast(Q, 1000, 350)]);
+    for (const m of inside) expect(m.health).toBe(M.health - powered(ARCHER, ABILITIES.volley.damage[0]!));
+    for (const m of outside) expect(m.health).toBe(M.health);
+  });
+
+  it('Long draw adds more the further off the target is, up to 30% at full reach', () => {
+    const shot = (away: number) => {
+      const { world, hero } = ready('longshot');
+      Object.assign(hero, { level: 40 });
+      hero.abilities[E]!.rank = 4;
+      Object.assign(addMonster(world, 600 + away, 350), { health: 9999, stunnedFor: 999 });
+      step(world, [{ type: 'attack', heroId: 1, targetId: world.monsters[0]!.id }]);
+      return world.arrows[0]!.damage / heroStats(hero).damage;
+    };
+    const touching = HEROES.longshot.radius + M.radius;
+    expect(shot(touching)).toBeCloseTo(1, 2);
+    expect(shot(touching + HEROES.longshot.attackRange / 2)).toBeCloseTo(1.15, 1);
+    expect(shot(touching + HEROES.longshot.attackRange - 0.01)).toBeCloseTo(1.3, 2);
   });
 
   it('casting in range does not interrupt a move; out of range, the hero walks closer first', () => {
     const { world, hero } = ready('longshot');
     step(world, [move(900, 350)]);
-    step(world, [cast(Q, 700, 350)]);
+    step(world, [cast(W, 700, 350)]);
     expect(hero.order.type).toBe('move');
-    hero.abilities[Q]!.cooldown = 0;
+    hero.abilities[W]!.cooldown = 0;
     placeHero(world, 200, 350);
-    const events = run(world, 3, [cast(Q, 900, 350)]);
+    const events = run(world, 3, [cast(W, 900, 350)]);
     expect(events.filter((e) => e.type === 'cast')).toHaveLength(1);
-    expect(900 - hero.x).toBeLessThanOrEqual(ABILITIES.blast.castRange);
-    expect(900 - hero.x).toBeGreaterThan(ABILITIES.blast.castRange - 10);
+    expect(900 - hero.x).toBeLessThanOrEqual(ABILITIES.frost.castRange);
+    expect(900 - hero.x).toBeGreaterThan(ABILITIES.frost.castRange - 10);
   });
 
   it('Frost slows walking, then wears off', () => {
@@ -1247,7 +1279,7 @@ describe('the newer heroes', () => {
   it('Crushing leap lands on the chosen place, then hurts and stuns', () => {
     const { world, hero, base } = ready('warbrand');
     const monster = Object.assign(addMonster(world, 850, 350), { health: 9999 });
-    step(world, [cast(1, 820, 350)]);
+    step(world, [cast(3, 820, 350)]);
     expect(monster.health).toBe(9999);
     run(world, 0.35);
     expect(hero.x).toBeCloseTo(820);
@@ -1258,7 +1290,7 @@ describe('the newer heroes', () => {
   it('dashes and lines only need a direction, and go no further than their range', () => {
     const { world, hero } = ready('warbrand');
     placeHero(world, 200, 350);
-    run(world, 0.5, [cast(1, 1000, 350)]);
+    run(world, 0.5, [cast(3, 1000, 350)]);
     expect(hero.x).toBeCloseTo(200 + ABILITIES.leap.castRange);
   });
 
@@ -1271,22 +1303,86 @@ describe('the newer heroes', () => {
     expect(heroStats(hero)).toMatchObject({ lifeSteal: 0, secondsPerAttack: base.secondsPerAttack });
   });
 
-  it('Sunder hits everything in its line and nothing beside or behind it', () => {
-    const { world } = ready('warbrand');
-    const [near, far] = [still(world, 660, 350), still(world, 1040, 350)];
-    const behind = still(world, 500, 350);
-    step(world, [cast(3, 700, 350)]);
-    expect(near.health).toBeLessThan(9999);
-    expect(far.health).toBe(near.health);
-    expect(behind.health).toBe(9999);
+  it('Iron chains make monsters attack at half their pace for five seconds', () => {
+    const { world, hero } = ready('warbrand');
+    hero.health = 99999;
+    const monster = Object.assign(addMonster(world, 636, 350), { health: 9999 });
+    const blows = (seconds: number) => run(world, seconds).filter((e) => e.type === 'attack' && e.attackerId === monster.id).length;
+    step(world, [cast(0)]);
+    expect(monster.slowedFor).toBe(0);
+    expect(monsterStats(monster).secondsPerAttack).toBe(M.secondsPerAttack * 2);
+    expect(blows(5)).toBeLessThanOrEqual(3);
+    expect(monsterStats(monster).secondsPerAttack).toBe(M.secondsPerAttack);
   });
 
-  it('Flicker strike cuts what it passes and ends beyond it', () => {
+  it('fury starts empty, comes from blows, chains and leaps, and never from time, levels or potions', () => {
+    const { world, hero } = ready('warbrand');
+    expect(createWorld(1, GROUND, undefined, 'warbrand').heroes[0]!.mana).toBe(0);
+    hero.mana = 0;
+    hero.items[0] = { id: 'manaPotion', count: 1 };
+    run(world, 2, [{ type: 'useItem', heroId: 1, slot: 0 }, { type: 'testLevels', heroId: 1, count: 3 }]);
+    expect(hero.mana).toBe(0);
+    expect(hero.items[0]).toEqual({ id: 'manaPotion', count: 1 });
+    expect(whyNotCast(hero, 3)).toBe('Not enough fury');
+    const crowd = [640, 560].map((x) => still(world, x, 350));
+    hero.cooldown = 0;
+    step(world, [{ type: 'attack', heroId: 1, targetId: crowd[0]!.id }]);
+    expect(hero.mana).toBe(HEROES.warbrand.fury.perAttack);
+    hero.cooldown = 999;
+    step(world, [cast(0)]);
+    const { fury } = ABILITIES.chains;
+    expect(hero.mana).toBe(HEROES.warbrand.fury.perAttack + 2 * fury.perMonster);
+    const before = hero.mana;
+    run(world, 0.5, [cast(3, 600, 350)]);
+    expect(hero.mana).toBe(before - ABILITIES.leap.mana + 2 * ABILITIES.leap.fury.perMonster);
+    hero.mana = 95;
+    hero.abilities[0]!.cooldown = 0;
+    step(world, [cast(0)]);
+    expect(hero.mana).toBe(100);
+  });
+
+  it('Whirlwind goes on while the key is held, faster on foot, and stops when let go', () => {
+    const { world, hero, base } = ready('warbrand');
+    hero.mana = 100;
+    const [near, far] = [still(world, 660, 350), still(world, 800, 350)];
+    run(world, 1, [cast(1)]);
+    const turn = powered(base, ABILITIES.whirlwind.damage[0]!) + base.damage * ABILITIES.whirlwind.attackShare[0]!;
+    expect((9999 - near.health) / 4).toBeCloseTo(turn, 0);
+    expect(far.health).toBe(9999);
+    expect(heroStats(hero).speed).toBeCloseTo(base.speed * 1.2);
+    expect(hero.mana).toBeCloseTo(90 - ABILITIES.whirlwind.hold.perSecond, 0);
+    step(world, [{ type: 'letGo', heroId: 1 }]);
+    const { health } = near;
+    run(world, 1);
+    expect(near.health).toBe(health);
+    expect(heroStats(hero).speed).toBe(base.speed);
+  });
+
+  it('Whirlwind stops by itself when the fury is gone, and makes no ordinary attacks meanwhile', () => {
+    const { world, hero } = ready('warbrand');
+    Object.assign(hero, { mana: 100, cooldown: 0 });
+    still(world, 640, 350);
+    const events = run(world, 4, [cast(1)]);
+    expect(events.filter((e) => e.type === 'attack')).toHaveLength(0);
+    run(world, 0.2);
+    expect(hero.holding).toBeNull();
+  });
+
+  it('Flicker strike cuts what it passes, harder the harder the hero hits, and ends beyond it', () => {
     const { world, hero, base } = ready('nightblade');
     const monster = still(world, 700, 350);
     run(world, 0.4, [cast(0, 850, 350)]);
     expect(hero.x).toBeCloseTo(850);
-    expect(monster.health).toBe(9999 - powered(base, ABILITIES.flicker.damage[0]!));
+    const { damage, attackShare, cooldownSeconds } = ABILITIES.flicker;
+    expect(monster.health).toBe(9999 - Math.round(damage[0]! * (1 + base.abilityPower) + attackShare[0]! * base.damage));
+    expect(hero.abilities[0]!.cooldown).toBeGreaterThan(toTicks(cooldownSeconds - 1));
+  });
+
+  it('Flicker strike is ready again within a second if it kills', () => {
+    const { world, hero } = ready('nightblade');
+    still(world, 700, 350).health = 1;
+    step(world, [cast(0, 850, 350)]);
+    expect(hero.abilities[0]!.cooldown).toBeLessThanOrEqual(toTicks(1));
   });
 
   it('Vanish shakes off monsters until the next attack, which hits harder', () => {
@@ -1334,12 +1430,59 @@ describe('the newer heroes', () => {
     expect(hero.shield).toBe(powered(base, ABILITIES.blink.shield.amount[0]!));
   });
 
-  it('Regrowth heals steadily', () => {
+  it('Ball lightning strikes what is near for twenty seconds, and nobody turns on the hero for it', () => {
+    const { world, hero, base } = ready('stormcaller');
+    placeHero(world, 300, 350);
+    const walker = Object.assign(addMonster(world, 520, 350), { health: 9999 });
+    const away = still(world, 1000, 350);
+    const events = step(world, [cast(3, 690, 350)]);
+    expect(events.filter((e) => e.type === 'cast')).toHaveLength(1);
+    const more = run(world, 2.5);
+    expect(walker.health).toBeLessThan(9999);
+    expect(walker.mood.type).toBe('walk');
+    expect(more.some((e) => e.type === 'zap')).toBe(true);
+    expect(away.health).toBe(9999);
+    expect((9999 - walker.health) % powered(base, ABILITIES.ball.damage[0]!)).toBe(0);
+    run(world, 16.5);
+    expect(world.zones).toHaveLength(1);
+    run(world, 1);
+    expect(world.zones).toHaveLength(0);
+    expect(hero.deaths).toBe(0);
+  });
+
+  it('Tangling roots lie in a strip for ten seconds, hurting and slowing by half', () => {
+    const { world } = ready('wildkeeper');
+    const caught = Object.assign(addMonster(world, 800, 350), { health: 9999 });
+    const beside = still(world, 800, 600);
+    const behind = still(world, 500, 350);
+    step(world, [cast(0, 900, 350)]);
+    const { x } = caught;
+    run(world, 1);
+    expect(Math.abs(caught.x - x)).toBeCloseTo(M.speed / 2, 0);
+    expect(caught.health).toBeLessThan(9999);
+    for (const m of [beside, behind]) expect(m.health).toBe(9999);
+    run(world, 8.4);
+    expect(world.zones).toHaveLength(1);
+    run(world, 0.7);
+    expect(world.zones).toHaveLength(0);
+  });
+
+  it('Regrowth heals everyone on the hero\'s side in the area, treants too, and nobody outside it', () => {
     const { world, hero, base } = ready('wildkeeper');
-    hero.health = 20;
-    run(world, 2, [cast(1)]);
+    hero.abilities[2]!.rank = 2;
+    step(world, [cast(2, 700, 350)]);
+    const [one, other] = world.guards;
+    Object.assign(other!, { x: 900, post: { x: 900, y: 350 } });
+    for (const unit of [hero, one!, other!]) unit.health = 20;
+    run(world, 2, [cast(1, 640, 350)]);
     const rate = ABILITIES.regrowth.buff.stats[0]!.healthPerSecond * (1 + base.abilityPower);
     expect(hero.health).toBeCloseTo(20 + rate * 2, -1);
+    expect(one!.health).toBeCloseTo(20 + rate * 2, -1);
+    expect(other!.health).toBe(20);
+    one!.leavesIn = 9999;
+    run(world, 10);
+    expect(one!.health).toBeLessThanOrEqual(guardStats(one!).health);
+    expect(one!.mending).toBeNull();
   });
 
   it('treants come in the number their rank says, and fight', () => {
@@ -1403,8 +1546,8 @@ describe('the six heroes with passives', () => {
 
   it('every ability has as many numbers as it has ranks', () => {
     for (const ability of Object.values(ABILITIES) as Ability[]) {
-      const { damage, passive, stunSeconds, rootSeconds, buff, weaken, slow, shield, chain, heal, hide, summon } = ability;
-      const lists = [damage, passive, stunSeconds, rootSeconds, buff?.stats, buff?.seconds, weaken?.more, slow?.seconds, shield?.amount, chain?.targets, heal, hide?.seconds, hide?.ambush, summon?.count];
+      const { damage, passive, stunSeconds, rootSeconds, buff, weaken, slow, shield, chain, attackShare, hide, summon } = ability;
+      const lists = [damage, passive, stunSeconds, rootSeconds, buff?.stats, buff?.seconds, weaken?.more, slow?.seconds, shield?.amount, chain?.targets, attackShare, hide?.seconds, hide?.ambush, summon?.count];
       for (const list of lists) if (list) expect(list, ability.name).toHaveLength(ability.levelNeeded.length);
       for (const id of ability.form?.abilities ?? []) expect(ABILITIES).toHaveProperty(id);
     }

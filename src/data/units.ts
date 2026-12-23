@@ -30,6 +30,8 @@ export interface HeroType extends UnitStats {
   noticeRange: number;
   mana: number;
   manaPerSecond: number;
+  /** Uses fury in place of mana: none to start with, and some gained with each blow. */
+  fury?: { most: number; perAttack: number };
   /** Pixels per second of its arrows. Without it, attacks land at once. */
   arrowSpeed?: number;
   /** One line for the choice screen. */
@@ -74,7 +76,7 @@ export const HEROES = {
   },
   longshot: {
     name: 'Longshot',
-    text: 'Fragile and far-reaching. Thins a crowd out before it arrives.',
+    text: 'Fragile and far-reaching. Hits hardest from as far away as possible.',
     primary: 'agility',
     attributes: { strength: 12, agility: 18, intellect: 14 },
     attributesPerLevel: { strength: 2, agility: 3, intellect: 2.5 },
@@ -88,11 +90,11 @@ export const HEROES = {
     mana: 38,
     manaPerSecond: 0.5,
     arrowSpeed: 620,
-    abilities: ['blast', 'frost', 'mend', 'storm'],
+    abilities: ['volley', 'frost', 'farshot', 'storm'],
   },
   warbrand: {
     name: 'Warbrand',
-    text: 'Slow, crushing blows. Drags a crowd in and cuts it down.',
+    text: 'Every blow feeds his fury. Spends it spinning through the crowd.',
     primary: 'strength',
     attributes: { strength: 21, agility: 8, intellect: 8 },
     attributesPerLevel: { strength: 4.2, agility: 1.2, intellect: 1.5 },
@@ -103,9 +105,10 @@ export const HEROES = {
     radius: 18,
     attackRange: 20,
     noticeRange: 130,
-    mana: 40,
-    manaPerSecond: 0.7,
-    abilities: ['chains', 'leap', 'bloodrage', 'sunder'],
+    mana: 0,
+    manaPerSecond: 0,
+    fury: { most: 100, perAttack: 8 },
+    abilities: ['chains', 'whirlwind', 'bloodrage', 'leap'],
   },
   nightblade: {
     name: 'Nightblade',
@@ -140,7 +143,7 @@ export const HEROES = {
     mana: 40,
     manaPerSecond: 0.6,
     arrowSpeed: 520,
-    abilities: ['fork', 'field', 'blink', 'tempest'],
+    abilities: ['fork', 'field', 'blink', 'ball'],
   },
   wildkeeper: {
     name: 'Wildkeeper',
@@ -158,7 +161,7 @@ export const HEROES = {
     mana: 40,
     manaPerSecond: 0.6,
     arrowSpeed: 460,
-    abilities: ['thorns', 'regrowth', 'treants', 'roots'],
+    abilities: ['tangle', 'regrowth', 'treants', 'roots'],
   },
   wyrmsworn: {
     name: 'Wyrmsworn',

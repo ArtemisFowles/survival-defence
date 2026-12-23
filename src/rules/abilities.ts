@@ -2,13 +2,13 @@ import { ABILITIES, FLOW, type Ability, type AbilityId } from '../data/abilities
 import type { Point } from '../data/level';
 import { SUMMONS } from '../data/summons';
 import { HEROES, MONSTERS, type MonsterType } from '../data/units';
-import { hurtMonster, provoke, reveal } from './combat';
+import { gainFury, hurtMonster, provoke, reveal } from './combat';
 import { distance, pointAlong, progressAlong } from './geometry';
 import { formOf, heroStats } from './stats';
 import { callSummon } from './summons';
 import { alive, chainFrom } from './targets';
 import { clearLine, nearestFit } from './terrain';
-import { toTicks, type Dash, type GameEvent, type Hero, type Monster, type World } from './world';
+import { TICKS_PER_SECOND, toTicks, type Dash, type Guard, type GameEvent, type Hero, type Monster, type World, type Zone } from './world';
 
 /** What a key does now, and at which rank. Another form can have abilities of its own. */
 export function abilityIn(hero: Hero, slot: number): { id: AbilityId; ability: Ability; rank: number } | undefined {
@@ -46,22 +46,22 @@ export function whyNotCast(hero: Hero, slot: number): string | null {
   if (found.ability.passive) return 'Always at work';
   if (hero.dash) return 'Still moving';
   if (state.cooldown > 0) return 'Not ready yet';
-  if (hero.mana < found.ability.mana) return 'Not enough mana';
+  if (hero.mana < found.ability.mana) return heroStats(hero).fury ? 'Not enough fury' : 'Not enough mana';
   return null;
 }
 
 /** Where an ability would really take effect, given the place chosen for it. */
 export function castPoint(world: World, hero: Hero, ability: Ability, at: Point): Point {
   const here = { x: hero.x, y: hero.y };
-  const { castRange, dash, line } = ability;
+  const { castRange, dash, line, cone } = ability;
   if (castRange === undefined) return here;
   const away = distance(here, at);
   if (dash) {
     const to = away > castRange ? pointAlong(here, at, castRange / away) : at;
     return nearestFit(world.level, to, HEROES[hero.type].radius);
   }
-  // A line always runs its whole length.
-  if (line) return away > 0 ? pointAlong(here, at, castRange / away) : { x: here.x + castRange, y: here.y };
+  // A line or cone always runs its whole length.
+  if (line || cone) return away > 0 ? pointAlong(here, at, castRange / away) : { x: here.x + castRange, y: here.y };
   return { x: at.x, y: at.y };
 }
 
@@ -77,7 +77,7 @@ export function castIfInRange(
   const { id, ability, rank: known } = abilityIn(hero, slot)!;
   const from = { x: hero.x, y: hero.y };
   const centre = castPoint(world, hero, ability, at);
-  const needsRange = ability.castRange !== undefined && !ability.dash && !ability.line;
+  const needsRange = ability.castRange !== undefined && !ability.dash && !ability.line && !ability.cone;
   if (needsRange && distance(hero, centre) > ability.castRange!) return false;
 
   const state = hero.abilities[slot]!;
@@ -91,7 +91,8 @@ export function castIfInRange(
   }
 
   hero.mana -= ability.mana;
-  state.cooldown = toTicks(ability.cooldownSeconds * (1 - heroStats(hero).cooldownReduction));
+  const { cooldownReduction } = heroStats(hero);
+  state.cooldown = toTicks(ability.cooldownSeconds * (1 - cooldownReduction));
   reveal(hero);
   events.push({ type: 'cast', heroId: hero.id, ability: id, ...centre, from });
   helpCaster(world, hero, id, rank, centre);
@@ -106,9 +107,20 @@ export function castIfInRange(
       settle(hero);
     }
   }
-  if (ability.line) {
-    for (const monster of monstersInLine(world, from, centre, ability.line.width)) {
-      strike(world, hero, id, rank, monster, events);
+  if (ability.hold) {
+    hero.holding = { slot, nextPulseIn: 1 };
+    addToFlow(hero);
+    return true;
+  }
+  if (ability.line && ability.pulses) {
+    layZone(world, hero, id, rank, from, { to: centre, width: ability.line.width });
+  } else if (ability.line || ability.cone) {
+    const struck = ability.line
+      ? monstersInLine(world, from, centre, ability.line.width)
+      : monstersInCone(world, from, centre, ability.cone!.degrees);
+    for (const monster of struck) strike(world, hero, id, rank, monster, events);
+    if (ability.againAfterKill !== undefined && struck.some((m) => !alive(m))) {
+      state.cooldown = Math.min(state.cooldown, toTicks(ability.againAfterKill));
     }
   }
   if (ability.dash === 'blink') {
@@ -120,7 +132,7 @@ export function castIfInRange(
     addToFlow(hero);
     return true; // A leap does the rest when it lands.
   }
-  if (ability.radius !== undefined) strikeArea(world, hero, id, rank, centre, events);
+  if (ability.radius !== undefined && !ability.shared) strikeArea(world, hero, id, rank, centre, events);
   addToFlow(hero);
   return true;
 }
@@ -136,7 +148,7 @@ const CHAIN_REACH = 120;
 export const DASH_TICKS = 9;
 const PULL_TICKS = 8;
 
-/** The parts of an ability that are for the hero: shield, healing, buffs, hiding and company. */
+/** The parts of an ability that are for the hero: shield, buffs, hiding and company. */
 function helpCaster(world: World, hero: Hero, id: AbilityId, rank: number, centre: Point): void {
   const ability: Ability = ABILITIES[id];
   const power = 1 + heroStats(hero).abilityPower;
@@ -144,12 +156,22 @@ function helpCaster(world: World, hero: Hero, id: AbilityId, rank: number, centr
     hero.shield = Math.round(ability.shield.amount[rank]! * power);
     hero.shieldFor = toTicks(ability.shield.seconds);
   }
-  if (ability.heal) {
-    hero.health = Math.min(heroStats(hero).health, hero.health + Math.round(ability.heal[rank]! * power));
-  }
   if (ability.buff) {
-    hero.buffs = hero.buffs.filter((b) => b.ability !== id);
-    hero.buffs.push({ ability: id, rank, ticksLeft: toTicks(ability.buff.seconds[rank]!) });
+    const ticksLeft = toTicks(ability.buff.seconds[rank]!);
+    const inArea = (unit: Hero | Guard, radius: number) => distance(unit, centre) <= ability.radius! + radius;
+    const gaining = ability.shared
+      ? world.heroes.filter((h) => h.respawnIn === 0 && inArea(h, HEROES[h.type].radius))
+      : [hero];
+    for (const one of gaining) {
+      one.buffs = one.buffs.filter((b) => b.ability !== id);
+      one.buffs.push({ ability: id, rank, ticksLeft });
+    }
+    const healing = ability.buff.stats[rank]!.healthPerSecond ?? 0;
+    if (ability.shared && healing > 0) {
+      for (const guard of world.guards) {
+        if (inArea(guard, SUMMONS[guard.kind].radius)) guard.mending = { perTick: (healing * power) / TICKS_PER_SECOND, ticksLeft };
+      }
+    }
     // What the new form can do is ready at once.
     ability.form?.abilities.forEach((_, slot) => (hero.abilities[slot]!.cooldown = 0));
   }
@@ -184,17 +206,26 @@ function strikeArea(
   const near = monstersWithin(world, centre, ability.radius!);
   if (!ability.pulses) {
     for (const monster of near) strike(world, hero, id, rank, monster, events, centre);
+    if (ability.fury) gainFury(hero, Math.min(ability.fury.most, near.length * ability.fury.perMonster));
     return;
   }
   for (const monster of near) stun(monster, ability, rank);
-  const { slow, pulses } = ability;
+  layZone(world, hero, id, rank, centre, null);
+}
+
+/** Leaves something behind that goes on dealing damage. */
+function layZone(world: World, hero: Hero, id: AbilityId, rank: number, centre: Point, strip: Zone['strip']): void {
+  const ability: Ability = ABILITIES[id];
+  const { slow } = ability;
+  const pulses = ability.pulses!;
   world.zones.push({
     id: world.nextId++,
     ability: id,
     heroId: hero.id,
     ...centre,
     follows: pulses.follows ?? false,
-    radius: ability.radius!,
+    radius: ability.radius ?? 0,
+    strip,
     damage: damageOf(hero, ability, rank),
     slow: slow ? { toSpeed: slow.toSpeed, ticks: toTicks(slow.seconds[rank]!) } : null,
     pulsesLeft: pulses.count,
@@ -229,19 +260,24 @@ function strike(
     slowDown(monster, ability.slow.toSpeed, toTicks(ability.slow.seconds[rank]!));
     provoke(monster, hero);
   }
+  if (ability.hamper) {
+    monster.hamperedFor = toTicks(ability.hamper.seconds);
+    monster.hamperedTo = ability.hamper.toSpeed;
+  }
   if (ability.pull) pull(world, hero, monster, id, middle, events);
   const damage = damageOf(hero, ability, rank);
   if (damage > 0) hurtByAbility(world, hero, monster, damage, events);
 }
 
-function hurtByAbility(world: World, hero: Hero, monster: Monster, damage: number, events: GameEvent[]): void {
-  const dealt = hurtMonster(world, hero, monster, damage, events);
+function hurtByAbility(world: World, hero: Hero, monster: Monster, damage: number, events: GameEvent[], striker: Hero | null = hero): void {
+  const dealt = hurtMonster(world, hero, monster, damage, events, striker);
   const { health, abilityLeech } = heroStats(hero);
   if (hero.respawnIn === 0) hero.health = Math.min(health, hero.health + dealt * abilityLeech);
 }
 
 function damageOf(hero: Hero, ability: Ability, rank: number): number {
-  return Math.round((ability.damage?.[rank] ?? 0) * (1 + heroStats(hero).abilityPower));
+  const { abilityPower, damage } = heroStats(hero);
+  return Math.round((ability.damage?.[rank] ?? 0) * (1 + abilityPower) + (ability.attackShare?.[rank] ?? 0) * damage);
 }
 
 function stun(monster: Monster, { stunSeconds }: Ability, rank: number): void {
@@ -311,6 +347,24 @@ function settle(hero: Hero): void {
   hero.order = { type: 'idle', post: { x: hero.x, y: hero.y } };
 }
 
+/** Carries on with an ability whose key is held, for as long as there is something to feed it. */
+export function keepUp(world: World, hero: Hero, events: GameEvent[]): void {
+  const { holding } = hero;
+  if (!holding) return;
+  const { id, ability, rank } = abilityIn(hero, holding.slot)!;
+  const { perSecond, everySeconds } = ability.hold!;
+  hero.cooldown = Math.max(hero.cooldown, 2); // Too busy for ordinary attacks.
+  hero.mana -= perSecond / TICKS_PER_SECOND;
+  if (--holding.nextPulseIn === 0) {
+    holding.nextPulseIn = toTicks(everySeconds);
+    events.push({ type: 'whirl', heroId: hero.id, ability: id });
+    strikeArea(world, hero, id, rank - 1, { x: hero.x, y: hero.y }, events);
+  }
+  if (hero.mana > 0) return;
+  hero.mana = 0;
+  hero.holding = null;
+}
+
 export function updateBuffs(hero: Hero): void {
   for (const buff of hero.buffs) buff.ticksLeft--;
   hero.buffs = hero.buffs.filter((b) => b.ticksLeft > 0);
@@ -330,11 +384,16 @@ export function updateZones(world: World, events: GameEvent[]): void {
     if (--zone.nextPulseIn > 0) return true;
     zone.nextPulseIn = zone.ticksBetween;
     zone.pulsesLeft--;
-    for (const monster of monstersWithin(world, zone, zone.radius)) {
+    const ability: Ability = ABILITIES[zone.ability];
+    const { strip } = zone;
+    const inside = strip ? monstersInLine(world, zone, strip.to, strip.width) : monstersWithin(world, zone, zone.radius);
+    if (ability.ball && inside.length > 0) {
+      events.push({ type: 'zap', zoneId: zone.id, points: inside.map(({ x, y }) => ({ x, y })) });
+    }
+    for (const monster of inside) {
       if (zone.slow) slowDown(monster, zone.slow.toSpeed, zone.slow.ticks);
-      const ability: Ability = ABILITIES[zone.ability];
       if (ability.pull) pull(world, hero, monster, zone.ability, zone, events);
-      hurtByAbility(world, hero, monster, zone.damage, events);
+      hurtByAbility(world, hero, monster, zone.damage, events, ability.ball ? null : hero);
     }
     return zone.pulsesLeft > 0;
   });
@@ -350,5 +409,19 @@ function monstersInLine(world: World, a: Point, b: Point, width: number): Monste
   return world.monsters.filter((m) => {
     const nearest = pointAlong(a, b, progressAlong(m, a, b));
     return alive(m) && distance(m, nearest) <= width / 2 + MONSTERS[m.type].radius;
+  });
+}
+
+/** Living monsters whose bodies touch a wedge that opens from one place towards another. */
+function monstersInCone(world: World, from: Point, to: Point, degrees: number): Monster[] {
+  const facing = Math.atan2(to.y - from.y, to.x - from.x);
+  const half = (degrees * Math.PI) / 360;
+  return world.monsters.filter((m) => {
+    const { radius } = MONSTERS[m.type];
+    const away = distance(m, from);
+    if (!alive(m) || away > distance(from, to) + radius) return false;
+    if (away <= radius * 2) return true; // Right on top of it.
+    const off = Math.atan2(m.y - from.y, m.x - from.x) - facing;
+    return Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= half + Math.asin(radius / away);
   });
 }

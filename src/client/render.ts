@@ -29,6 +29,7 @@ import {
   MeshStandardMaterial,
   PMREMGenerator,
   SRGBColorSpace,
+  type Material,
   type Texture,
   Scene,
   Vector2,
@@ -48,7 +49,7 @@ import { DASH_TICKS } from '../rules/abilities';
 import { distance } from '../rules/geometry';
 import { formOf, guardStats, heroStats, monsterStats } from '../rules/stats';
 import { routeOfWave } from '../rules/step';
-import { goalOf, TICKS_PER_SECOND, type GameEvent, type Monster, type Unit, type World } from '../rules/world';
+import { goalOf, TICKS_PER_SECOND, type GameEvent, type Monster, type Unit, type World, type Zone } from '../rules/world';
 import { AIM, archery, ARROW_LONG, REST } from './scene/archery';
 import { Effects, HALO_LINE, type Spot } from './scene/effects';
 import { buildGround, type Ground } from './scene/ground';
@@ -60,6 +61,7 @@ import { Mirror, UNMIRRORED } from './scene/mirror';
 import { drawLess } from './scene/place';
 import { makePuppet, prepare, type Detail, type Fighting, type ModelId, type Puppet, type Upright } from './scene/models';
 import { GESTURE_SECONDS, pose, type Gesture, type Motion } from './scene/poses';
+import { tangle } from './scene/roots';
 import { scatter } from './scene/scatter';
 import type { UprightJoint } from './scene/skeletons';
 import { halo, runes, contact } from './scene/textures';
@@ -103,14 +105,13 @@ const CAST_LOOKS: Record<Cast, { act: Gesture | 'shoot'; colour: string }> = {
   stomp: { act: 'slam', colour: COLOURS.gold },
   guard: { act: 'raise', colour: COLOURS.shield },
   quake: { act: 'slam', colour: COLOURS.gold },
-  blast: { act: 'shoot', colour: '#ffab5e' },
+  volley: { act: 'shoot', colour: '#ffab5e' },
   frost: { act: 'shoot', colour: COLOURS.frost },
-  mend: { act: 'raise', colour: COLOURS.good },
   storm: { act: 'shoot', colour: '#ffab5e' },
   chains: { act: 'thrust', colour: '#c9d3dd' },
   leap: { act: 'raise', colour: COLOURS.gold },
   bloodrage: { act: 'raise', colour: '#ff4a3c' },
-  sunder: { act: 'chop', colour: '#ff9a4a' },
+  whirlwind: { act: 'spin', colour: '#ff8a4a' },
   flicker: { act: 'spin', colour: '#ff7d9c' },
   knives: { act: 'spin', colour: '#ff9db3' },
   vanish: { act: 'raise', colour: '#8a78c9' },
@@ -118,8 +119,8 @@ const CAST_LOOKS: Record<Cast, { act: Gesture | 'shoot'; colour: string }> = {
   fork: { act: 'thrust', colour: '#6fd4ff' },
   field: { act: 'thrust', colour: '#6fd4ff' },
   blink: { act: 'raise', colour: '#6fd4ff' },
-  tempest: { act: 'raise', colour: '#6fd4ff' },
-  thorns: { act: 'thrust', colour: '#9be05a' },
+  ball: { act: 'thrust', colour: '#8fd8ff' },
+  tangle: { act: 'thrust', colour: '#b98a4a' },
   regrowth: { act: 'raise', colour: COLOURS.good },
   treants: { act: 'raise', colour: '#9be05a' },
   roots: { act: 'thrust', colour: '#9be05a' },
@@ -224,6 +225,8 @@ export interface AimPreview {
   at: Point | null;
   /** Width of a strip from the hero to the place. */
   strip?: number;
+  /** Degrees of a wedge from the hero towards the place. */
+  cone?: number;
 }
 
 export interface Mouse {
@@ -247,6 +250,19 @@ interface Figure extends Omit<Motion, 'time'> {
   /** What the drawing hand should be doing by the time of the next shot. */
   reload: number;
   leisure: number;
+}
+
+interface ShownZone {
+  group: Group;
+  pieces: InstancedMesh | null;
+  /** Streaks behind falling pieces. */
+  streaks: InstancedMesh | null;
+  nextBolt: number;
+  born: number;
+  /** A ball of lightning: its glowing layers. */
+  ball?: Mesh[];
+  /** Roots over a strip of ground. */
+  roots?: { vines: Mesh; earth: Mesh<BufferGeometry, MeshBasicMaterial>; border: Mesh<BufferGeometry, MeshBasicMaterial>; withered: boolean };
 }
 
 interface Words extends Point {
@@ -312,15 +328,14 @@ const ROOT = join(
 );
 /** Water torn off a whirlpool. */
 const FOAM = join(...[2.8, 2.1, 1.6, 1.1].map((r, i) => ball(r, i % 2 ? '#6b9c9c' : '#3a7074', [-i * 5, (i % 2) * 1.6, i % 2 ? 2 : -1])));
-/** What goes on inside a lasting area. Pieces fall, circle or grow; bolts strike at random. */
+/** What goes on inside a lasting area. Pieces fall, circle or grow; bolts flicker over the ground. */
 const ZONE_LOOKS: Partial<
-  Record<AbilityId, { pieces?: BufferGeometry; motion?: 'fall' | 'circle' | 'grow'; bolts?: 'sky' | 'ground' }>
+  Record<AbilityId, { pieces?: BufferGeometry; motion?: 'fall' | 'circle' | 'grow'; count?: number; bolts?: 'ground' }>
 > = {
-  storm: { pieces: ARROW, motion: 'fall' },
+  storm: { pieces: ARROW, motion: 'fall', count: 190 },
   cuts: { pieces: KNIFE, motion: 'circle' },
   roots: { pieces: ROOT, motion: 'grow' },
   field: { bolts: 'ground' },
-  tempest: { bolts: 'sky' },
   maelstrom: { pieces: FOAM, motion: 'circle' },
 };
 
@@ -363,13 +378,14 @@ export class Renderer {
   private fallen: { figure: Figure; lies: number }[] = [];
   private readonly helper: Figure;
   private arrows = new Map<number, { mesh: Mesh; total: number; born: number; from: Vector3 | null }>();
-  private zones = new Map<number, { group: Group; pieces: InstancedMesh | null; nextBolt: number }>();
+  private zones = new Map<number, ShownZone>();
   private words: Words[] = [];
   private readonly aim = {
     reach: new Mesh(DASHES, see(COLOURS.aim, 0.95)),
     edge: new Mesh(THIN_RING, see(COLOURS.aim, 1)),
     area: new Mesh(DISC, see(COLOURS.aim, 0.07)),
     strip: new Mesh(STRIP, see(COLOURS.aim, 0.1)),
+    cone: new Mesh(DISC, see(COLOURS.aim, 0.13)),
   };
   private seconds = 0;
 
@@ -539,6 +555,26 @@ export class Renderer {
           });
           break;
         }
+        case 'whirl': {
+          const { radius = 60 } = ABILITIES[e.ability] as Ability;
+          const at = world.heroes.find((h) => h.id === e.heroId);
+          if (!at) break;
+          effects.slash(at, this.seconds * 9, radius, 32, true);
+          effects.burst(at, '#5d5348', 5, 60, 0, 3);
+          break;
+        }
+        case 'zap': {
+          const zone = world.zones.find((z) => z.id === e.zoneId) ?? null;
+          const from = zone ?? this.zones.get(e.zoneId)?.group.position;
+          if (!from) break;
+          const centre = { x: from.x, y: 'z' in from ? from.z : from.y, height: BALL_HEIGHT };
+          e.points.forEach((p, i) => {
+            // Past a handful, the rest only show where they land.
+            if (i < 8) effects.beam(centre, { ...p, height: 24 }, LOOKS.ball.colour, { wild: 11, thick: 0.8, life: 0.26 });
+            effects.burst(p, '#d6f2ff', 5, 45, 0.04, 24);
+          });
+          break;
+        }
         case 'cleave':
           effects.slash(e, (this.facing.get(e.heroId) ?? 0) + 0.5, CLEAVE_REACH, 26);
           break;
@@ -641,13 +677,15 @@ export class Renderer {
       return; // The rest is shown on landing.
     }
     const { radius = 60 } = ability;
+    const facing = Math.atan2(at.y - from.y, at.x - from.x);
     const delay = act === 'slam' ? LANDING : 0;
-    if (ability.radius || ability.heal || ability.shield || ability.summon) effects.wave(at, colour, radius, delay);
+    if (ability.radius || ability.shield || ability.summon) effects.wave(at, colour, radius, delay);
     if (act === 'slam') {
-      effects.burst(at, '#5d5348', 24, radius * 0.7, delay, 4);
-      effects.stain('crater', at, radius * 0.95);
+      const under = ability.cone ? from : at;
+      effects.burst(under, '#5d5348', 24, radius * 0.7, delay, 4);
+      effects.stain('crater', under, radius * 0.95);
     }
-    if (act === 'raise' && !ability.hide) effects.column(at, colour, 30);
+    if (act === 'raise' && !ability.hide && !ability.shared) effects.column(at, colour, 30);
     if (ability.slow && ability.radius && !ability.pulses) effects.burst(at, '#e6f8ff', 20, radius * 0.9, 0, 6);
     /** Spikes growing up all over a round area. */
     const spread = (deep: string, light: string, height: number) => {
@@ -661,9 +699,33 @@ export class Renderer {
       case 'knives':
         effects.slash(at, 0, radius, 30, true);
         break;
-      case 'blast':
-        effects.blast(at, radius);
-        effects.burst(at, '#ffb35c', 14, radius, 0, 10);
+      case 'quake':
+        effects.ripple(from, facing, ability.cone!.degrees, ability.castRange!, colour, delay);
+        break;
+      case 'volley':
+        effects.flurry(ARROW, TRAIL, { ...pick(from), height: ARROW_HEIGHT }, facing, ability.cone!.degrees, ability.castRange!);
+        break;
+      case 'storm':
+        // Up out of sight first, then they come down.
+        for (let i = 0; i < 16; i++) {
+          const aside = (scatter(i) - 0.5) * 90;
+          const up = { x: from.x + (at.x - from.x) * 0.3 + aside, y: from.y + (at.y - from.y) * 0.3 + (scatter(i + 20) - 0.5) * 60, height: 420 };
+          effects.beam({ ...pick(from), height: ARROW_HEIGHT }, up, '#ff9a3c', { thick: 0.7, life: 0.3, delay: i * 0.012 });
+        }
+        effects.column(at, '#ff9a3c', radius * 0.9, 320);
+        effects.wave(at, colour, radius, 0.15);
+        break;
+      case 'ball':
+        effects.burst(at, '#d6f2ff', 40, 150, 0, BALL_HEIGHT);
+        effects.beam({ ...pick(from), height: 44 }, { ...pick(at), height: BALL_HEIGHT }, colour, { wild: 14, thick: 1.2, life: 0.35 });
+        break;
+      case 'tangle':
+        for (const t of [0.15, 0.35, 0.55, 0.75, 0.95]) {
+          effects.burst({ x: from.x + (at.x - from.x) * t, y: from.y + (at.y - from.y) * t }, '#4a3826', 12, 55, t * 0.35, 3);
+        }
+        break;
+      case 'regrowth':
+        effects.burst(at, '#c8ff9a', 34, radius * 0.7, 0, 6);
         break;
       case 'flicker':
         effects.beam({ ...pick(from), height: 30 }, { ...pick(at), height: 30 }, colour, { thick: 4, life: 0.4 });
@@ -675,12 +737,6 @@ export class Renderer {
       case 'blink':
         effects.column(from, colour, 26);
         effects.beam({ ...pick(from), height: 34 }, { ...pick(at), height: 34 }, colour, { wild: 14, life: 0.3 });
-        break;
-      case 'sunder':
-        effects.spikes(from, at, ability.line!.width, ['#4d4a46', '#383532', '#ff9a4a'], 46);
-        break;
-      case 'thorns':
-        effects.spikes(from, at, ability.line!.width, ['#5f8a34', '#7fae45', '#4b6b2a'], 34);
         break;
       case 'treants':
         effects.burst(at, '#7fae45', 20, 60, 0, 8);
@@ -767,6 +823,7 @@ export class Renderer {
     this.figures.delete(id);
     figure.sinceDeath = 0;
     figure.gesture = null;
+    figure.whirling = false;
     for (const extra of [figure.shadow, figure.ring, figure.bubble, figure.stars]) extra?.removeFromParent();
     if (figure.bow) figure.bow.arrow.visible = false;
     this.fallen.push({ figure, lies });
@@ -894,6 +951,7 @@ export class Renderer {
       aiming: 0,
       reload: 1,
       leisure: 1,
+      whirling: false,
       gesture: null,
       sinceGesture: 99,
       sinceDeath: null,
@@ -950,6 +1008,7 @@ export class Renderer {
       const form = formOf(hero.buffs);
       const figure = show(hero, (form?.form.model as ModelId | undefined) ?? hero.type, Math.PI / 2);
       this.ringUnder(figure, COLOURS.mine, HEROES[hero.type].radius + (form ? 30 : 12), 1);
+      figure.whirling = hero.holding !== null;
       this.tint(figure, hero.buffs.map((b) => UNDER[b.ability]).find((colour) => colour) ?? null);
       const { material } = figure.puppet;
       const hidden = hero.hiddenFor > 0;
@@ -976,7 +1035,7 @@ export class Renderer {
     }
     for (const guard of world.guards) {
       const figure = show(guard, guard.kind, 0);
-      this.tint(figure, null);
+      this.tint(figure, guard.mending ? UNDER.regrowth! : null);
       // Sinks away as its time runs out.
       figure.puppet.root.position.y = -Math.max(0, 1 - guard.leavesIn / 15) * figure.puppet.height;
     }
@@ -986,7 +1045,7 @@ export class Renderer {
       const hovered = monster.id === hoveredId;
       const { radius } = MONSTERS[monster.type];
       this.ringUnder(figure, hovered ? '#ffffff' : chasing ? COLOURS.chasing : COLOURS.foe, radius + 7, hovered ? 0.95 : 0.42);
-      this.tint(figure, monster.vulnerableFor > 0 ? '#6f2596' : monster.rootedFor > 0 ? '#1c7a70' : monster.slowedFor > 0 ? '#1f6f9c' : hovered ? '#5a2018' : null);
+      this.tint(figure, monster.vulnerableFor > 0 ? '#6f2596' : monster.rootedFor > 0 ? '#1c7a70' : monster.slowedFor > 0 ? '#0a2636' : monster.hamperedFor > 0 ? '#5a4326' : hovered ? '#5a2018' : null);
       this.showStars(figure, monster);
     }
     for (const [id, figure] of this.figures) {
@@ -1173,63 +1232,154 @@ export class Renderer {
       const { colour } = LOOKS[zone.ability];
       let shown = this.zones.get(zone.id);
       if (!shown) {
-        const group = new Group();
-        const area = new Mesh(DISC, see(colour, 0.03));
-        const edge = new Mesh(SHEET, see(colour, 0.38, this.signs));
-        for (const mesh of [area, edge]) mesh.scale.set(zone.radius, 1, zone.radius);
-        edge.scale.multiplyScalar(1.06);
-        edge.name = 'signs';
-        area.position.y = 2;
-        edge.position.y = 2.4;
-        group.add(area, edge);
-        let pieces: InstancedMesh | null = null;
-        if (look.pieces) {
-          pieces = new InstancedMesh(look.pieces, SHAFTS, 40);
-          pieces.frustumCulled = false;
-          pieces.castShadow = true;
-          group.add(pieces);
-        }
-        this.scene.add(group);
-        shown = { group, pieces, nextBolt: 0 };
+        shown = zone.strip ? this.layRoots(zone, zone.strip) : this.markZone(zone);
+        this.scene.add(shown.group);
         this.zones.set(zone.id, shown);
       }
       const hero = zone.follows ? heroes.find((h) => h.id === zone.heroId) : undefined;
       const at = hero ? this.drawnAt(hero, alpha) : zone;
       shown.group.position.set(at.x, 0, at.y);
-      shown.group.getObjectByName('signs')!.rotation.y = this.seconds * 0.5;
-      if (shown.pieces) placePieces(shown.pieces, look.motion!, zone.radius, tick + alpha);
-      if (look.bolts && this.seconds >= shown.nextBolt) {
+      const secondsLeft = ((zone.pulsesLeft - 1) * zone.ticksBetween + zone.nextPulseIn - alpha) / TICKS_PER_SECOND;
+      if (shown.roots) this.growRoots(shown, shown.roots, zone, secondsLeft);
+      if (shown.ball) this.crackle(shown, shown.ball, at, secondsLeft);
+      const signs = shown.group.getObjectByName('signs');
+      if (signs) signs.rotation.y = this.seconds * 0.5;
+      if (shown.pieces) placePieces(shown.pieces, shown.streaks, look.motion!, zone.radius, tick + alpha);
+      if (this.seconds < shown.nextBolt) continue;
+      if (look.bolts) {
         shown.nextBolt = this.seconds + 0.09;
-        this.throwBolt(at, zone.radius, look.bolts, colour);
+        this.throwBolt(at, zone.radius, colour);
+      }
+      if (zone.ability === 'storm') {
+        shown.nextBolt = this.seconds + 0.06;
+        const spot = this.somewhereIn(at, zone.radius, 1);
+        this.effects.burst(spot, '#5d5348', 5, 55, 0, 3);
+        this.effects.burst(spot, '#ffb35c', 5, 60, 0, 5);
+        if (scatter(this.seconds * 77) < 0.3) this.effects.wave(spot, '#ff9a3c', 34);
       }
     }
-    for (const [id, { group, pieces }] of this.zones) {
+    for (const [id, { group, pieces, streaks }] of this.zones) {
       if (zones.some((z) => z.id === id)) continue;
       this.scene.remove(group);
       pieces?.dispose();
+      streaks?.dispose();
       this.zones.delete(id);
     }
   }
 
-  /** One flash somewhere in an area: down from the sky, or across the ground. */
-  private throwBolt(centre: Point, radius: number, kind: 'sky' | 'ground', colour: string): void {
-    const n = this.seconds * 911;
-    const spot = (k: number): Point => {
-      const angle = scatter(n + k) * Math.PI * 2;
-      const away = radius * Math.sqrt(scatter(n + k + 0.5));
-      return { x: centre.x + Math.cos(angle) * away, y: centre.y + Math.sin(angle) * away };
+  /** A round area, with whatever goes on inside it. */
+  private markZone(zone: Zone): ShownZone {
+    const look = ZONE_LOOKS[zone.ability] ?? {};
+    const { colour } = LOOKS[zone.ability];
+    const { ball: orb }: Ability = ABILITIES[zone.ability];
+    const group = new Group();
+    const area = new Mesh(DISC, see(colour, 0.03));
+    const edge = new Mesh(SHEET, see(colour, 0.38, this.signs));
+    for (const mesh of [area, edge]) mesh.scale.set(zone.radius, 1, zone.radius);
+    edge.scale.multiplyScalar(1.06);
+    edge.name = 'signs';
+    area.position.y = 2;
+    edge.position.y = 2.4;
+    group.add(area, edge);
+    const several = (shape: BufferGeometry, material: Material) => {
+      const pieces = new InstancedMesh(shape, material, look.count ?? 40);
+      pieces.frustumCulled = false;
+      group.add(pieces);
+      return pieces;
     };
-    const to = spot(1);
-    if (kind === 'sky') {
-      this.effects.beam({ x: to.x - 30, y: to.y - 40, height: 330 }, { ...to, height: 0 }, colour, { wild: 16, thick: 0.8 });
-      this.effects.burst(to, '#c9f3ff', 5, 45, 0, 4);
-    } else {
-      this.effects.beam({ ...spot(2), height: 6 }, { ...to, height: 6 }, colour, { wild: 10, thick: 1 });
+    const pieces = look.pieces ? several(look.pieces, SHAFTS) : null;
+    if (pieces) pieces.castShadow = true;
+    const streaks = look.motion === 'fall' ? several(TRAIL, STREAK_LOOK) : null;
+    let ball: Mesh[] | undefined;
+    if (orb) {
+      ball = ([[0.4, '#cfeeff', 0.8], [0.68, '#3f9fe8', 0.3], [1, '#1f6fd0', 0.26], [1.3, '#1650a8', 0.1]] as const).map(([size, shade, opacity]) => {
+        const layer = new Mesh(ORB, see(shade, opacity));
+        layer.scale.setScalar(orb.size * size);
+        layer.userData.size = orb.size * size;
+        layer.position.y = BALL_HEIGHT;
+        group.add(layer);
+        return layer;
+      });
+    }
+    return { group, pieces, streaks, nextBolt: 0, born: this.seconds, ...(ball && { ball }) };
+  }
+
+  /** Swells into being, seethes, throws small arcs over its own skin, and shrinks away at the end. */
+  private crackle(shown: ShownZone, layers: Mesh[], at: Point, secondsLeft: number): void {
+    const size = Math.min(1, (this.seconds - shown.born) / 0.25) * Math.min(1, Math.max(0.05, secondsLeft / 0.8));
+    layers.forEach((layer, i) => {
+      const seethe = 1 + Math.sin(this.seconds * (17 + i * 6) + i * 2) * 0.05;
+      layer.scale.setScalar((layer.userData.size as number) * size * seethe);
+      layer.rotation.set(this.seconds * (1 + i), this.seconds * (2 - i), 0);
+    });
+    if (this.seconds < shown.nextBolt) return;
+    shown.nextBolt = this.seconds + 0.08;
+    const n = this.seconds * 611;
+    const outer = (layers[2]!.userData.size as number) * size * 1.05;
+    const onSkin = (k: number): Spot => {
+      const round = scatter(n + k) * Math.PI * 2;
+      const up = scatter(n + k + 0.5) * 2 - 1;
+      const wide = Math.sqrt(1 - up * up) * outer;
+      return { x: at.x + Math.cos(round) * wide, y: at.y + Math.sin(round) * wide, height: BALL_HEIGHT + up * outer };
+    };
+    this.effects.beam(onSkin(1), onSkin(2), '#bfe8ff', { wild: 9, thick: 0.8, life: 0.12 });
+    // And one that earths itself close by.
+    if (scatter(n) < 0.4) this.effects.beam(onSkin(3), { ...this.somewhereIn(at, outer * 2, 4), height: 1 }, '#6fc4ff', { wild: 8, thick: 0.7, life: 0.14 });
+  }
+
+  /** Roots over a strip of ground, on dark broken earth with a clear border. */
+  private layRoots(zone: Zone, { to, width }: NonNullable<Zone['strip']>): ShownZone {
+    const long = distance(zone, to);
+    const group = new Group();
+    group.rotation.y = -Math.atan2(to.y - zone.y, to.x - zone.x);
+    const vines = new Mesh(tangle(long, width), BARK);
+    vines.castShadow = true;
+    vines.receiveShadow = true;
+    const earth = new Mesh(STRIP, new MeshBasicMaterial({ color: '#1d120a', transparent: true, opacity: 0, depthWrite: false }));
+    const border = new Mesh(borderOf(long, width), see('#c98f45', 0));
+    earth.position.y = 1.4;
+    border.position.y = 2.2;
+    group.add(earth, border, vines);
+    earth.scale.set(long, 1, width);
+    return { group, pieces: null, streaks: null, nextBolt: 0, born: this.seconds, roots: { vines, earth, border, withered: false } };
+  }
+
+  /** They shoot out along the ground, stir while they last, and sink away all at once at the end. */
+  private growRoots(shown: ShownZone, roots: NonNullable<ShownZone['roots']>, zone: Zone, secondsLeft: number): void {
+    const { vines, earth, border } = roots;
+    const grown = 1 - (1 - Math.min(1, (this.seconds - shown.born) / 0.45)) ** 3;
+    const going = Math.min(1, Math.max(0, secondsLeft / 0.7));
+    vines.scale.set(Math.max(0.02, grown), Math.max(0.02, grown * (1 + Math.sin(this.seconds * 2.4) * 0.05)), 0.5 + grown * 0.5);
+    vines.position.y = -(1 - going) * 26;
+    earth.scale.x = distance(zone, zone.strip!.to) * grown;
+    earth.material.opacity = 0.55 * going * grown;
+    // The border blinks for the last two seconds.
+    const blink = secondsLeft < 2 ? 0.55 + 0.45 * Math.cos(secondsLeft * Math.PI * 4) : 1;
+    border.material.opacity = 0.5 * going * grown * blink;
+    if (secondsLeft > 0.7 || roots.withered) return;
+    roots.withered = true;
+    const { to } = zone.strip!;
+    for (let i = 0; i < 8; i++) {
+      this.effects.burst({ x: zone.x + (to.x - zone.x) * (i + 0.5) / 8, y: zone.y + (to.y - zone.y) * (i + 0.5) / 8 }, '#5a4228', 7, 45, i * 0.03, 6);
     }
   }
 
+  /** Somewhere in an area, different from one moment to the next and for each `k`. */
+  private somewhereIn(centre: Point, radius: number, k: number): Point {
+    const n = this.seconds * 911 + k;
+    const angle = scatter(n) * Math.PI * 2;
+    const away = radius * Math.sqrt(scatter(n + 0.5));
+    return { x: centre.x + Math.cos(angle) * away, y: centre.y + Math.sin(angle) * away };
+  }
+
+  /** One flash somewhere across the ground of an area. */
+  private throwBolt(centre: Point, radius: number, colour: string): void {
+    const [from, to] = [this.somewhereIn(centre, radius, 2), this.somewhereIn(centre, radius, 1)];
+    this.effects.beam({ ...from, height: 6 }, { ...to, height: 6 }, colour, { wild: 10, thick: 1 });
+  }
+
   private drawAim(world: World, aim: AimPreview | null, alpha: number): void {
-    const { reach, edge, area, strip } = this.aim;
+    const { reach, edge, area, strip, cone } = this.aim;
     const hero = aim && world.heroes.find((h) => h.id === aim.heroId);
     const lay = (mesh: Mesh, p: Point | null | undefined, radius: number, height: number) => {
       mesh.visible = !!p;
@@ -1246,6 +1396,14 @@ export class Renderer {
       strip.position.set(from.x, 2.6, from.y);
       strip.rotation.y = -Math.atan2(aim.at.y - from.y, aim.at.x - from.x);
       strip.scale.set(distance(from, aim.at), 1, aim.strip);
+    }
+    cone.visible = !!(hero && aim.cone && aim.at);
+    if (hero && aim.cone && aim.at) {
+      const from = this.drawnAt(hero, alpha);
+      cone.geometry = wedge(aim.cone);
+      cone.position.set(from.x, 2.7, from.y);
+      cone.rotation.y = -Math.atan2(aim.at.y - from.y, aim.at.x - from.x);
+      cone.scale.set(aim.range ?? 0, 1, aim.range ?? 0);
     }
   }
 
@@ -1437,6 +1595,40 @@ export class Renderer {
 
 const TRAIL = flat(new CircleGeometry(1, 3)).scale(34, 1, 1.4).translate(-44, 0, 0);
 const TRAIL_LOOK = see('#fff6d8', 0.25);
+/** For the burning arrows of a storm. */
+const STREAK_LOOK = see('#ff8a30', 0.55);
+const ORB = new IcosahedronGeometry(1, 4);
+/** Height of the middle of a ball of lightning. */
+const BALL_HEIGHT = 38;
+const BARK = new MeshStandardMaterial({ vertexColors: true, roughness: 1, emissive: '#0c0703' });
+
+const WEDGES = new Map<number, BufferGeometry>();
+/** A slice of a disc facing along x. */
+function wedge(degrees: number): BufferGeometry {
+  const angle = (degrees * Math.PI) / 180;
+  const shape = WEDGES.get(degrees) ?? flat(new CircleGeometry(1, 40, -angle / 2, angle));
+  WEDGES.set(degrees, shape);
+  return shape;
+}
+
+const BORDERS = new Map<string, BufferGeometry>();
+/** A thin frame round a strip that runs from the origin along x. */
+function borderOf(long: number, width: number): BufferGeometry {
+  const key = `${Math.round(long)} ${width}`;
+  const line = 2.6;
+  const shape =
+    BORDERS.get(key) ??
+    flat(
+      mergeGeometries([
+        new PlaneGeometry(long, line).translate(long / 2, width / 2, 0),
+        new PlaneGeometry(long, line).translate(long / 2, -width / 2, 0),
+        new PlaneGeometry(line, width).translate(0, 0, 0),
+        new PlaneGeometry(line, width).translate(long, 0, 0),
+      ]),
+    );
+  BORDERS.set(key, shape);
+  return shape;
+}
 
 const pick = ({ x, y }: Point): Point => ({ x, y });
 
@@ -1449,18 +1641,26 @@ const SLASHES: Partial<Record<Fighting, number>> = { sword: 58, axe: 76, daggers
 const fightingOf = ({ model }: Puppet): Fighting => (model.body === 'upright' ? model.fighting : 'claws');
 
 /** Sets out the bits and pieces that fill a lasting area. */
-function placePieces(pieces: InstancedMesh, motion: 'fall' | 'circle' | 'grow', radius: number, tick: number): void {
+function placePieces(pieces: InstancedMesh, streaks: InstancedMesh | null, motion: 'fall' | 'circle' | 'grow', radius: number, tick: number): void {
   const place = new Object3D();
   for (let i = 0; i < pieces.count; i++) {
     if (motion === 'fall') {
       // Each falls, sticks for a moment, then falls somewhere else.
-      const time = tick / 13 + i / pieces.count;
+      const time = tick / 16 + i / pieces.count;
       const n = i * 7 + Math.floor(time) * 131;
       const away = radius * Math.sqrt(scatter(n));
       const angle = scatter(n + 0.5) * Math.PI * 2;
-      const height = Math.max(0, 1 - (time % 1) * 1.6) * 300 + 3;
-      place.position.set(Math.cos(angle) * away - height * 0.2, height, Math.sin(angle) * away);
-      place.rotation.set(0, 0, -Math.PI / 2 + 0.2);
+      const height = Math.max(0, 1 - (time % 1) * 2.4) * 380;
+      place.position.set(Math.cos(angle) * away - height * 0.24, height + 3, Math.sin(angle) * away);
+      place.rotation.set(0, 0, -Math.PI / 2 + 0.24);
+      place.scale.setScalar(1.15);
+      if (streaks) {
+        place.updateMatrix();
+        const matrix = place.matrix.clone();
+        if (height === 0) matrix.makeScale(0, 0, 0);
+        else matrix.scale(new Vector3(2.4, 1, 2));
+        streaks.setMatrixAt(i, matrix);
+      }
     } else if (motion === 'circle') {
       const away = radius * (0.35 + 0.65 * scatter(i));
       const angle = scatter(i + 50) * Math.PI * 2 + tick * (0.34 - (away / radius) * 0.12);
@@ -1478,6 +1678,7 @@ function placePieces(pieces: InstancedMesh, motion: 'fall' | 'circle' | 'grow', 
     pieces.setMatrixAt(i, place.matrix);
   }
   pieces.instanceMatrix.needsUpdate = true;
+  if (streaks) streaks.instanceMatrix.needsUpdate = true;
 }
 
 /** What wet stone and metal reflect: cloud lit from behind by the moon, above black trees. */

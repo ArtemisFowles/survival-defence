@@ -75,6 +75,11 @@ export class Input {
     return { dx, dy };
   }
 
+  /** Whether the key of an ability is down at the moment. */
+  isHeld(slot: number): boolean {
+    return this.held.has(ABILITY_KEYS[slot]!.toLowerCase());
+  }
+
   /** The slot being aimed for one of the two, if any. */
   aimedSlot(who: Caster): number | null {
     return this.aim !== null && this.aim !== 'attack' && this.aim.who === who ? this.aim.slot : null;
@@ -145,7 +150,10 @@ export class Input {
     const slot = ABILITY_KEYS.indexOf(key.toUpperCase());
     if (slot >= 0) {
       if (e.shiftKey) hooks.send({ type: 'learn', heroId, slot });
-      else this.pressAbility(hooks.activeCaster(), slot);
+      else {
+        this.held.add(key);
+        this.pressAbility(hooks.activeCaster(), slot);
+      }
       return;
     }
     if (/^[1-6]$/.test(key)) {

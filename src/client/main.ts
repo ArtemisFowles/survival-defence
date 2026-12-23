@@ -76,6 +76,8 @@ let hintUntil = 0;
 /** The direction last sent to the rules. */
 let steered = { dx: 0, dy: 0 };
 let chosenCaster: Caster = 'hero';
+/** The ability button last clicked, which keeps a held ability going without its key. */
+let clickedSlot: number | null = null;
 let unspent = 0;
 let lastFrame = performance.now();
 
@@ -125,7 +127,12 @@ const input = new Input(canvas, {
 
 const abilityBar = new AbilityBar(
   element('abilities'),
-  (slot) => input.pressAbility('hero', slot),
+  (slot) => {
+    // With the mouse, one click starts a held ability and another ends it.
+    if (myHero().holding?.slot === slot) return send({ type: 'letGo', heroId: HERO_ID });
+    clickedSlot = slot;
+    input.pressAbility('hero', slot);
+  },
   (slot) => send({ type: 'learn', heroId: HERO_ID, slot }),
 );
 const attributePanel = new AttributePanel(element('attributes'));
@@ -253,6 +260,14 @@ function sendSteering(): void {
   send({ type: 'steer', heroId: HERO_ID, dx, dy });
 }
 
+/** Ends a held ability once its key is up. */
+function sendLetGo(): void {
+  const { holding } = myHero();
+  if (!holding) return;
+  if (input.isHeld(holding.slot)) clickedSlot = null;
+  else if (clickedSlot !== holding.slot) send({ type: 'letGo', heroId: HERO_ID });
+}
+
 function showHint(text: string): void {
   setText(ui.hint, text);
   hintUntil = performance.now() + 1500;
@@ -269,9 +284,9 @@ function aimPreview(): AimPreview | null {
   const found = slot === null ? undefined : abilityIn(myHero(), slot);
   if (!found || myHero().respawnIn > 0) return null;
   const { ability } = found;
-  const { castRange = 0, radius = 26, line } = ability;
-  // Lines and dashes only take the direction, so this shows where they really end.
-  return { heroId: HERO_ID, range: castRange, radius: line ? 0 : radius, at: at && castPoint(world, myHero(), ability, at), strip: line?.width };
+  const { castRange = 0, radius = 26, line, cone } = ability;
+  // Lines, cones and dashes only take the direction, so this shows where they really end.
+  return { heroId: HERO_ID, range: castRange, radius: line || cone ? 0 : radius, at: at && castPoint(world, myHero(), ability, at), strip: line?.width, cone: cone?.degrees };
 }
 
 function myHero() {
@@ -285,6 +300,7 @@ function frame(now: number): void {
   while (unspent >= TICK_SECONDS) {
     unspent -= TICK_SECONDS;
     sendSteering();
+    sendLetGo();
     renderer.beforeTick(world);
     const events = step(world, waiting);
     waiting = [];
@@ -305,7 +321,7 @@ function draw(dt: number): void {
 
 function updateText(): void {
   const hero = myHero();
-  const { health, mana } = heroStats(hero);
+  const { health, mana, fury } = heroStats(hero);
   const needed = experienceForNextLevel(hero.level);
   setText(ui.lives, String(world.lives));
   setText(ui.wave, `${world.wave} of ${world.waves.length}`);
@@ -315,7 +331,8 @@ function updateText(): void {
   setText(ui.time, clock());
   const shield = hero.shield > 0 ? ` + ${hero.shield} shield` : '';
   setText(ui.healthText, `HP ${Math.ceil(hero.health)} / ${health}${shield}`);
-  setText(ui.manaText, `MP ${Math.floor(hero.mana)} / ${mana}`);
+  setText(ui.manaText, `${fury ? 'Fury' : 'MP'} ${Math.floor(hero.mana)} / ${mana}`);
+  ui.manaFill.classList.toggle('fury', fury !== undefined);
   ui.manaFill.style.transform = `scaleX(${hero.mana / mana})`;
   const active = activeCaster();
   abilityBar.update(hero, input.aimedSlot('hero'));

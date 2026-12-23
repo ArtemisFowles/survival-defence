@@ -51,7 +51,9 @@ function readyToStrike(
 export function heroFights(world: World, hero: Hero, target: Monster, events: GameEvent[]): void {
   const stats = heroStats(hero);
   if (!readyToStrike(world, hero, stats, target, monsterStats(target), events)) return;
-  const damage = stats.damage + hero.ambush;
+  const gap = distance(hero, target) - stats.radius - MONSTERS[target.type].radius;
+  const far = 1 + stats.farDamage * Math.min(1, Math.max(0, gap / stats.attackRange));
+  const damage = Math.round((stats.damage + hero.ambush) * far);
   reveal(hero);
   if (stats.arrowSpeed) {
     const { x, y } = hero;
@@ -157,14 +159,22 @@ export function updateArrows(world: World, events: GameEvent[]): void {
   });
 }
 
+/** Does nothing for heroes that use mana. */
+export function gainFury(hero: Hero, amount: number): void {
+  const { fury } = heroStats(hero);
+  if (fury && hero.respawnIn === 0) hero.mana = Math.min(fury.most, hero.mana + amount);
+}
+
 /** A hero's own attack reaching a monster, with whatever its items and abilities add to that. */
 function landHit(world: World, hero: Hero, target: Monster, damage: number, events: GameEvent[]): void {
   const active = activeOnHit(hero);
   const { leech = 0, slow, lightning, vulnerable }: OnHit = (active && itemOf(active).onHit) || {};
   const dealt = hurtMonster(world, hero, target, damage, events);
+  const stats = heroStats(hero);
+  gainFury(hero, stats.fury?.perAttack ?? 0);
   const { streak } = hero;
   hero.streak = { targetId: target.id, blows: streak.targetId === target.id ? streak.blows + 1 : 1 };
-  const { health, lifeSteal, abilityPower, cleave } = heroStats(hero);
+  const { health, lifeSteal, abilityPower, cleave } = stats;
   if (hero.respawnIn === 0) hero.health = Math.min(health, hero.health + dealt * (lifeSteal + leech));
 
   if (cleave > 0) {
@@ -197,7 +207,7 @@ function landHit(world: World, hero: Hero, target: Monster, damage: number, even
 
 /**
  * All damage to monsters comes through here. It provokes them against whoever struck
- * the blow, and pays `hero` for a kill. Returns how much was dealt.
+ * the blow, unless that is nobody they could blame, and pays `hero` for a kill. Returns how much was dealt.
  */
 export function hurtMonster(
   world: World,
@@ -205,14 +215,14 @@ export function hurtMonster(
   monster: Monster,
   damage: number,
   events: GameEvent[],
-  striker: Hero | Guard = hero,
+  striker: Hero | Guard | null = hero,
 ): number {
   if (monster.health <= 0) return 0;
   if (monster.vulnerableFor > 0) damage = Math.round(damage * monster.vulnerableTo);
   monster.health = Math.max(0, monster.health - damage);
   events.push({ type: 'hurt', targetId: monster.id, damage });
   if (monster.health > 0) {
-    provoke(monster, striker);
+    if (striker) provoke(monster, striker);
     return damage;
   }
   world.kills++;
@@ -249,6 +259,7 @@ function hurtHero(world: World, hero: Hero, damage: number, events: GameEvent[])
   hero.shield = 0;
   hero.shieldFor = 0;
   hero.buffs = [];
+  hero.holding = null;
   hero.dash = null;
   hero.flow = { casts: 0, ticksLeft: 0 };
   reveal(hero);
@@ -267,9 +278,9 @@ export function gainExperience(hero: Hero, amount: number, events: GameEvent[]):
   }
 }
 
-/** Full health and mana, on a new level or on returning from death. */
+/** Full health and mana, on a new level or on returning from death. Fury has to be earned. */
 export function refill(hero: Hero): void {
-  const { health, mana } = heroStats(hero);
+  const { health, mana, fury } = heroStats(hero);
   hero.health = health;
-  hero.mana = mana;
+  if (!fury) hero.mana = mana;
 }

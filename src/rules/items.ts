@@ -99,11 +99,12 @@ export function useItem(hero: Hero, slot: number): void {
   if (held && itemOf(held.id).onHit) hero.chosenOnHit = held.id;
   const potion = held && itemOf(held.id).potion;
   if (!potion) return;
-  const { health, mana } = heroStats(hero);
-  const wasted = (!potion.health || hero.health >= health) && (!potion.mana || hero.mana >= mana);
+  const { health, mana, fury } = heroStats(hero);
+  const extraMana = fury ? 0 : (potion.mana ?? 0);
+  const wasted = (!potion.health || hero.health >= health) && (!extraMana || hero.mana >= mana);
   if (wasted) return;
   hero.health = Math.min(health, hero.health + (potion.health ?? 0));
-  hero.mana = Math.min(mana, hero.mana + (potion.mana ?? 0));
+  hero.mana = Math.min(mana, hero.mana + extraMana);
   takeOne(hero, slot);
 }
 
