@@ -1,3 +1,4 @@
+import { makeFrame } from './frame';
 import { HELPER } from '../data/helper';
 import { ITEM_SLOTS } from '../data/items';
 import { experienceForNextLevel } from '../data/levelling';
@@ -153,6 +154,7 @@ function showReady(): void {
 }
 
 buildHeroChoice(element('heroes'), (canvas, type) => gettingReady.push(() => renderer.portrait(canvas, type)), startGame);
+gettingReady.push(() => makeFrame(document.querySelector('footer')!));
 // Drawn once behind the choice screen, which gets everything else ready.
 gettingReady.push(() => draw(0), ...MODEL_IDS.filter((id) => !(id in HEROES) && id !== 'helper').map((id) => () => prepare(id, 'plain')));
 jobs = gettingReady.length;
@@ -290,8 +292,8 @@ function updateText(): void {
   setText(ui.gold, String(hero.gold));
   setText(ui.time, clock());
   const shield = hero.shield > 0 ? ` + ${hero.shield} shield` : '';
-  setText(ui.healthText, `${Math.ceil(hero.health)} / ${health}${shield}`);
-  setText(ui.manaText, `${Math.floor(hero.mana)} / ${mana} mana`);
+  setText(ui.healthText, `HP ${Math.ceil(hero.health)} / ${health}${shield}`);
+  setText(ui.manaText, `MP ${Math.floor(hero.mana)} / ${mana}`);
   ui.manaFill.style.transform = `scaleX(${hero.mana / mana})`;
   const active = activeCaster();
   abilityBar.update(hero, input.aimedSlot('hero'));

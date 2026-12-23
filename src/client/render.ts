@@ -26,11 +26,9 @@ import {
   AdditiveBlending,
   CanvasTexture,
   EquirectangularReflectionMapping,
-  HalfFloatType,
   MeshStandardMaterial,
   PMREMGenerator,
   SRGBColorSpace,
-  WebGLRenderTarget,
   type Texture,
   Scene,
   Vector2,
@@ -38,7 +36,6 @@ import {
   WebGLRenderer,
 } from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -51,12 +48,15 @@ import { DASH_TICKS } from '../rules/abilities';
 import { distance } from '../rules/geometry';
 import { guardStats, heroStats, monsterStats } from '../rules/stats';
 import { routeOfWave } from '../rules/step';
-import { goalOf, type GameEvent, type Monster, type Unit, type World } from '../rules/world';
+import { goalOf, TICKS_PER_SECOND, type GameEvent, type Monster, type Unit, type World } from '../rules/world';
+import { AIM, archery, ARROW_LONG, REST } from './scene/archery';
 import { Effects, HALO_LINE, type Spot } from './scene/effects';
 import { buildGround, type Ground } from './scene/ground';
 import { Lamps } from './scene/lamps';
+import { canvasFor, FilmPass, ShadePass } from './scene/lens';
 import { clock } from './scene/materials';
-import { makePuppet, type Fighting, type ModelId, type Puppet } from './scene/models';
+import { Mirror, UNMIRRORED } from './scene/mirror';
+import { makePuppet, type Fighting, type ModelId, type Puppet, type Upright } from './scene/models';
 import { GESTURE_SECONDS, pose, type Gesture, type Motion } from './scene/poses';
 import { scatter } from './scene/scatter';
 import type { UprightJoint } from './scene/skeletons';
@@ -69,13 +69,13 @@ import { ball, cone, box, join, tube } from './scene/shapes';
 
 const COLOURS = {
   sky: '#0b1217',
-  text: '#fffbe8',
+  text: '#f4ecd6',
   shield: '#a9dcff',
   frost: '#9fdcf5',
   aim: '#ffe28a',
-  chasing: '#ff4a38',
-  mine: '#4aa8ff',
-  foe: '#b59a7c',
+  chasing: '#e8b878',
+  mine: '#6fb0ee',
+  foe: '#a89a84',
   good: '#74d680',
   bad: '#ff6b57',
   gold: '#ffd766',
@@ -123,12 +123,21 @@ const LANDING = GESTURE_SECONDS.slam * 0.35;
 const WIND_UP_TICKS = 9;
 const ARROW_HEIGHT = 40;
 
+type Tones = readonly [light: string, main: string, deep: string];
+/** Dried blood, moss and old brass. */
+const BARS = {
+  foe: ['#a8503c', '#7f2a20', '#4c1511'],
+  hero: ['#8d9a5c', '#5f6e35', '#36411d'],
+  friend: ['#b3a06a', '#85713f', '#4d4022'],
+} as const satisfies Record<string, Tones>;
+
 /** From the finest drawing to the plainest. */
 const QUALITY = [
-  { sharpness: 2, bloom: true, shadows: true },
-  { sharpness: 1.25, bloom: true, shadows: true },
-  { sharpness: 1, bloom: false, shadows: true },
-  { sharpness: 0.75, bloom: false, shadows: false },
+  { sharpness: 2, mirror: true, shade: true, bloom: true, shadows: true },
+  { sharpness: 1.4, mirror: true, shade: true, bloom: true, shadows: true },
+  { sharpness: 1.1, mirror: false, shade: true, bloom: true, shadows: true },
+  { sharpness: 1, mirror: false, shade: false, bloom: false, shadows: true },
+  { sharpness: 0.75, mirror: false, shade: false, bloom: false, shadows: false },
 ];
 
 export interface AimPreview {
@@ -159,6 +168,9 @@ interface Figure extends Omit<Motion, 'time'> {
   /** In mid leap, with its shadow left on the ground. */
   airborne?: boolean;
   bow?: { string: Line; arrow: Mesh };
+  /** What the drawing hand should be doing by the time of the next shot. */
+  reload: number;
+  leisure: number;
 }
 
 interface Words extends Point {
@@ -189,13 +201,12 @@ const DASHES = flat(
 );
 /** Its point is at the origin, facing along x. */
 const ARROW = join(
-  tube(0.8, 0.8, 26, '#c98d57', [-15, 0, 0], [0, 0, Math.PI / 2], 5),
-  cone(2.2, 6, '#eef3f6', [-2, 0, 0], [0, 0, -Math.PI / 2], 4),
-  box([7, 4.6, 0.6], '#fff6e0', [-26, 0, 0]),
-  box([7, 0.6, 4.6], '#fff6e0', [-26, 0, 0]),
+  tube(0.48, 0.48, 26, '#8a6a47', [-15.5, 0, 0], [0, 0, Math.PI / 2], 6),
+  cone(1.5, 4.6, '#b9c1c7', [-2, 0, 0], [0, 0, -Math.PI / 2], 4),
+  ...[0, 1, 2].map((i) => box([6, 2.1, 0.25], i ? '#8b8168' : '#7c2b22', [-25.4, Math.cos(i * 2.094) * 1.3, Math.sin(i * 2.094) * 1.3], [i * 2.094, 0, 0])),
 );
 /** Colours shine this much brighter than anything lit, so that they glow. */
-const GLOW = 1.8;
+const GLOW = 1.3;
 
 const see = (color: string, opacity: number, map: Texture | null = null) =>
   new MeshBasicMaterial({
@@ -249,11 +260,13 @@ export class Renderer {
   private readonly pen: CanvasRenderingContext2D;
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(LENS, 1, 100, 5000);
-  private readonly sun = new DirectionalLight('#c4cdd2', 3.9);
+  private readonly sun = new DirectionalLight('#c3ccd6', 3.6);
   private readonly lamps = new Lamps(8);
   private readonly effects = new Effects(this.lamps);
   private readonly rain = new Rain();
   private readonly composer: EffectComposer;
+  private readonly mirror = new Mirror();
+  private readonly shade = new ShadePass(this.camera);
   private readonly bloom = new UnrealBloomPass(new Vector2(256, 256), 0.3, 0.45, 1);
   private readonly halo = halo();
   private readonly signs = runes(6);
@@ -268,7 +281,7 @@ export class Renderer {
   /** The dead, until they are gone from sight. */
   private fallen: { figure: Figure; lies: number }[] = [];
   private readonly helper: Figure;
-  private arrows = new Map<number, { mesh: Mesh; total: number }>();
+  private arrows = new Map<number, { mesh: Mesh; total: number; born: number; from: Vector3 | null }>();
   private zones = new Map<number, { group: Group; pieces: InstancedMesh | null; nextBolt: number }>();
   private words: Words[] = [];
   private readonly aim = {
@@ -295,17 +308,20 @@ export class Renderer {
     this.gl.shadowMap.enabled = true;
     this.gl.shadowMap.type = PCFShadowMap;
     const { scene, sun } = this;
+    this.camera.layers.enable(UNMIRRORED);
+    this.rain.lines.layers.set(UNMIRRORED);
     scene.background = new Color(COLOURS.sky);
     scene.fog = new Fog(COLOURS.sky, 900, 1900);
     this.gl.toneMapping = ACESFilmicToneMapping;
     this.gl.toneMappingExposure = 1.5;
     scene.environment = nightSky(this.gl);
-    scene.add(new HemisphereLight('#98a39f', '#4a4030', 1.45), sun, sun.target, this.effects.group, this.lamps.group, this.rain.lines);
+    scene.add(new HemisphereLight('#8f9ca6', '#4d4334', 1.7), sun, sun.target, this.effects.group, this.lamps.group, this.rain.lines);
     // More than one sample smooths edges, which drawing to a texture would otherwise lose.
-    this.composer = new EffectComposer(this.gl, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }));
+    this.composer = new EffectComposer(this.gl, canvasFor());
     this.composer.addPass(new RenderPass(scene, this.camera));
+    this.composer.addPass(this.shade);
     this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
+    this.composer.addPass(new FilmPass());
     sun.castShadow = true;
     sun.shadow.mapSize.set(4096, 4096);
     Object.assign(sun.shadow.camera, { left: -820, right: 820, top: 820, bottom: -820, near: 100, far: 2400 });
@@ -496,6 +512,7 @@ export class Renderer {
     if (!figure) return;
     figure.sinceAttack = 0;
     figure.windUp = 0;
+    figure.reload = 0;
     figure.leftHand = !figure.leftHand;
     const reach = SLASHES[fightingOf(figure.puppet)];
     if (reach) {
@@ -512,7 +529,7 @@ export class Renderer {
     const figure = this.figures.get(heroId);
     const { act, colour } = LOOKS[id];
     if (figure) {
-      if (act === 'shoot') Object.assign(figure, { sinceAttack: 0, windUp: 0 });
+      if (act === 'shoot') Object.assign(figure, { sinceAttack: 0, windUp: 0, reload: 0 });
       else Object.assign(figure, { gesture: act, sinceGesture: 0 });
       if (distance(from, at) > 1) this.facing.set(heroId, Math.atan2(at.y - from.y, at.x - from.x));
     }
@@ -609,8 +626,11 @@ export class Renderer {
     this.lamps.update(hero, this.seconds, dt);
     this.rain.follow(hero);
     clock.value = this.seconds;
-    if (QUALITY[this.level]!.bloom) this.composer.render();
-    else this.gl.render(this.scene, this.camera);
+    const { bloom, shade, mirror } = QUALITY[this.level]!;
+    this.bloom.enabled = bloom;
+    this.shade.enabled = shade;
+    this.mirror.draw(this.gl, this.scene, this.camera, mirror);
+    this.composer.render();
     this.drawOverlay(world, alpha, dt);
     this.watchSpeed();
   }
@@ -685,6 +705,8 @@ export class Renderer {
       leftHand: false,
       windUp: 0,
       aiming: 0,
+      reload: 1,
+      leisure: 1,
       gesture: null,
       sinceGesture: 99,
       sinceDeath: null,
@@ -696,8 +718,10 @@ export class Renderer {
       const string = new Line(shape, new LineBasicMaterial({ color: '#fdf6e3' }));
       string.frustumCulled = false;
       const arrow = new Mesh(ARROW, SHAFTS);
-      arrow.rotation.z = -Math.PI / 2;
-      (puppet.joints as Record<UprightJoint, Object3D>).toolL.add(string, arrow);
+      arrow.castShadow = true;
+      const joints = puppet.joints as Record<UprightJoint, Object3D>;
+      joints.toolL.add(string);
+      joints.torso.add(arrow);
       figure.bow = { string, arrow };
     }
     return figure;
@@ -722,7 +746,7 @@ export class Renderer {
     const show = (unit: Unit, model: ModelId, facing: number): Figure => {
       present.add(unit.id);
       const figure = this.figureFor(unit, model, facing);
-      this.getReady(figure, unit, alpha, dt);
+      this.getReady(figure, unit, alpha, dt, figure.bow !== undefined && world.monsters.some((m) => distance(m, unit) < HEROES.longshot.attackRange * 1.25));
       this.moveFigure(figure, this.drawnAt(unit, alpha), dt, this.facing.get(unit.id) ?? facing);
       return figure;
     };
@@ -766,7 +790,7 @@ export class Renderer {
       const chasing = monster.mood.type === 'chase';
       const hovered = monster.id === hoveredId;
       const { radius } = MONSTERS[monster.type];
-      this.ringUnder(figure, hovered ? '#ffffff' : chasing ? COLOURS.chasing : COLOURS.foe, radius + 7, hovered ? 0.95 : 0.5);
+      this.ringUnder(figure, hovered ? '#ffffff' : chasing ? COLOURS.chasing : COLOURS.foe, radius + 7, hovered ? 0.95 : 0.42);
       this.tint(figure, monster.vulnerableFor > 0 ? '#6f2596' : monster.slowedFor > 0 ? '#1f6f9c' : hovered ? '#5a2018' : null);
       this.showStars(figure, monster);
     }
@@ -778,7 +802,7 @@ export class Renderer {
   }
 
   /** Raises a weapon as the next attack comes near, and lowers it again if none comes. */
-  private getReady(figure: Figure, unit: Unit, alpha: number, dt: number): void {
+  private getReady(figure: Figure, unit: Unit, alpha: number, dt: number, wary: boolean): void {
     const fighting = figure.sinceAttack < 2;
     const left = unit.cooldown - alpha;
     if (fighting && unit.cooldown > 0 && left < WIND_UP_TICKS) {
@@ -786,8 +810,13 @@ export class Renderer {
     } else {
       figure.windUp *= Math.max(0, 1 - dt * 8);
     }
-    const ready = figure.sinceAttack < 1.3 ? 1 : 0;
-    figure.aiming += (ready - figure.aiming) * Math.min(1, dt * (ready ? 30 : 6));
+    const ready = wary || figure.sinceAttack < 1.3 ? 1 : 0;
+    figure.aiming += (ready - figure.aiming) * Math.min(1, dt * (figure.sinceAttack < 0.3 ? 30 : 7));
+    if (!figure.bow || dt === 0) return;
+    // The next arrow is on the string just as the next shot falls due.
+    const time = Math.max(0, left) / TICKS_PER_SECOND;
+    if (figure.reload < 0.02) figure.leisure = Math.min(1, Math.max(0, (time - 0.25) / 0.35));
+    figure.reload = Math.min(1, figure.reload + dt * Math.min(1 / 0.28, Math.max((1 - figure.reload) / Math.max(time, dt), 1 / 1.1)));
   }
 
   /** Puts a figure somewhere, stepping its legs by how far it has come. */
@@ -811,16 +840,30 @@ export class Renderer {
     if (figure.bow) this.bendBow(figure, figure.bow);
   }
 
-  private bendBow(figure: Figure, { string, arrow }: NonNullable<Figure['bow']>): void {
-    const drawn = figure.sinceAttack < 0.12 ? 0 : figure.windUp * figure.aiming;
-    const middle = 9.4 + drawn * 12;
+  private bendBow({ puppet, reload, leisure, aiming }: Figure, { string, arrow }: NonNullable<Figure['bow']>): void {
+    const { hand, arrow: way, string: middle } = archery((puppet.model as Upright).build, reload, leisure);
     const points = string.geometry.getAttribute('position') as BufferAttribute;
     points.setXYZ(0, 0, 7.6, -22.8);
-    points.setXYZ(1, 0, middle, 0);
+    points.setXYZ(1, 0, 9.4 + (middle - 9.4) * aiming, -REST * aiming * Math.min(1, Math.max(0, (middle - 9.4) / 4)));
     points.setXYZ(2, 0, 7.6, 22.8);
     points.needsUpdate = true;
-    arrow.visible = drawn > 0.1;
-    arrow.position.y = middle - 29;
+    arrow.visible = way !== null && aiming > 0.6;
+    if (way) {
+      arrow.position.copy(hand).addScaledVector(way, ARROW_LONG);
+      arrow.quaternion.setFromUnitVectors(new Vector3(1, 0, 0), way);
+    }
+  }
+
+  /** Where a figure's shots leave it: the bow, the casting hand or the jaws. */
+  private muzzleOf(figure: Figure | undefined): Vector3 | null {
+    if (!figure) return null;
+    const { puppet } = figure;
+    puppet.root.updateMatrixWorld(true);
+    if (puppet.model.body !== 'upright') return (puppet.joints as Record<'head', Object3D>).head.getWorldPosition(new Vector3());
+    const joints = puppet.joints as Record<UprightJoint, Object3D>;
+    if (!figure.bow) return joints.toolR.getWorldPosition(new Vector3());
+    const { back, shoulder, arm, fore } = puppet.model.build;
+    return joints.torso.localToWorld(new Vector3(0, back, -shoulder).addScaledVector(AIM, arm + fore + 22).setY(back + REST));
   }
 
   private ringUnder(figure: Figure, colour: string, radius: number, opacity: number): void {
@@ -833,7 +876,7 @@ export class Renderer {
       figure.ring.scale.set(size, 1, size);
     }
     figure.ring.visible = opacity > 0;
-    figure.ring.material.color.set(colour).multiplyScalar(colour === COLOURS.foe ? 0.45 : colour === COLOURS.chasing ? 0.7 : GLOW);
+    figure.ring.material.color.set(colour).multiplyScalar(colour === COLOURS.foe ? 0.5 : colour === COLOURS.chasing ? 0.85 : 1.5);
     figure.ring.material.opacity = opacity;
   }
 
@@ -898,7 +941,8 @@ export class Renderer {
         }
         mesh.add(trail);
         this.scene.add(mesh);
-        shown = { mesh, total: Math.max(1, left) };
+        const shooter = 'heroId' in arrow ? arrow.heroId : arrow.monsterId;
+        shown = { mesh, total: Math.max(1, left), born: this.seconds, from: this.muzzleOf(this.figures.get(shooter)) };
         this.arrows.set(arrow.id, shown);
       }
       this.fly(shown, arrow, at, left, target);
@@ -911,10 +955,16 @@ export class Renderer {
   }
 
   /** An arrow rises a little and drops again on its way. */
-  private fly({ mesh, total }: { mesh: Mesh; total: number }, arrow: Point & { id: number }, at: Point, left: number, target?: Point): void {
+  private fly({ mesh, total, born, from: start }: { mesh: Mesh; total: number; born: number; from: Vector3 | null }, arrow: Point & { id: number }, at: Point, left: number, target?: Point): void {
     const along = 1 - Math.min(1, left / total);
     const rise = total * 0.07;
     mesh.position.set(at.x, ARROW_HEIGHT - along * 14 + Math.sin(along * Math.PI) * rise, at.y);
+    // The rules send it from the middle of the shooter, but it is seen to leave the bow or hand.
+    if (start) {
+      const late = Math.max(0, 1 - (this.seconds - born) / 0.22);
+      if (late === 1) mesh.position.copy(start);
+      else mesh.position.lerp(start, late * late * Math.max(0, 1 - along * 1.6));
+    }
     const was = this.previous.get(arrow.id);
     const to = target ?? arrow;
     const from = target ? at : (was ?? at);
@@ -1013,17 +1063,17 @@ export class Renderer {
   }
 
   private drawOverlay(world: World, alpha: number, dt: number): void {
-    const bar = (u: Unit, halfWidth: number, fraction: number, colour: string) => {
+    const bar = (u: Unit, halfWidth: number, fraction: number, look: keyof typeof BARS, hunting = false) => {
       const height = this.figures.get(u.id)?.puppet.height ?? 60;
-      this.drawBar(this.onScreen(this.drawnAt(u, alpha), height + 14), halfWidth * this.zoom, fraction, colour);
+      this.drawBar(this.onScreen(this.drawnAt(u, alpha), height + 14), halfWidth * this.zoom, fraction, BARS[look], hunting);
     };
     for (const m of world.monsters) {
       const stats = monsterStats(m);
-      if (m.health < stats.health) bar(m, stats.radius, m.health / stats.health, COLOURS.bad);
+      if (m.health < stats.health) bar(m, stats.radius, m.health / stats.health, 'foe', m.mood.type === 'chase');
     }
-    for (const g of world.guards) bar(g, SUMMONS[g.kind].radius + 4, g.health / guardStats(g).health, COLOURS.good);
+    for (const g of world.guards) bar(g, SUMMONS[g.kind].radius + 4, g.health / guardStats(g).health, 'friend');
     for (const h of world.heroes) {
-      if (h.respawnIn === 0) bar(h, HEROES[h.type].radius + 8, h.health / heroStats(h).health, COLOURS.good);
+      if (h.respawnIn === 0) bar(h, HEROES[h.type].radius + 8, h.health / heroStats(h).health, 'hero');
     }
     for (const w of this.words) w.age += dt;
     this.words = this.words.filter((w) => w.age < w.life);
@@ -1040,27 +1090,71 @@ export class Renderer {
 
   private write(text: string, x: number, y: number, size: number, colour: string, opacity: number): void {
     const { pen } = this;
+    pen.save();
     pen.globalAlpha = opacity;
-    pen.font = `600 ${size * 1.15}px Cinzel, serif`;
+    pen.font = `600 ${size * 1.12}px Cinzel, serif`;
     pen.textAlign = 'center';
-    pen.lineJoin = 'round';
-    pen.lineWidth = size / 5;
-    pen.strokeStyle = '#050709d8';
-    pen.strokeText(text, x, y);
-    pen.fillStyle = colour;
+    // Engraved letters with a soft shadow, not outlined ones.
+    pen.shadowColor = '#000';
+    pen.shadowBlur = size * 0.32;
+    pen.shadowOffsetY = size * 0.06;
+    pen.fillStyle = '#0a0705';
     pen.fillText(text, x, y);
-    pen.globalAlpha = 1;
+    pen.fillText(text, x, y + 1);
+    pen.shadowColor = 'transparent';
+    const face = pen.createLinearGradient(0, y - size * 0.85, 0, y);
+    face.addColorStop(0, '#fffdf4');
+    face.addColorStop(0.45, colour);
+    face.addColorStop(1, colour);
+    pen.fillStyle = face;
+    pen.fillText(text, x, y);
+    pen.restore();
   }
 
-  private drawBar({ x, y }: Point, halfWidth: number, fraction: number, colour: string): void {
+  /** A slim bar in a dark metal frame. Monsters on the hunt carry a claw mark beside theirs. */
+  private drawBar({ x, y }: Point, halfWidth: number, fraction: number, [light, main, deep]: Tones, hunting: boolean): void {
     const { pen } = this;
-    pen.fillStyle = '#0b130f';
-    pen.fillRect(x - halfWidth - 1, y - 1, halfWidth * 2 + 2, 7);
-    pen.fillStyle = colour;
-    pen.fillRect(x - halfWidth, y, halfWidth * 2 * fraction, 5);
+    const [left, wide, tall] = [x - halfWidth, halfWidth * 2, 4.5];
+    pen.fillStyle = '#000000a0';
+    pen.fillRect(left - 2, y - 1.5, wide + 4, tall + 4);
+    const frame = pen.createLinearGradient(0, y - 1.5, 0, y + tall + 1.5);
+    frame.addColorStop(0, '#6b604f');
+    frame.addColorStop(0.5, '#2a251e');
+    frame.addColorStop(1, '#3f382d');
+    pen.fillStyle = frame;
+    pen.fillRect(left - 1.5, y - 1.5, wide + 3, tall + 3);
+    pen.fillStyle = '#120e0b';
+    pen.fillRect(left - 0.5, y - 0.5, wide + 1, tall + 1);
+    const fill = pen.createLinearGradient(0, y, 0, y + tall);
+    fill.addColorStop(0, light);
+    fill.addColorStop(0.4, main);
+    fill.addColorStop(1, deep);
+    pen.fillStyle = fill;
+    pen.fillRect(left, y, wide * fraction, tall);
+    if (fraction < 1) {
+      pen.fillStyle = `${light}90`;
+      pen.fillRect(left + wide * fraction - 1, y, 1, tall);
+    }
+    if (!hunting) return;
+    const [cx, cy, r] = [left - 7.5, y + tall / 2, 5.5];
+    pen.beginPath();
+    pen.arc(cx, cy, r, 0, Math.PI * 2);
+    pen.fillStyle = '#15100c';
+    pen.fill();
+    pen.lineWidth = 1.3;
+    pen.strokeStyle = '#75684f';
+    pen.stroke();
+    pen.lineWidth = 1.1;
+    pen.strokeStyle = '#d8c39a';
+    for (const k of [-1, 0, 1]) {
+      pen.beginPath();
+      pen.moveTo(cx + k * 2 + 0.9, cy - 2.8 + Math.abs(k) * 0.6);
+      pen.quadraticCurveTo(cx + k * 2 + 0.3, cy, cx + k * 2 - 1.1, cy + 2.8 - Math.abs(k) * 0.6);
+      pen.stroke();
+    }
   }
 
-  /** Gives up sharpness, then glow, then shadows, on a computer that cannot keep up. */
+  /** Gives up sharpness, then reflections, then glow, then shadows, on a computer that cannot keep up. */
   private watchSpeed(): void {
     const watch = this.slowness;
     const now = performance.now();
@@ -1088,7 +1182,7 @@ export class Renderer {
     back.position.set(-120, 90, -90);
     const figure = this.makeFigure(type, { x: 0, y: 0 }, 0);
     const archer = figure.bow !== undefined;
-    Object.assign(figure, { stride: 0, aiming: archer ? 1 : 0, windUp: archer ? 0.9 : 0 });
+    Object.assign(figure, { stride: 0, aiming: archer ? 1 : 0 });
     this.moveFigure(figure, { x: 0, y: 0 }, 0, 0);
     figure.puppet.root.rotation.y = type === 'warbrand' ? -1.15 : -0.75;
     const floor = new Mesh(DISC, see('#2b3f55', 0.25));
@@ -1158,20 +1252,31 @@ export function nightSky(gl: WebGLRenderer): Texture {
   canvas.height = 256;
   const pen = canvas.getContext('2d')!;
   const sky = pen.createLinearGradient(0, 0, 0, 256);
-  sky.addColorStop(0, '#38424c');
-  sky.addColorStop(0.35, '#46525d');
-  sky.addColorStop(0.5, '#1c2327');
-  sky.addColorStop(0.55, '#07090b');
+  sky.addColorStop(0, '#2b333b');
+  sky.addColorStop(0.32, '#434e58');
+  sky.addColorStop(0.47, '#20272c');
+  sky.addColorStop(0.53, '#060809');
+  sky.addColorStop(1, '#14100c');
   pen.fillStyle = sky;
   pen.fillRect(0, 0, 512, 256);
-  for (let i = 0; i < 46; i++) {
-    const [x, y, r] = [scatter(i) * 512, 10 + scatter(i + 50) * 95, 16 + scatter(i + 99) * 34];
-    const cloud = pen.createRadialGradient(x, y, 0, x, y, r);
-    cloud.addColorStop(0, i % 3 ? '#9fb0bd40' : '#0a101866');
-    cloud.addColorStop(1, '#00000000');
-    pen.fillStyle = cloud;
-    pen.fillRect(0, 0, 512, 256);
+  const glow = (x: number, y: number, r: number, colour: string) => {
+    // Drawn twice, so that nothing is cut off where the picture's ends meet.
+    for (const at of [x, x - 512, x + 512]) {
+      const patch = pen.createRadialGradient(at, y, 0, at, y, r);
+      patch.addColorStop(0, colour);
+      patch.addColorStop(1, `${colour.slice(0, 7)}00`);
+      pen.fillStyle = patch;
+      pen.fillRect(0, 0, 512, 256);
+    }
+  };
+  for (let i = 0; i < 70; i++) {
+    glow(scatter(i) * 512, 6 + scatter(i + 50) * 100, 10 + scatter(i + 99) * 34, i % 5 < 2 ? '#aebdc955' : '#06090d88');
   }
+  // Breaks in the cloud, and torches along the walls: polished steel needs light and dark to show.
+  glow(120, 52, 44, '#f4f8ffff');
+  glow(150, 64, 30, '#e6effaee');
+  glow(385, 70, 34, '#c4d3e2cc');
+  for (const x of [30, 96, 205, 290, 345, 470]) glow(x, 119 + scatter(x) * 8, 9 + scatter(x + 1) * 6, '#ffa14cff');
   const picture = new CanvasTexture(canvas);
   picture.mapping = EquirectangularReflectionMapping;
   picture.colorSpace = SRGBColorSpace;

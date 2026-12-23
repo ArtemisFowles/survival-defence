@@ -1,6 +1,8 @@
+import type { BufferGeometry } from 'three';
 import { blade, cloak, face, feet, fists, horn, muscles, pelt, person, pole, robe, SIDES, skirt, type Person } from './bodies';
 import type { Upright } from './models';
 import { cloth, loft, plate, tufts, type Look } from './sculpt';
+import type { Triple } from './shapes';
 import { PERSON, type Build } from './skeletons';
 
 // The heroes, their helper, and those they call on.
@@ -94,22 +96,68 @@ function knight(wear: Wear): Person {
   s.of(wear.edge).fix(blade(3.6, 37, 2.1, 0.55));
   s.of(wear.dark).fix(blade(3.8, 26, 0.55, 0.72));
   // Shield, hollow behind, strapped to the arm.
-  s.on('toolL').of(wear.dark)
-    .bead([1.5, 1.5, -4.6], [9.6, 12.6, 3.4])
-    .ball([1.5, 1.5, -2.2], [10.4, 13.6, 3.6], { cut: true, melt: 0.1 });
-  s.of(wear.plate).ring([1.5, 1.5, -5.2], 9, 0.95, { turn: [Math.PI / 2, 0, 0], wide: 1.32, melt: 0.1 });
-  s.limb([1.5, 11.6, -6.3], [1.5, -9, -6.3], 0.8, 0.8, { melt: 0.3 }).limb([-6.4, 2.6, -6.7], [9.4, 2.6, -6.7], 0.8, 0.8, { melt: 0.3 });
-  s.of(wear.trim).ball([1.5, 2.6, -7.6], [2.6, 2.6, 1.6], { melt: 0.2 });
+  shield(s, wear);
+  // Rivets along the plates.
+  s.on('torso').of(wear.trim);
+  for (const z of [-1, 1]) {
+    for (let i = 0; i < 5; i++) s.bead([7.1 - i * 0.55, 9.6 + i * 0.2, z * (1.6 + i * 1.5)], 0.32);
+    for (const y of [2.3, 4.6, 6.8]) s.bead([5.9, y, z * 3.6], 0.36);
+  }
+  for (const { side, arm, fore, shin } of SIDES) {
+    s.on(arm);
+    for (const x of [-3, -1, 1, 3]) s.bead([x, -2.9, side * (5.2 - Math.abs(x) * 0.25)], 0.34);
+    s.on(fore).bead([1.5, -3.4, side * 2.4], 0.32).bead([1.2, -7.6, side * 1.9], 0.32);
+    s.on(shin).bead([1.6, -4, side * 2.8], 0.32).bead([1.4, -12.6, side * 2.2], 0.32);
+  }
   skirt(s, wear.cloth, 7, { top: 3.8, bottom: 4.6, long: 19, torn: 0.25 }, 0.4);
   skirt(s, wear.cloth, -6.2, { top: 4.4, bottom: 5.2, long: 18, torn: 0.25, seed: 7 }, 0.4);
   return s;
+}
+
+/** A tall shield, bent round the arm: a steel rim over a dark, painted face, with a sword on it for a badge. */
+function shield(s: Person, wear: Wear): void {
+  const outline = (grow: number): [number, number][] => {
+    const right = [[0, 12.8], [4.4, 14], [9.2, 13.4], [10, 6], [9.6, -1], [7.6, -8], [4.2, -14.4], [0, -19.6]] as const;
+    const all = [...right, ...right.slice(1, -1).reverse().map(([x, y]) => [-x, y] as const)];
+    return all.map(([x, y]) => [x * (1 - grow / 10), y - Math.sign(y + 1) * grow]);
+  };
+  /** Bends flat plate into the curve of the shield, which faces away from the arm. */
+  const bent = (flat: BufferGeometry, out: number) => {
+    const p = flat.getAttribute('position');
+    for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) - out + p.getX(i) ** 2 * 0.026 + Math.max(0, -p.getY(i) - 6) ** 2 * 0.008);
+    flat.computeVertexNormals();
+    return flat;
+  };
+  const strip = (x: number, y: number, tx: number, ty: number, wide: number, thick: number) => {
+    const n = 10;
+    const [dx, dy] = [tx - x, ty - y];
+    const [sx, sy] = [(-dy / Math.hypot(dx, dy)) * wide, (dx / Math.hypot(dx, dy)) * wide];
+    const side = (k: number) => Array.from({ length: n + 1 }, (_, i): [number, number] => [x + (dx * i) / n + sx * k, y + (dy * i) / n + sy * k]);
+    return plate([...side(1), ...side(-1).reverse()], thick, thick * 0.4);
+  };
+  const at: Triple = [1.5, 1.5, -5];
+  s.on('toolL').of(wear.dark).fix(bent(plate(outline(0), 1.1, 0.3), 0), at);
+  // The rim, in strips laid end to end, with a rivet at each joint.
+  s.of(wear.plate);
+  const rim = outline(0.7);
+  rim.forEach(([x, y], i) => {
+    const [tx, ty] = rim[(i + 1) % rim.length]!;
+    s.fix(bent(strip(x, y, tx, ty, 1.05, 1.5), 0.5), at);
+  });
+  s.of(wear.trim);
+  for (const [x, y] of rim) s.bead([at[0] + x, at[1] + y, at[2] - 1.4 + x * x * 0.026 + Math.max(0, -y - 6) ** 2 * 0.008], 0.62);
+  s.fix(bent(strip(0, 9, 0, -12.6, 0.75, 1), 1), at).fix(bent(strip(-4.6, 4.6, 4.6, 4.6, 0.75, 1), 1), at);
+  s.fix(bent(strip(-7.6, 0.4, 0, -5.4, 0.42, 0.7), 0.7), at).fix(bent(strip(0, -5.4, 7.6, 0.4, 0.42, 0.7), 0.7), at);
+  s.bead([at[0], at[1] + 9.6, at[2] - 1.2], 1.25).bead([at[0], at[1] + 4.6, at[2] - 1.4], [1.7, 1.7, 1]);
+  // A strap for the arm.
+  s.of(LEATHER).limb([-3, 1.5, -3.4], [6, 1.5, -3.4], 0.7, 0.7, { wide: 1.6 });
 }
 
 const RED_CLOTH: Look = { colour: '#6f1d1a', deep: '#4a1210', grain: 'cloth', rough: 0.85 };
 
 export function bulwark(): Upright {
   const s = knight({
-    under: { colour: '#3a3b3e', deep: '#28292c', grain: 'metal', rough: 0.55, metal: 0.6, bumps: 0.25, size: 0.9 },
+    under: { colour: '#54575b', deep: '#3c3e42', grain: 'mail', rough: 0.55, metal: 0.6, bumps: 0.25, size: 0.9 },
     plate: STEEL, dark: DARK_STEEL, trim: BRASS, cloth: RED_CLOTH, edge: EDGE,
     slit: { colour: '#060708', grain: 'metal', rough: 0.9 },
     crest: { colour: '#7d1c17', deep: '#54100d', grain: 'fur', rough: 0.8, bumps: 0.5, size: 1.2 },
@@ -176,9 +224,10 @@ export function longshot(): Upright {
   s.on('cape').of(DARK_LEATHER).fix(loft([{ at: [-3.4, -15, -5], w: 1.9 }, { at: [-3.4, -14, -4.6], w: 2.4 }, { at: [-3.6, 1, 3.4], w: 2.8 }, { at: [-3.6, 1.6, 3.7], w: 3 }], 12));
   s.of({ colour: '#b9ab8c', deep: '#7d7059', grain: 'fur', rough: 0.9 });
   for (let i = 0; i < 7; i++) {
-    const [x, z] = [-3.6 + Math.cos(i * 2.4) * 1.5, 4.6 + Math.sin(i * 2.4) * 1.5];
-    s.fix(pole(0, 5, 0.25, 0.25, 5), [x, 0.6, z], [0, -0.5, 1.3]);
-    s.fix(plate([[1.6, -0.9], [4.6, -1.1], [5.2, 0], [4.6, 1.1], [1.6, 0.9]], 0.24, 0.05), [x, 0.6, z], [0, -0.5, 1.3]);
+    const [x, z] = [-3.6 + Math.cos(i * 2.4) * 1.5, 4.2 + Math.sin(i * 2.4) * 1.5];
+    const lean: [number, number, number] = [0.5 + Math.sin(i * 1.7) * 0.07, 0, 0.1 + Math.cos(i * 2.9) * 0.08];
+    s.fix(pole(0, 7, 0.25, 0.25, 5), [x, 0.6, z], lean);
+    s.fix(plate([[1.6, -0.9], [4.6, -1.1], [5.2, 0], [4.6, 1.1], [1.6, 0.9]].map(([a, b]) => [a! + 2, b!]), 0.24, 0.05), [x, 0.6, z], lean);
   }
   cloak(s, GREEN, { top: 7, bottom: 11, long: 47, torn: 0.35, deep: 2.4 });
   skirt(s, GREEN, 5.4, { top: 3.4, bottom: 4.4, long: 13, torn: 0.3 });

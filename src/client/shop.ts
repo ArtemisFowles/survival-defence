@@ -95,7 +95,7 @@ export class ShopPanel {
       const grid = make('div', 'goods', list);
       for (const id of ids) {
         const button = make('button', 'good', grid);
-        make('span', 'icon', button).innerHTML = itemIcon(id);
+        make('span', 'icon', button).append(itemIcon(id));
         make('b', '', button, itemOf(id).name);
         const price = make('span', 'price', button);
         make('span', 'dim', button, describeItem(id));
@@ -176,7 +176,7 @@ export class ItemBar {
       const id = held?.id ?? null;
       if (ui.shown !== id) {
         ui.shown = id;
-        ui.icon.innerHTML = id ? itemIcon(id) : '';
+        ui.icon.replaceChildren(...(id ? [itemIcon(id)] : []));
         ui.tip.replaceChildren();
         if (id) {
           make('b', '', ui.tip, itemOf(id).name);

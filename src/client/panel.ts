@@ -100,7 +100,7 @@ export class AbilityBar {
       const cast = make('button', 'cast', box);
       make('kbd', '', cast, key);
       cast.setAttribute('aria-label', ability.name);
-      make('span', 'icon drawn', cast).innerHTML = abilityIcon(id);
+      make('span', 'icon drawn', cast).append(abilityIcon(id));
       make('span', 'cost', cast, String(ability.mana));
       const wait = make('i', 'wait', cast);
       const count = make('b', 'count', cast);
@@ -243,7 +243,7 @@ function describeHero(root: HTMLElement, type: HeroTypeId): void {
     const ability: Ability = ABILITIES[id];
     const row = make('div', '', list);
     const picture = make('span', 'icon drawn', row);
-    picture.innerHTML = abilityIcon(id);
+    picture.append(abilityIcon(id));
     make('kbd', '', picture, ABILITY_KEYS[slot]);
     make('b', '', row, ability.name);
     make('span', '', row, ability.text);

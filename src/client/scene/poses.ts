@@ -1,5 +1,6 @@
 import type { Object3D } from 'three';
 import type { Beast, Puppet, Upright } from './models';
+import { archery, BOW_ARM, reachFor } from './archery';
 import { BEAST_HEIGHT, SPIDER_HEIGHT, spiderSpread, type BeastJoint, type SpiderJoint, type UprightJoint } from './skeletons';
 
 /** Everything that decides how a figure is standing at one moment. Times are in seconds. */
@@ -16,6 +17,9 @@ export interface Motion {
   leftHand: boolean;
   /** 0 to 1 as it gets ready for its next. */
   windUp: number;
+  /** For archers: 0 as an arrow leaves, 1 when the next is drawn. And 0 to 1 for how much time there is between. */
+  reload: number;
+  leisure: number;
   /** 0 to 1: how far a bow is raised. */
   aiming: number;
   gesture: Gesture | null;
@@ -202,17 +206,17 @@ function poseUpright(j: Record<UprightJoint, Object3D>, model: Upright, m: Motio
     case 'bow': {
       // Side on, with the left arm out towards the target and the right hand at the string.
       const { aiming } = m;
-      const drawn = m.sinceAttack < 0.12 ? 0 : m.windUp;
-      j.torso.rotation.y = mix(j.torso.rotation.y, -1.35, aiming);
-      j.head.rotation.y = 1.25 * aiming;
-      j.armL.rotation.x = mix(0.12, 1.5, aiming);
+      const { hand, elbow, reaching } = archery(model.build, m.reload, m.leisure);
+      const kick = m.reload < 0.16 ? 1 - m.reload / 0.16 : 0;
+      j.torso.rotation.y = mix(j.torso.rotation.y, -1.35 - reaching * 0.2, aiming);
+      j.torso.rotation.x = -reaching * 0.1 * aiming;
+      j.head.rotation.y = (1.25 + reaching * 0.2) * aiming;
+      j.head.rotation.x = reaching * 0.12 * aiming;
+      j.armL.rotation.x = mix(0.12, BOW_ARM - kick * 0.07 - reaching * 0.16, aiming);
       j.armL.rotation.z *= 1 - aiming;
       j.foreL.rotation.z = mix(0.35, 0, aiming);
       j.toolL.rotation.y = mix(Math.PI / 2, 0, aiming);
-      j.armR.rotation.x = mix(-0.12, mix(0.75, -1.25, drawn), aiming);
-      j.armR.rotation.z = mix(j.armR.rotation.z, 0.5, aiming);
-      j.foreR.rotation.x = mix(0, mix(0.6, 2.5, drawn), aiming);
-      j.foreR.rotation.z = mix(0.35, 0, aiming);
+      reachFor(j.armR, j.foreR, model.build, j.armR.position, hand, elbow, aiming);
       break;
     }
     case 'staff': {

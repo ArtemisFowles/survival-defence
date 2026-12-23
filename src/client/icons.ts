@@ -1,43 +1,112 @@
 import type { ItemId } from '../data/items';
+import { dagger } from './abilityicons';
+import { painted, type MaterialId, type Picture, type Stroke } from './paint';
 
-// Small pictures for items, as SVG shapes on a 40 by 40 tile.
-const sword = '<path d="M27 5l5 1 1 5-16 16-5-5z" fill="#e8eef0"/><path d="M9 21l10 10M12 28l-6 6" stroke="#8a5a2b" stroke-width="4" stroke-linecap="round"/>';
-const bottle = (fill: string) =>
-  `<path d="M16 5h8v8l7 12a7 7 0 0 1-6 10H15a7 7 0 0 1-6-10l7-12z" fill="#dfeaf0"/><path d="M13 22h14l2 4a5 5 0 0 1-4 7H15a5 5 0 0 1-4-7z" fill="${fill}"/>`;
-const boot = (fill: string) => `<path d="M12 6h11v14l11 5v8H12z" fill="${fill}"/><path d="M12 33h22" stroke="#3b2a1a" stroke-width="4"/>`;
-const heart = (fill: string) => `<path d="M20 34C4 23 6 8 14 8c4 0 6 4 6 4s2-4 6-4c8 0 10 15-6 26z" fill="${fill}"/>`;
-const hourglass =
-  '<path d="M10 5h20M10 35h20" stroke="#c9a04a" stroke-width="4" stroke-linecap="round"/><path d="M12 7h16c0 7-6 9-6 13s6 6 6 13H12c0-7 6-9 6-13s-6-6-6-13z" fill="#dfeaf0"/><path d="M15 12h10l-5 7zM14 32c0-4 4-5 6-7 2 2 6 3 6 7z" fill="#e0b84e"/>';
-const glove = '<path d="M11 34V16c0-3 4-3 4 0V9c0-3 4-3 4 0V7c0-3 4-3 4 0v3c0-3 4-3 4 0v10l3-3c3-2 5 1 3 3l-6 14z" fill="#d9a066"/>';
+// What is in the picture of each item, on a 48 by 48 square, back to front.
 
-type Picture = [ground: string, picture: string];
+const bottle = (liquid: 'blood' | 'mana'): Stroke[] => [
+  { of: liquid, path: 'M20 21l-8 12c-3 6 0 11 6 11h12c6 0 9-5 6-11l-8-12Z', deep: 9 },
+  { of: 'glass', path: 'M19 8h10v9l9 14c4 8 0 15-8 15H18c-8 0-12-7-8-15l9-14Z', deep: 6 },
+  { of: 'iron', path: 'M18 10.500h12', line: 2.6 },
+  { of: 'wood', path: 'M20 3h8v6h-8Z', deep: 2 },
+  { light: '#ffffff', path: 'M14.500 34c0-3 2-6 4-9', soft: 1, line: 1.1, power: 0.5 },
+];
+const sword = (steel: 'steel' | 'bloodsteel' | 'ice'): Stroke[] => dagger(7, 41, 43, 4, 7.4, steel);
+const boot = (of: MaterialId): Stroke[] => [
+  { of, path: 'M13 5h16l-1 18c3 6 13 6 15 13v5H11c-1-13 3-22 2-36Z', deep: 6 },
+  { of: 'darkleather', path: 'M10.500 42h33', line: 3.4 },
+  { of: 'darkleather', path: 'M13 9h16M14 24l14 0', line: 2.6 },
+  { of: 'gold', path: 'M21 24l0.01 0', line: 4 },
+];
+const ring = (of: MaterialId): Stroke => ({ of, path: 'M24 15a14 14 0 1 1-0.100 0Z', line: 4.6 });
+const gem = (of: MaterialId, x: number, y: number, r: number): Stroke[] => [
+  { of: 'gold', path: `M${x} ${y}l0.01 0`, line: r * 2 + 2.6 },
+  { of, path: `M${x} ${y - r}l${r * 0.87} ${r * 0.5}v${r}l${-r * 0.87} ${r * 0.5}l${-r * 0.87} ${-r * 0.5}v${-r}Z`, deep: r * 0.7 },
+];
+
 const PICTURES = {
-  healingPotion: ['#4a2326', bottle('#e2413b')],
-  manaPotion: ['#1f2f52', bottle('#3f86f0')],
-  ironBlade: ['#38444a', sword],
-  thickHide: ['#4b3624', '<path d="M8 9l7 3h10l7-3-2 10 2 12-9 2-3 2-3-2-9-2 2-12z" fill="#b27a45"/>'],
-  quickGloves: ['#36462f', glove],
-  lightBoots: ['#30404a', boot('#a8794a')],
-  glassCharm: ['#22395a', '<path d="M20 5v7" stroke="#d8c48a" stroke-width="3"/><path d="M20 11l9 11-9 13-9-13z" fill="#7cc4ff"/><path d="M20 11v24l-9-13z" fill="#b8e0ff"/>'],
-  oxBelt: ['#4a2f22', '<rect x="3" y="15" width="34" height="10" rx="2" fill="#a3683a"/><rect x="14" y="11" width="12" height="18" rx="2" fill="#e0b84e"/><rect x="18" y="15" width="4" height="10" fill="#4a2f22"/>'],
-  hunterBand: ['#263f33', '<circle cx="20" cy="22" r="11" fill="none" stroke="#5fc08a" stroke-width="5"/><path d="M20 4l6 7-6 6-6-6z" fill="#d6f5c9"/>'],
-  giantHammer: ['#50301f', '<path d="M20 14v23" stroke="#8a5a2b" stroke-width="5" stroke-linecap="round"/><rect x="6" y="5" width="28" height="14" rx="2" fill="#c3cad0"/><rect x="6" y="5" width="6" height="14" fill="#8f979e"/>'],
-  hawkCloak: ['#1f4034', '<path d="M20 5c7 0 9 5 10 11l4 19-7-4-7 4-7-4-7 4 4-19C11 10 13 5 20 5z" fill="#3d9b73"/><path d="M20 5v26" stroke="#d6f5c9" stroke-width="2"/><circle cx="20" cy="11" r="3" fill="#e0b84e"/>'],
-  threefoldRing: ['#3b3352', '<circle cx="20" cy="24" r="11" fill="none" stroke="#e0b84e" stroke-width="4"/><circle cx="10" cy="14" r="4.5" fill="#e2574b"/><circle cx="20" cy="10" r="4.5" fill="#5fc08a"/><circle cx="30" cy="14" r="4.5" fill="#6aa8f5"/>'],
-  warmMoss: ['#33302a', '<circle cx="14" cy="24" r="9" fill="#5fae4b"/><circle cx="26" cy="25" r="8" fill="#4a9440"/><circle cx="20" cy="16" r="8" fill="#83c95f"/>'],
-  splitter: ['#5a2f1d', '<path d="M19 6v29" stroke="#8a5a2b" stroke-width="4" stroke-linecap="round"/><path d="M19 8c12-4 16 4 15 12-5-3-10-3-15 0zM19 8C7 4 3 12 4 20c5-3 10-3 15 0z" fill="#eef2f2"/>'],
-  thirstingBlade: ['#561b2b', sword.replace('#e8eef0', '#ff6a6a')],
-  stoneHeart: ['#3d3f44', heart('#b9bfc6')],
-  deepRobe: ['#2a2358', '<path d="M15 6h10l9 28H6z" fill="#7a63e0"/><path d="M20 6v28" stroke="#e6d27a" stroke-width="3"/>'],
-  galeStriders: ['#1f4b4a', `${boot('#5fd0c0')}<path d="M3 14h7M2 20h8M4 26h6" stroke="#d9fff8" stroke-width="2.5"/>`],
-  hourglass: ['#33302a', hourglass],
-  frostEdge: ['#1f4258', sword.replace('#e8eef0', '#9fe4ff')],
-  stormRod: ['#22315e', '<path d="M11 35L25 15" stroke="#8a5a2b" stroke-width="4" stroke-linecap="round"/><path d="M29 3l-9 12h6l-3 9 11-13h-7z" fill="#a4e6ff"/>'],
-  hexKnife: ['#3a1f52', sword.replace('#e8eef0', '#cf9bff')],
-  sageBand: ['#2a2f4a', '<circle cx="20" cy="23" r="11" fill="none" stroke="#8fa8ff" stroke-width="5"/><path d="M15 3h10l-5 6zM15 15h10l-5-6z" fill="#e0b84e"/>'],
+  healingPotion: { behind: '#a03024', strokes: bottle('blood') },
+  manaPotion: { behind: '#2c56a8', strokes: bottle('mana') },
+  ironBlade: { behind: '#76848e', from: [32, 16], strokes: sword('steel') },
+  thickHide: { behind: '#8a6438', strokes: [
+    { of: 'hide', path: 'M9 6l9 5h12l9-5-1 13 4 12-3 9-9-2-6 7-6-7-9 2-3-9 4-12Z', deep: 6 },
+    { of: 'darkleather', path: 'M24 13v23M17 18l-3 13M31 18l3 13', line: 1 },
+  ] },
+  quickGloves: { behind: '#6d8048', strokes: [
+    { of: 'leather', path: 'M15 45L12 27c-1-4 3-5 5-1V10c0-4 5-4 5 0V7c0-4 5-4 5 0v3c0-4 5-3 5 0v5c0-4 5-3 5 0v16l-3 14Z', deep: 4 },
+    { of: 'darkleather', path: 'M14 38l21 0', line: 3 },
+    { of: 'iron', path: 'M19.500 22l0.01 0M25 21l0.01 0M30 22l0.01 0M34.500 24l0.01 0', line: 4 },
+  ] },
+  lightBoots: { behind: '#8c7250', strokes: boot('leather') },
+  glassCharm: { behind: '#3b78c4', from: [24, 28], sparks: 8, strokes: [
+    { of: 'gold', path: 'M8 2c2 10 8 12 16 13 8-1 14-3 16-13', line: 1.6 },
+    { of: 'gold', path: 'M24 14v4', line: 5 },
+    { of: 'sapphire', path: 'M24 17l10 10-10 18-10-18Z', deep: 7 },
+    { light: '#cfe8ff', path: 'M14 27h20M24 17l-4 10 4 18', soft: 1.2, line: 0.4, power: 0.7 },
+  ] },
+  oxBelt: { behind: '#8a5a34', strokes: [
+    { of: 'leather', path: 'M0 18C16 14 32 14 48 18v13c-16-4-32-4-48 0Z', deep: 3 },
+    { of: 'gold', path: 'M15 11h18v24H15Z', line: 3.6 },
+    { of: 'iron', path: 'M16 23h15', line: 2.4 },
+    { of: 'gold', path: 'M6 23l0.01 0M42 23l0.01 0', line: 3.4 },
+  ] },
+  hunterBand: { behind: '#4f8a5a', from: [24, 14], strokes: [ring('gold'), ...gem('emerald', 24, 13, 6.5)] },
+  giantHammer: { behind: '#a0623a', strokes: [
+    { of: 'wood', path: 'M33 45L20 16', line: 4 },
+    { of: 'iron', path: 'M4 17L30 4l7 14-26 13Z', deep: 5 },
+    { of: 'gold', path: 'M10.500 13.500l7 14M24 7l7 14', line: 2 },
+  ] },
+  hawkCloak: { behind: '#3f8a68', strokes: [
+    { of: 'greencloth', path: 'M24 4c9 0 11 6 13 14l6 27-8-4-6 5-5-5-5 5-6-5-8 4 6-27C13 10 15 4 24 4Z', deep: 8 },
+    { of: 'greencloth', path: 'M24 12c-2 12-1 20 0 28M17 16c-2 9-4 16-6 22M31 16c2 9 4 16 6 22', line: 2 },
+    ...gem('emerald', 24, 12, 3.6),
+  ] },
+  threefoldRing: { behind: '#8a6cb0', from: [24, 14], strokes: [ring('gold'), ...gem('ruby', 13, 17, 4.4), ...gem('sapphire', 35, 17, 4.4), ...gem('emerald', 24, 11, 5)] },
+  warmMoss: { behind: '#a88a34', from: [24, 26], sparks: 8, strokes: [
+    { of: 'stone', path: 'M5 42c0-8 7-12 19-12s19 4 19 12Z', deep: 6 },
+    { of: 'moss', path: 'M8 34C3 27 10 20 15 22c1-9 14-12 18-3 8-1 11 9 6 15-5 5-9 1-14 4-6 3-13 1-17-4Z', deep: 7 },
+    { light: '#ffd870', path: 'M18 28l0.01 0M27 24l0.01 0M33 31l0.01 0', soft: 2, line: 1.4 },
+  ] },
+  splitter: { behind: '#a85a30', strokes: [
+    { of: 'wood', path: 'M24 4v42', line: 4 },
+    { of: 'steel', path: 'M25 10C36 2 46 8 44 27c-6-5-12-6-19-5Z', deep: 4.4 },
+    { of: 'steel', path: 'M23 10C12 2 2 8 4 27c6-5 12-6 19-5Z', deep: 4.4 },
+    { of: 'gold', path: 'M24 11v11', line: 6 },
+  ] },
+  thirstingBlade: { behind: '#a81c24', from: [30, 18], sparks: 8, strokes: sword('bloodsteel') },
+  stoneHeart: { behind: '#7c7466', strokes: [
+    { of: 'stone', path: 'M24 44C5 30 5 18 11 12c5-5 12-3 13 4 1-7 8-9 13-4 6 6 6 18-13 32Z', deep: 9 },
+    { light: '#ff9a48', path: 'M26 16l-4 7 5 4-5 6 3 6M22 23l-7 1', soft: 1.8, line: 0.9 },
+  ] },
+  deepRobe: { behind: '#5a4cb8', strokes: [
+    { of: 'bluecloth', path: 'M17 4h14l3 8 10 14-5 5-5-5 5 20H9l5-20-5 5-5-5 10-14Z', deep: 7 },
+    { of: 'gold', path: 'M24 7v37M18 5l6 6 6-6', line: 1.8 },
+    { of: 'gold', path: 'M15 26h18', line: 2.6 },
+  ] },
+  galeStriders: { behind: '#3f9c94', from: [14, 24], strokes: [{ light: '#a8f0e8', path: 'M1 14h11M0 23h9M1 32h9', soft: 2, line: 1 }, ...boot('teal')] },
+  hourglass: { behind: '#9a7a40', from: [24, 26], strokes: [
+    { of: 'gold', path: 'M18 12c0 7 4 8 6 12 2-4 6-5 6-12Z', deep: 3 },
+    { of: 'gold', path: 'M15 38c0-6 6-6 9-10 3 4 9 4 9 10Z', deep: 3 },
+    { of: 'glass', path: 'M13 7h22c0 10-8 12-8 17s8 7 8 17H13c0-10 8-12 8-17s-8-7-8-17Z', deep: 6 },
+    { of: 'wood', path: 'M9 6h30M9 42h30', line: 4.4 },
+    { of: 'gold', path: 'M10.500 7v34M37.500 7v34', line: 1.8 },
+  ] },
+  frostEdge: { behind: '#4a9cc4', from: [32, 16], sparks: 12, strokes: sword('ice') },
+  stormRod: { behind: '#3c70c8', from: [34, 14], sparks: 14, strokes: [
+    { of: 'wood', path: 'M8 43L31 17', line: 3.6 },
+    { of: 'gold', path: 'M29 19c-4-6 0-14 8-15M29 19c6 4 14 0 15-8', line: 2.4 },
+    { of: 'sapphire', path: 'M36 12l0.01 0', line: 8 },
+    { light: '#a8dcff', path: 'M36 12l-9-3-2-6M36 12l3 10 6 2M36 12l8-8M36 12l-7 11-7 1', soft: 2.4, line: 0.9 },
+  ] },
+  hexKnife: { behind: '#8a48c0', from: [30, 18], sparks: 10, strokes: [
+    { of: 'hexsteel', path: 'M16 33C16 20 26 8 44 4 42 11 36 13 37 18 32 19 32 24 32 27 27 27 25 31 22 38Z', deep: 4 },
+    { of: 'gold', path: 'M12 29l13 13', line: 3 },
+    { of: 'darkleather', path: 'M17 37l-9 8', line: 4.4 },
+  ] },
+  sageBand: { behind: '#5a74d0', from: [24, 14], sparks: 6, strokes: [ring('steel'), ...gem('sapphire', 24, 13, 6.5)] },
 } satisfies Partial<Record<ItemId, Picture>>;
 
-/** Things from the grand shop look like their humbler kin, but framed in gold. */
+/** Things from the grand shop look like their humbler kin, but gilded and in a brighter light. */
 const GRAND: Partial<Record<ItemId, keyof typeof PICTURES>> = {
   greatHealingPotion: 'healingPotion',
   greatManaPotion: 'manaPotion',
@@ -64,9 +133,8 @@ const GRAND: Partial<Record<ItemId, keyof typeof PICTURES>> = {
   timelessCrown: 'sageBand',
 };
 
-export function itemIcon(id: ItemId): string {
+export function itemIcon(id: ItemId): HTMLCanvasElement {
   const like = GRAND[id];
-  const [ground, picture] = PICTURES[like ?? (id as keyof typeof PICTURES)];
-  const frame = like ? '<rect x="1.500" y="1.500" width="37" height="37" rx="4" fill="none" stroke="#e8c06a" stroke-width="3"/>' : '';
-  return `<svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="5" fill="${ground}"/>${picture}${frame}</svg>`;
+  const picture: Picture = PICTURES[like ?? (id as keyof typeof PICTURES)];
+  return painted(id, like ? { ...picture, rays: true, sparks: 14, gilded: true } : picture);
 }

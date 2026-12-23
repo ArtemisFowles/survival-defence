@@ -57,7 +57,7 @@ function asTexture(data: Uint8Array<ArrayBuffer>, size: number, isColour: boolea
   texture.magFilter = LinearFilter;
   texture.minFilter = LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
-  texture.anisotropy = 8;
+  texture.anisotropy = 16;
   if (isColour) texture.colorSpace = SRGBColorSpace;
   texture.needsUpdate = true;
   return texture;
@@ -104,89 +104,139 @@ function surface(size: number, bumps: number, at: (x: number, y: number, i: numb
   return { colour: asTexture(colour, size, true), relief: asTexture(relief, size, false) };
 }
 
-/** Old paving: uneven courses of worn stones, some of them sunk or cracked. */
+/** Pebbles packed together: the height of the nearest from 0 to 1, and a number of its own. */
+function pebbles(size: number, across: number, seed: number): { height: Float32Array; own: Float32Array } {
+  const height = new Float32Array(size * size);
+  const own = new Float32Array(size * size);
+  const deep = size / across;
+  const at = (cx: number, cy: number, k: number) => scatter((((cy + across) % across) * across + ((cx + across) % across)) * 3.7 + seed + k);
+  for (let cy = 0; cy < across; cy++) for (let cx = 0; cx < across; cx++) {
+    const r = deep * (0.28 + at(cx, cy, 0.7) * 0.42);
+    const [x, y] = [(cx + 0.15 + at(cx, cy, 0.1) * 0.7) * deep, (cy + 0.15 + at(cx, cy, 0.4) * 0.7) * deep];
+    const [squash, turn] = [0.65 + at(cx, cy, 0.9) * 0.35, at(cx, cy, 0.2) * 3];
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    for (let py = Math.floor(y - r); py <= y + r; py++) for (let px = Math.floor(x - r); px <= x + r; px++) {
+      const [dx, dy] = [px - x, py - y];
+      const d = Math.hypot(dx * cos + dy * sin, (dy * cos - dx * sin) / squash) / r;
+      if (d >= 1) continue;
+      const i = ((py + size) % size) * size + ((px + size) % size);
+      const h = Math.sqrt(1 - d * d) * (0.5 + (r / deep) * 0.7);
+      if (h > height[i]!) {
+        height[i] = h;
+        own[i] = at(cx, cy, 0.55);
+      }
+    }
+  }
+  return { height, own };
+}
+
+/** Old paving: uneven courses of worn stones, each settled at its own angle, some cracked, some gone. */
 export function paving(): Surface {
-  const size = 1024;
-  const warpX = clouds(size, 8, 8, 3, 1);
-  const warpY = clouds(size, 8, 8, 3, 2);
-  const grain = clouds(size, 32, 32, 4, 3);
-  const stain = clouds(size, 4, 4, 4, 4);
-  const crack = clouds(size, 7, 7, 4, 5);
-  const courses = 12;
+  const size = 1536;
+  const courses = 24;
   const deep = size / courses;
+  const warpX = clouds(size, 20, 20, 2, 1);
+  const warpY = clouds(size, 20, 20, 2, 2);
+  const chips = clouds(size, 90, 90, 3, 6);
+  const grain = clouds(size, 200, 200, 3, 3);
+  const stain = clouds(size, 9, 9, 4, 4);
+  const crack = clouds(size, 15, 15, 4, 5);
+  const gravel = pebbles(size, 150, 7);
   // Where the joints fall in each course.
   const joints = Array.from({ length: courses }, (_, row) => {
-    const widths = Array.from({ length: 9 + (row % 2) }, (_, i) => 0.6 + scatter(row * 31 + i) * 0.9);
+    const widths = Array.from({ length: 16 + (row % 3) }, (_, i) => 0.55 + scatter(row * 31 + i) * 0.95);
     const total = widths.reduce((a, b) => a + b, 0);
-    let x = scatter(row + 0.5) * size * 0.2;
+    let x = 0;
     return widths.map((w) => {
       const from = x;
       x += (w / total) * size;
       return from;
     });
   });
-  return surface(size, 5, (x, y, i) => {
-    const v = (y + (warpY[i]! - 0.5) * 17 + size) % size;
+  const shift = joints.map((_, row) => scatter(row + 0.5) * size);
+  const speck: Speck = { colour: [0, 0, 0], height: 0, roughness: 0 };
+  return surface(size, 10, (x, y, i) => {
+    const v = (y + (warpY[i]! - 0.5) * 24 + size) % size;
     const row = Math.floor(v / deep) % courses;
     const starts = joints[row]!;
-    const u = (x + (warpX[i]! - 0.5) * 17 - starts[0]! + size * 2) % size;
+    const u = (x + (warpX[i]! - 0.5) * 24 - shift[row]! + size * 2) % size;
     let stone = starts.length - 1;
-    while (stone > 0 && starts[stone]! - starts[0]! > u) stone--;
-    const from = starts[stone]! - starts[0]!;
-    const to = stone + 1 < starts.length ? starts[stone + 1]! - starts[0]! : size;
+    while (stone > 0 && starts[stone]! > u) stone--;
+    const from = starts[stone]!;
+    const to = stone + 1 < starts.length ? starts[stone + 1]! : size;
+    const down = v % deep;
     const dx = Math.min(u - from, to - u);
-    const dy = Math.min(v % deep, deep - (v % deep));
-    // Rounded corners: two near edges together count as nearer.
-    const edge = Math.min(dx, dy, Math.hypot(Math.min(dx, 18), Math.min(dy, 18)) - 6);
+    const dy = Math.min(down, deep - down);
+    // Rounded corners: two near edges together count as nearer. And edges are chipped.
+    const edge = Math.min(dx, dy, 24 - Math.hypot(24 - Math.min(dx, 24), 24 - Math.min(dy, 24))) - Math.max(0, chips[i]! - 0.42) * 30;
     const own = scatter(row * 17.3 + stone * 5.1);
-    const sunk = own < 0.06 ? 0.72 : 1;
-    const split = own > 0.6 ? step(0.018, 0, Math.abs(crack[i]! - 0.5)) : 0;
-    const top = step(0, 9, edge) * sunk * (1 - split * 0.6);
-    const height = top * (0.62 + own * 0.2) + grain[i]! * 0.2;
-    const tone = mix(0.1, 0.21 + own * 0.13, top) + (grain[i]! - 0.5) * 0.2 + (stain[i]! - 0.5) * 0.12;
-    const warm = 0.008 + (scatter(own * 77) - 0.5) * 0.035;
-    const mossy = step(0.55, 0.75, stain[i]! + (1 - top) * 0.16) * 0.5;
-    return {
-      colour: [tone + warm - mossy * 0.07, tone + 0.008 + mossy * 0.01, tone - 0.004 - warm - mossy * 0.09],
-      height,
-      roughness: mix(0.85, 0.34, top) + (grain[i]! - 0.5) * 0.3,
-    };
+    const [a, b, c] = [scatter(own * 311), scatter(own * 523), scatter(own * 907)];
+    const gone = own < 0.055 ? 0.15 : own < 0.14 ? 0.72 : 1;
+    const split = own > 0.62 ? step(0.014, 0, Math.abs(crack[i]! - 0.5)) : 0;
+    const top = step(2.5, 11, edge) * gone * (1 - split * 0.75);
+    const worn = step(8, 34, edge);
+    const tilt = ((u - from) / (to - from) - 0.5) * (a - 0.5) + (down / deep - 0.5) * (b - 0.5);
+    const pit = step(0.62, 0.72, chips[i]!) * 0.13;
+    const pebble = gravel.height[i]! * (gravel.own[i]! > 0.45 ? 1 : 0.35);
+    speck.height = mix(0.1 + pebble * 0.2, 0.52 + c * 0.2 + worn * 0.07 + tilt * 0.42 - pit + (grain[i]! - 0.5) * 0.17, top);
+    const g = grain[i]! - 0.5;
+    const tone = 0.13 + c * 0.115 + g * 0.17 + (stain[i]! - 0.5) * 0.17 + worn * 0.02 - pit * 0.4;
+    const warm = (scatter(own * 77) - 0.5) * 0.035;
+    const dirt = 0.05 + pebble * (0.04 + gravel.own[i]! * 0.09) + g * 0.05;
+    const mossy = step(0.56, 0.72, stain[i]!) * (1 - top * 0.72) * 0.75;
+    const k = speck.colour;
+    k[0] = mix(mix(dirt * 1.16, tone * 0.985 + warm, top), 0.085 + g * 0.08, mossy);
+    k[1] = mix(mix(dirt * 0.98, tone, top), 0.1 + g * 0.09, mossy);
+    k[2] = mix(mix(dirt * 0.78, tone * 1.045 - warm, top), 0.045 + g * 0.04, mossy);
+    speck.roughness = mix(0.82, 0.42 - c * 0.1 + pit, top) + g * 0.45 + mossy * 0.3;
+    return speck;
   });
 }
 
-/** Forest floor: dark earth, moss and fallen needles. */
+/** Forest floor: dark earth, moss, stones and fallen needles. */
 export function soil(): Surface {
-  const size = 512;
-  const lumps = clouds(size, 6, 6, 5, 11);
-  const moss = clouds(size, 4, 4, 5, 12);
-  const grain = clouds(size, 64, 64, 3, 13);
-  const needles = clouds(size, 90, 14, 2, 14);
-  return surface(size, 4, (_, __, i) => {
-    const green = step(0.44, 0.62, moss[i]!);
-    const litter = step(0.62, 0.8, needles[i]!) * (1 - green);
-    const tone = 0.62 + lumps[i]! * 0.5 + (grain[i]! - 0.5) * 0.7;
+  const size = 1024;
+  const lumps = clouds(size, 9, 9, 5, 11);
+  const moss = clouds(size, 6, 6, 5, 12);
+  const grain = clouds(size, 128, 128, 3, 13);
+  const needles = clouds(size, 160, 30, 2, 14);
+  const cross = clouds(size, 30, 160, 2, 15);
+  const gravel = pebbles(size, 62, 9);
+  return surface(size, 7, (_, __, i) => {
+    const green = step(0.46, 0.62, moss[i]!);
+    const litter = Math.max(step(0.64, 0.8, needles[i]!), step(0.66, 0.8, cross[i]!)) * (1 - green * 0.7);
+    const stony = gravel.own[i]! > 0.72 ? step(0.1, 0.4, gravel.height[i]!) * (1 - green * 0.8) : 0;
+    const tone = 0.52 + lumps[i]! * 0.6 + (grain[i]! - 0.5) * 0.9;
     return {
       colour: [
-        (mix(0.2, 0.17, green) + litter * 0.09) * tone,
-        (mix(0.165, 0.215, green) + litter * 0.05) * tone,
-        (mix(0.135, 0.12, green) + litter * 0.02) * tone,
+        mix((mix(0.185, 0.145, green) + litter * 0.1) * tone, 0.24 * tone, stony),
+        mix((mix(0.15, 0.172, green) + litter * 0.06) * tone, 0.24 * tone, stony),
+        mix((mix(0.115, 0.075, green) + litter * 0.02) * tone, 0.235 * tone, stony),
       ],
-      height: lumps[i]! * 0.6 + grain[i]! * 0.3 + green * 0.15,
-      roughness: mix(0.72, 0.95, green),
+      height: lumps[i]! * 0.55 + grain[i]! * 0.25 + green * 0.12 + litter * 0.1 + gravel.height[i]! * stony * 0.35,
+      roughness: mix(0.7, 0.95, green) - stony * 0.2,
     };
   });
 }
 
 /** Rough stone in pale grey, to be tinted by whatever it covers. */
 export function rock(): Surface {
-  const size = 512;
-  const lumps = clouds(size, 5, 5, 5, 21);
-  const grain = clouds(size, 40, 40, 3, 22);
-  const crack = clouds(size, 5, 5, 4, 23);
-  return surface(size, 6, (_, __, i) => {
-    const split = step(0.02, 0, Math.abs(crack[i]! - 0.5)) * 0.5;
-    const tone = 0.5 + lumps[i]! * 0.45 + (grain[i]! - 0.5) * 0.4 - split * 0.4;
-    return { colour: [tone, tone, tone], height: lumps[i]! * 0.7 + grain[i]! * 0.25 - split * 0.4, roughness: 0.5 + grain[i]! * 0.4 };
+  const size = 1024;
+  const lumps = clouds(size, 6, 6, 5, 21);
+  const grain = clouds(size, 90, 90, 3, 22);
+  const crack = clouds(size, 7, 7, 5, 23);
+  const pocks = clouds(size, 42, 42, 3, 24);
+  // Tool marks, running aslant.
+  const chisel = clouds(size, 70, 9, 2, 25);
+  return surface(size, 11, (_, __, i) => {
+    const split = step(0.014, 0, Math.abs(crack[i]! - 0.5)) * 0.6;
+    const pit = step(0.6, 0.7, pocks[i]!);
+    const tone = 0.42 + lumps[i]! * 0.55 + (grain[i]! - 0.5) * 0.55 - split * 0.45 - pit * 0.16;
+    return {
+      colour: [tone, tone, tone],
+      height: lumps[i]! * 0.62 + grain[i]! * 0.2 + chisel[i]! * 0.13 - split * 0.4 - pit * 0.16,
+      roughness: 0.42 + grain[i]! * 0.45 + pit * 0.2,
+    };
   });
 }
 
@@ -240,9 +290,9 @@ function drawn(size: number, draw: (pen: CanvasRenderingContext2D) => void): Tex
   return texture;
 }
 
-/** A pine branch growing up the picture, hung with needles. */
+/** A spruce branch growing up the picture: many thin, drooping sprays of needles. */
 export const bough = () =>
-  drawn(256, (pen) => {
+  drawn(512, (pen) => {
     pen.lineCap = 'round';
     const line = (x: number, y: number, angle: number, long: number, width: number, colour: string) => {
       pen.strokeStyle = colour;
@@ -252,24 +302,33 @@ export const bough = () =>
       pen.lineTo(x + Math.sin(angle) * long, y - Math.cos(angle) * long);
       pen.stroke();
     };
-    const greens = ['#4d6b54', '#5f8063', '#3f5747', '#74946c', '#587860'];
-    const twig = (x: number, y: number, angle: number, long: number, n: number) => {
-      line(x, y, angle, long, 2.4, '#3b3128');
-      for (let d = 0; d < long; d += 3.4) {
+    const greens = ['#39493c', '#46594a', '#2c3a30', '#566a55', '#404f3f', '#5f6a4c'];
+    const spray = (x: number, y: number, angle: number, long: number, n: number) => {
+      line(x, y, angle, long, 2.2, '#2f2720');
+      for (let d = 0; d < long; d += 2.2) {
         const [px, py] = [x + Math.sin(angle) * d, y - Math.cos(angle) * d];
+        const short = 1 - (d / long) * 0.45;
         for (const side of [-1, 1]) {
           const k = scatter(n + d * 3.1 + side);
-          line(px, py, angle + side * (0.55 + k * 0.5), 5 + k * 8, 1.7, greens[Math.floor(k * 97) % greens.length]!);
+          line(px, py, angle + side * (0.4 + k * 0.45), (9 + k * 9) * short, 1.7, greens[Math.floor(k * 97) % greens.length]!);
         }
       }
     };
-    for (let i = 0; i < 9; i++) {
-      const y = 246 - i * 25;
-      const long = 104 * (1 - i / 10.2) ** 0.7;
-      twig(128, y, -0.95 - scatter(i) * 0.2, long, i * 10);
-      twig(128, y - 8, 0.95 + scatter(i + 40) * 0.2, long, i * 10 + 5);
+    for (let i = 0; i < 17; i++) {
+      const y = 500 - i * 27;
+      const long = 215 * (1 - i / 18.5) ** 0.75 * (0.72 + scatter(i + 7) * 0.4);
+      for (const side of [-1, 1]) {
+        const angle = side * (0.95 + scatter(i * 3 + side) * 0.35);
+        const from = y - (side > 0 ? 11 : 0);
+        spray(256, from, angle, long, i * 10 + side);
+        // Side shoots, which leave gaps for the sky.
+        for (const t of [0.35, 0.6, 0.8]) {
+          if (scatter(i * 7 + t * 50 + side) < 0.25) continue;
+          spray(256 + Math.sin(angle) * long * t, from - Math.cos(angle) * long * t, angle - side * 0.55, long * 0.3 * (1.2 - t), i + t * 90);
+        }
+      }
     }
-    twig(128, 254, 0, 236, 999);
+    spray(256, 508, 0, 470, 999);
   });
 
 export const fern = () =>
@@ -321,10 +380,11 @@ export const halo = () =>
     const fade = pen.createRadialGradient(128, 128, 70, 128, 128, 128);
     fade.addColorStop(0, '#ffffff00');
     fade.addColorStop(0.5, '#ffffff2a');
-    fade.addColorStop(0.7, '#ffffff40');
-    fade.addColorStop(0.765, '#ffffff');
-    fade.addColorStop(0.8, '#ffffff');
-    fade.addColorStop(0.83, '#ffffff40');
+    fade.addColorStop(0.7, '#ffffff38');
+    fade.addColorStop(0.772, '#ffffffd0');
+    fade.addColorStop(0.783, '#ffffff');
+    fade.addColorStop(0.794, '#ffffffd0');
+    fade.addColorStop(0.83, '#ffffff38');
     fade.addColorStop(1, '#ffffff00');
     pen.fillStyle = fade;
     pen.fillRect(0, 0, 256, 256);

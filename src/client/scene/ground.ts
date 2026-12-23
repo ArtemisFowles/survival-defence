@@ -3,7 +3,6 @@ import {
   BoxGeometry,
   CircleGeometry,
   Color,
-  CylinderGeometry,
   DoubleSide,
   Group,
   Mesh,
@@ -21,7 +20,8 @@ import { goalOf } from '../../rules/world';
 import { fine } from './detail';
 import { BEYOND, buildForest } from './forest';
 import type { Lamp } from './lamps';
-import { landMaterial, stoneMaterial } from './materials';
+import { landMaterial, stoneMaterial, timberMaterial } from './materials';
+import { UNMIRRORED } from './mirror';
 import { noise } from './scatter';
 import { cloth } from './sculpt';
 import { ball, boulder, cone, finish, hewn, hoop, join, METALS, tube, type Triple } from './shapes';
@@ -75,6 +75,7 @@ export function buildGround(level: Level): Ground {
   };
 
   const { fires } = buildWalls(group, level, stretches, toPath);
+  const walled = group.children.length;
   const shaded = buildForest(group, level, toPath, [
     { ...level.helperSpot, radius: 105 },
     ...stalls.map((stall) => ({ ...stall, radius: 95 })),
@@ -99,8 +100,11 @@ export function buildGround(level: Level): Ground {
   });
   const middle = { x: level.width / 2, y: level.height / 2 };
   const size = new Vector2(level.width + BEYOND * 4, level.height + BEYOND * 4);
-  lay(flat(new PlaneGeometry(size.x, size.y)), landMaterial(ways, origin, extent), middle, 0);
-  group.add(mist(ways, origin, extent, size, middle));
+  const trees = new Set(group.children.slice(walled));
+  const land = lay(flat(new PlaneGeometry(size.x, size.y)), landMaterial(ways, origin, extent), middle, 0);
+  const haze = mist(ways, origin, extent, size, middle);
+  group.add(haze);
+  for (const thing of [...trees, land, ...haze.children]) thing.layers.set(UNMIRRORED);
 
   // --- Places ---
   const glow = (shade: string, opacity = 1, map: Texture | null = null) =>
@@ -113,28 +117,20 @@ export function buildGround(level: Level): Ground {
       blending: AdditiveBlending,
       side: DoubleSide,
     });
-  /** A soft column of light, open at both ends. */
-  const beam = (p: Point, radius: number, height: number, shade: string) => {
-    const mesh = new Mesh(new CylinderGeometry(radius, radius, height, 32, 1, true), glow(shade, 0.035));
-    mesh.position.set(p.x, height / 2, p.y);
-    group.add(mesh);
-    return mesh;
-  };
   const circle = (p: Point, radius: number, shade: string, points: number, height: number, opacity = 1) => {
     const mesh = lay(flat(new PlaneGeometry(radius * 2, radius * 2)), glow(shade, opacity, runes(points)), p, height);
     turning.push(mesh);
     return mesh;
   };
   const turning: Mesh[] = [];
-  const lamps: Lamp[] = fires.map((p) => ({ ...p, height: FIRE_HEIGHT + 14, colour: '#ff8436', power: 1.05, fire: true }));
+  const lamps: Lamp[] = fires.map((p) => ({ ...p, height: FIRE_HEIGHT + 46, colour: '#ff853a', power: 1.9, fire: true }));
   const slab = (p: Point, radius: number, height: number) =>
     stand(join(tube(radius, radius + 5, height, '#5c6064', [0, height / 2, 0], [0, 0, 0], 20)), p, 0, stone);
 
   const { goalRadius } = level;
   slab(goal, goalRadius + 12, 1.6);
-  circle(goal, goalRadius + 8, '#d99a3c', 6, 2.2, 0.62);
-  beam(goal, goalRadius + 6, 80, '#ffcf60');
-  lamps.push({ ...goal, height: 40, colour: '#ffc04a', power: 0.8 });
+  circle(goal, goalRadius + 8, '#c98a3a', 6, 2.2, 0.3);
+  lamps.push({ ...goal, height: 40, colour: '#ffb04a', power: 0.55 });
   // Torn banners on iron poles.
   for (const side of [-1, 1]) {
     const flag = (from: number, wide: number, long: number, colour: string, out: number) =>
@@ -169,11 +165,11 @@ export function buildGround(level: Level): Ground {
 
   for (const pad of level.teleports.flat()) {
     slab(pad, level.padRadius, 1.6);
-    circle(pad, level.padRadius, '#8a52e0', 5, 2.2, 0.7);
-    beam(pad, level.padRadius * 0.85, 60, '#a56bf0');
-    lamps.push({ ...pad, height: 34, colour: '#9a5cff', power: 0.9 });
+    circle(pad, level.padRadius, '#8a5cd8', 5, 2.2, 0.42);
+    lamps.push({ ...pad, height: 34, colour: '#9a6cf0', power: 0.38 });
   }
 
+  const wood = timberMaterial();
   // Rough boards under a sagging, patched canvas.
   const board = (size: Triple, n: number, at: Triple, turn: Triple = [0, 0, 0]) => hewn(size, ['#4b3828', '#594330', '#3c2d21', '#63503b'][n % 4]!, at, turn, 0.8);
   const canvas = new BoxGeometry(80, 1.4, 104, fine(16), 1, fine(22));
@@ -208,6 +204,7 @@ export function buildGround(level: Level): Ground {
       ),
       stall,
       -0.42,
+      wood,
     );
   }
 

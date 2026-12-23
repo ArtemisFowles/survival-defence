@@ -118,7 +118,7 @@ export function tough(): Upright {
 export function golem(): Upright {
   const ROCK: Look = { colour: '#5b5853', deep: '#403d3a', grain: 'stone', rough: 0.9, bumps: 1, size: 7 };
   const CORE: Look = { colour: '#33211a', deep: '#201410', grain: 'stone', rough: 0.9, bumps: 0.4, size: 4.4, veins: '#ff6a1c' };
-  const MOSS: Look = { colour: '#39452a', deep: '#252e1a', grain: 'fur', rough: 1, bumps: 0.6, size: 1.6 };
+  const MOSS: Look = { colour: '#3d3d28', deep: '#28291a', grain: 'fur', rough: 1, bumps: 0.6, size: 1.6 };
   const FIRE: Look = { colour: '#ff8a2e', grain: 'bone', rough: 0.5, glow: 2.8 };
   const b: Build = { hip: 24, shoulder: 14, stance: 6.6, arm: 13.5, fore: 13, back: 20 };
   const s = person(b);

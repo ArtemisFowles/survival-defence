@@ -21,7 +21,7 @@ import type { Joints } from './skeletons';
 // Thin things, like blades and cloth, are made directly and join the same net.
 
 /** What a surface feels like, which decides how it is roughened and lit. */
-export const GRAIN = { skin: 0, cloth: 1, leather: 2, metal: 3, stone: 4, fur: 5, bone: 6, bark: 7 };
+export const GRAIN = { skin: 0, cloth: 1, leather: 2, metal: 3, stone: 4, fur: 5, bone: 6, bark: 7, mail: 8 };
 
 export interface Look {
   colour: string;

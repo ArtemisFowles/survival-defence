@@ -50,7 +50,7 @@ export class HelperBar {
       const box = make('div', 'spell', row);
       const button = make('button', '', box);
       make('kbd', '', button, ABILITY_KEYS[slot]);
-      make('span', 'icon drawn', button).innerHTML = abilityIcon(PICTURES[slot]!);
+      make('span', 'icon drawn', button).append(abilityIcon(PICTURES[slot]!));
       make('span', '', button, spell.name);
       const wait = make('i', 'wait', button);
       const count = make('b', 'count', button);

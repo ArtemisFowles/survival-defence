@@ -44,7 +44,7 @@ interface Effect {
 }
 
 /** Colours are multiplied by this to shine brighter than anything lit, so that they glow. */
-const GLOW = 2.4;
+const GLOW = 1.5;
 
 const flat = (g: BufferGeometry) => g.rotateX(-Math.PI / 2);
 // All are one unit across, and stretched to size.
@@ -57,17 +57,18 @@ const SPARK = new IcosahedronGeometry(1, 0);
 const BUBBLE = new IcosahedronGeometry(1, 3);
 const ROD = new CylinderGeometry(1, 1, 1, 5).rotateZ(Math.PI / 2);
 const SPIKE = new ConeGeometry(1, 1, 5).translate(0, 0.5, 0);
-const SLASH = sweep();
+const SLASH = sweep(0.13);
+const THREAD = sweep(0.028);
 
 /** The track of a blade: broad and bright at its head, thinning to nothing behind. */
-function sweep(): BufferGeometry {
+function sweep(broad: number): BufferGeometry {
   const parts = 28;
   const at: number[] = [];
   const colours: number[] = [];
   const corner = (i: number, outer: boolean) => {
     const t = i / parts;
     const angle = -1.25 + t * 2.5;
-    const thick = 0.34 * Math.sin(Math.PI * Math.min(1, t * 0.56 + 0.02));
+    const thick = broad * Math.sin(Math.PI * Math.min(1, t * 0.56 + 0.02));
     const r = outer ? 1 : 1 - thick;
     at.push(Math.cos(angle) * r, 0, -Math.sin(angle) * r);
     colours.push(1, outer ? 0.9 : 0.55, outer ? 0.7 : 0.2, (outer ? 1 : 0.1) * t ** 1.6);
@@ -328,7 +329,7 @@ export class Effects {
   /** A ball of fire. */
   blast(at: Point, radius: number): void {
     const { effect, piece } = this.add(at, 0.35);
-    this.lamps.flash(at, 40, '#ff8a3c', 2.2, 0.45);
+    this.lamps.flash(at, 40, '#ff8a3c', 1.1, 0.45);
     this.stain('crater', at, radius * 0.9);
     const outer = piece(BUBBLE, '#ff7a2c', true);
     const inner = piece(BUBBLE, '#ffd98a', true);
@@ -336,29 +337,34 @@ export class Effects {
       const size = radius * (0.3 + 0.55 * Math.sqrt(t));
       outer.part.scale.set(size, size * 0.7, size);
       inner.part.scale.set(size * 0.7, size * 0.6, size * 0.7);
-      outer.material.opacity = (1 - t) * 0.3;
-      inner.material.opacity = (1 - t) * 0.6;
+      outer.material.opacity = (1 - t) ** 1.5 * 0.2;
+      inner.material.opacity = (1 - t) ** 2 * 0.3;
     };
   }
 
   /** The track of a blade across the front of a figure. */
   slash(at: Point, facing: number, reach: number, height: number, whole = false): void {
     const { effect, piece } = this.add(at, whole ? 0.42 : 0.24);
-    const parts = (whole ? [0, 1, 2] : [0]).map((i) => {
-      const { part, material } = piece(SLASH, '#ffe2b0', true);
+    const parts = (whole ? [0, 1, 2] : [0]).flatMap((i) => [
+      // The cut, and fine threads of light trailing inside and outside it.
+      { i, out: 1, faint: 1, lag: 0 },
+      { i, out: 1.1, faint: 0.45, lag: 0.16 },
+      { i, out: 0.86, faint: 0.5, lag: 0.28 },
+    ]).map(({ i, out, faint, lag }) => {
+      const { part, material } = piece(out === 1 ? SLASH : THREAD, '#ffa63e', true);
       material.vertexColors = true;
       // Tilted, so it reads as a cut and not a ring.
       part.rotation.order = 'YXZ';
       part.rotation.x = whole ? 0.06 : 0.3;
-      return { part, material, turn: (i * Math.PI * 2) / 3 };
+      return { part, material, turn: (i * Math.PI * 2) / 3 + lag, out, faint };
     });
     effect.update = (t) => {
       const swept = 1 - (1 - t) ** 3;
-      for (const { part, material, turn } of parts) {
+      for (const { part, material, turn, out, faint } of parts) {
         part.position.y = height;
         part.rotation.y = -facing + turn + (whole ? swept * 5 : -1.5 + swept * 1.9);
-        part.scale.set(reach, 1, reach);
-        material.opacity = (1 - t) ** 1.4;
+        part.scale.set(reach * out, 1, reach * out);
+        material.opacity = faint * (1 - t) ** 1.4;
       }
     };
   }

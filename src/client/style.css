@@ -10,9 +10,13 @@
   --dim: #a9a498;
   --gold: #e2b65a;
   --pit: #08090b;
-  --iron: linear-gradient(180deg, #34373c, #1c1e22 45%, #121316);
+  --iron: linear-gradient(180deg, #35322d, #1e1c1a 45%, #131211);
+  /* A thin, worn gilt edge in a dark groove. */
+  --slot: 0 0 0 1px #050403, 0 0 0 2px #75633f, 0 0 0 3px #17120b;
+  /* Worn stone for a place with nothing in it. */
+  --hollow: radial-gradient(circle at 50% 45%, #24211d, #0f0e0c 75%);
   /* A beaten edge: light catches the top, and the foot is lost in shadow. */
-  --edge: inset 0 1px 0 #6a6e75, inset 0 0 0 1px #45484e, inset 0 -1px 0 #0a0b0d, 0 0 0 2px #08090b, 0 6px 18px #000b;
+  --edge: inset 0 1px 0 #6d675b, inset 0 0 0 1px #46413a, inset 0 -1px 0 #0b0a08, 0 0 0 2px #090807, 0 6px 18px #000b;
 }
 * {
   box-sizing: border-box;
@@ -49,7 +53,7 @@ header {
   translate: -50%;
   clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 100%, 22px 100%);
   background: var(--iron);
-  box-shadow: inset 0 -2px 0 #4a4d54;
+  box-shadow: inset 0 -2px 0 #5a5344;
   color: var(--dim);
   white-space: nowrap;
 }
@@ -69,20 +73,14 @@ footer {
   translate: -50%;
 }
 #game,
-#overlay,
-#shade {
+#overlay {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-#overlay,
-#shade {
+#overlay {
   pointer-events: none;
-}
-/* Darkens the corners, to hold the eye on the hero. */
-#shade {
-  background: radial-gradient(ellipse 75% 80% at 50% 46%, #0000 45%, #02050a8c 100%);
 }
 #notice {
   position: absolute;
@@ -102,51 +100,81 @@ footer {
   color: var(--gold);
   text-align: center;
 }
+#frame {
+  position: absolute;
+  bottom: 0;
+  left: -44px;
+  z-index: -1;
+  width: 796px;
+  height: 179px;
+  pointer-events: none;
+}
 #bars {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 5px 14px;
+  align-content: start;
+  gap: 4px 0;
   width: 100%;
-  padding: 7px 12px 6px;
-  background: var(--iron);
-  box-shadow: var(--edge);
-  clip-path: polygon(-9px 50%, 6px -9px, calc(100% - 6px) -9px, calc(100% + 9px) 50%, 100% calc(100% + 2px), 0 calc(100% + 2px));
+  height: 59px;
+  padding: 8px 2px 0;
 }
 .bar {
   position: relative;
-  height: 25px;
+  height: 26px;
   overflow: hidden;
-  border-radius: 2px;
-  background: linear-gradient(#050506, #17181b);
-  box-shadow: 0 0 0 1px #000, 0 0 0 2px #4b4e55;
+  background: linear-gradient(#070605, #1b1815);
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px #4e483d;
   text-align: center;
+}
+#health,
+#mana {
+  /* Pointed at both ends, with a dark groove round the colour. */
+  clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%);
+  background: #060504;
 }
 .bar i {
   position: absolute;
   inset: 0;
-  background: linear-gradient(#e2503f, #a31b18 45%, #6d0d0e);
-  box-shadow: inset 0 2px 1px #ffb9a266;
+  background: linear-gradient(#8f3a2f, #7c1a15 30%, #5a0f0d 65%, #330807);
   transform-origin: left;
 }
+#health i,
+#mana i {
+  inset: 2px 3px;
+  clip-path: polygon(13px 0, calc(100% - 13px) 0, 100% 50%, calc(100% - 13px) 100%, 13px 100%, 0 50%);
+}
+/* Light on wet glass, uneven along its length. */
+#health::after,
+#mana::after {
+  content: '';
+  position: absolute;
+  inset: 3px 16px auto;
+  height: 7px;
+  background: linear-gradient(90deg, #fff0, #ffffff2e 12%, #ffffff10 38%, #ffffff30 62%, #ffffff12 84%, #fff0);
+}
 #mana-fill {
-  background: linear-gradient(#5b9df0, #2560c2 45%, #143a86);
-  box-shadow: inset 0 2px 1px #cfe5ff66;
+  background: linear-gradient(#41689f, #1c4488 30%, #122f68 65%, #0a1a3d);
 }
 #experience {
   grid-column: 1 / -1;
 }
 #experience,
 #experience b {
-  height: 15px;
-  font-size: 13px;
-  line-height: 15px;
+  height: 13px;
+  font-size: 12px;
+  line-height: 13px;
+}
+#experience {
+  margin: 0 22px;
 }
 #experience-fill {
-  background: linear-gradient(#b48b3f, #7a5a1f);
+  background: linear-gradient(#8f733c, #5d4820);
 }
 .bar b {
   position: relative;
-  font: 600 14px/25px var(--title);
+  z-index: 1;
+  color: #efe6d2;
+  font: 600 15px/26px var(--title);
   text-shadow: 0 1px 2px #000, 0 0 4px #000;
 }
 #end {
@@ -238,9 +266,9 @@ kbd {
   padding: 0;
   overflow: hidden;
   border: 0;
-  border-radius: 3px;
-  background: var(--pit);
-  box-shadow: 0 0 0 1px #000, 0 0 0 3px #4b4e55;
+  border-radius: 1px;
+  background: var(--hollow);
+  box-shadow: var(--slot);
   color: var(--ink);
   font: 13px/1 var(--text);
   cursor: pointer;
@@ -276,7 +304,7 @@ kbd {
   text-shadow: 0 0 6px #000, 0 0 3px #000;
 }
 .ready .cast {
-  box-shadow: 0 0 0 1px #000, 0 0 0 3px #b08a45, 0 0 14px #e2a64a66;
+  box-shadow: 0 0 0 1px #050403, 0 0 0 2px #c29a55, 0 0 0 3px #3a2b12, 0 0 12px #d08a3a55;
 }
 .aiming .cast {
   box-shadow: 0 0 0 1px #000, 0 0 0 3px #ffe3a0, 0 0 20px #ffc85acc;
@@ -334,7 +362,7 @@ kbd {
 }
 #hint {
   position: absolute;
-  bottom: 12px;
+  bottom: 196px;
   left: 50%;
   margin: 0;
   padding: 6px 16px;
@@ -490,7 +518,7 @@ kbd {
   bottom: 16px;
   width: clamp(150px, 19%, 270px);
   border-radius: 3px;
-  box-shadow: 0 0 0 1px #000, 0 0 0 6px #2a2d31, 0 0 0 7px #6a6e75, 0 0 0 9px #0a0b0d, 0 8px 22px #000c;
+  box-shadow: 0 0 0 1px #000, 0 0 0 5px #2b2823, 0 0 0 6px #6d6453, 0 0 0 8px #0b0a08, 0 8px 22px #000c;
 }
 #belt {
   display: flex;
@@ -498,9 +526,8 @@ kbd {
   justify-content: center;
   gap: 16px;
   width: 100%;
-  padding: 9px 12px 7px;
-  background: linear-gradient(#1b1d20, #0e0f11);
-  box-shadow: inset 0 1px 0 #3c3f45;
+  height: 91px;
+  padding: 11px 12px 0;
 }
 #items {
   display: grid;
@@ -517,17 +544,16 @@ kbd {
   height: 42px;
   padding: 0;
   border: 0;
-  border-radius: 3px;
-  background: var(--pit);
-  box-shadow: 0 0 0 1px #000, 0 0 0 2px #45484e;
+  border-radius: 1px;
+  background: var(--hollow);
+  box-shadow: var(--slot), inset 0 2px 5px #000;
   color: var(--ink);
   font: 13px/1 var(--text);
   cursor: pointer;
 }
-.slot svg {
+canvas[aria-hidden]:not(#overlay, #frame) {
   display: block;
-  width: 42px;
-  height: 42px;
+  width: 100%;
 }
 .slot kbd {
   position: absolute;
@@ -663,10 +689,6 @@ kbd {
 .good .icon {
   grid-row: 1 / 5;
 }
-.good .icon svg {
-  display: block;
-  width: 40px;
-}
 .good .price {
   color: #e2b65a;
 }
@@ -704,7 +726,7 @@ kbd {
   width: 270px;
   padding: 7px 10px 10px;
   border-radius: 3px;
-  background: linear-gradient(#26282cf2, #111215f2);
+  background: linear-gradient(#2b2824f5, #131210f5);
   box-shadow: var(--edge);
 }
 #helper.active {
@@ -723,7 +745,7 @@ kbd {
   line-height: 18px;
 }
 #helper .bar i {
-  background: linear-gradient(#a57af0, #6a3fc0 45%, #40227e);
+  background: linear-gradient(#7d68a6, #54407f 45%, #302350);
 }
 .spell kbd,
 .cast kbd,
@@ -745,28 +767,6 @@ kbd {
   font: 700 13px/1 var(--text);
   text-shadow: 0 0 3px #000, 0 0 3px #000;
 }
-.drawn svg {
-  display: block;
-  width: 100%;
-}
-.drawn svg path,
-.drawn svg circle,
-.drawn svg ellipse,
-.drawn svg rect[rx] {
-  fill: none;
-  stroke: var(--bright);
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  filter: drop-shadow(0 0 2px var(--deep));
-}
-.drawn svg .f {
-  fill: var(--bright);
-  stroke-width: 1;
-}
-.drawn svg .d {
-  stroke: var(--deep);
-}
 .spells {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -784,14 +784,14 @@ kbd {
   overflow: hidden;
   border: 0;
   border-radius: 3px;
-  background: var(--pit);
-  box-shadow: 0 0 0 1px #000, 0 0 0 2px #45484e;
+  background: var(--hollow);
+  box-shadow: var(--slot);
   color: var(--dim);
   font: 13px/1.5 var(--text);
   cursor: pointer;
 }
 .spell button.usable {
-  box-shadow: 0 0 0 1px #000, 0 0 0 2px #7d5fc0;
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px #77639c;
   color: var(--ink);
 }
 .spell button.chosen {
@@ -820,10 +820,8 @@ kbd {
   display: flex;
   gap: 20px;
   align-items: baseline;
-  padding: 4px 34px 3px;
-  clip-path: polygon(16px 0, calc(100% - 16px) 0, 100% 100%, 0 100%);
-  background: var(--iron);
-  box-shadow: inset 0 1px 0 #6a6e75;
+  height: 29px;
+  padding: 6px 0 0;
 }
 .attribute {
   --colour: #b9c4bd;
@@ -837,13 +835,13 @@ kbd {
   font-size: 16px;
 }
 .strength {
-  --colour: #ff9d8c;
+  --colour: #d99a86;
 }
 .agility {
-  --colour: #8fe0a0;
+  --colour: #a9bd82;
 }
 .intellect {
-  --colour: #9cc4ff;
+  --colour: #93aecb;
 }
 .attribute.primary {
   text-shadow: 0 0 10px var(--colour);
@@ -932,7 +930,14 @@ kbd {
   }
 }
 @media (max-width: 720px) {
+  #frame {
+    display: none;
+  }
+  footer {
+    background: var(--iron);
+  }
   #belt {
+    height: auto;
     flex-wrap: wrap;
     gap: 8px 16px;
   }
@@ -985,7 +990,7 @@ main:has(#end:not([hidden])) ~ footer {
   gap: 10px;
   padding: 12px;
   border-radius: 3px;
-  background: linear-gradient(#26282cf7, #111215f7);
+  background: linear-gradient(#2b2824f7, #131210f7);
   box-shadow: var(--edge);
 }
 #test .body[hidden] {

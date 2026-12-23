@@ -121,7 +121,8 @@ const flameMaterial = new ShaderMaterial({
       vec4 eye;
       if (kind < 0.5) {
         eye = modelViewMatrix * vec4(base.xyz + vec3(0.0, 7.0, 0.0), 1.0);
-        eye.xy += position.xy * vec2(17.0, 30.0);
+        // Seen in a puddle, up is down.
+        eye.xy += position.xy * vec2(17.0, 30.0 * sign(viewMatrix[1][1]));
       } else {
         float t = fract(clock * (0.35 + fract(kind * 7.0) * 0.4) + kind * 5.0);
         vSeed = t;
