@@ -1,0 +1,110 @@
+# Survival defence: handover
+
+Read this first when picking the project up. `README.md` has the controls, heroes, rules of play and a map of
+the code. This file has what is not there: how the owner wants to work, what was decided and why, what is open,
+and what went wrong before. Update it when any of that changes.
+
+## Where things stand
+
+- Version **0.16.0**, on `main`. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, seven kinds of
+  monster, fifty waves, two shops and a dev menu.
+- The owner is **testing hero by hero and sending balance and design notes**. Each round of notes becomes one version.
+- Notes received so far cover Berserker, Longshot, Nightblade, Wyrmsworn, Tidebreaker's cleave, Tailwind, Heartseeker
+  and Split shot. Windlancer had not been played yet when Tailwind was changed.
+- Play it at <https://artemisfowles.github.io/survival-defence/>. Every push to `main` runs the tests, builds and
+  updates that page (`.github/workflows/pages.yml`), so **pushing to `main` releases it**.
+- The "art test" page on claude.ai is an extra copy of the same build. GitHub Pages is enough from now on.
+
+## Open questions for the owner
+
+1. **50 lives or 100?** Twice as many monsters can now leak, and each still costs one life. Asked twice, not answered.
+2. **Shields.** The owner said shields will not keep up late in the game and wanted to talk about it. As a proposal,
+   Guard and Challenge now also absorb a share of full health (`shield.ofHealth`). Not yet approved.
+3. **Frame rate** on the owner's laptop with twice the monsters. It must stay at 20 or more. Never measured on a real graphics card.
+4. **Berserker** came out weakest with the simulated player (lost at wave 8 without items, 17 with). It plays him badly, so ask how he feels.
+5. The game's name and setting. "Survival defence" is a working title.
+
+## How the owner wants to work
+
+- **One stage at a time.** Do not start the next until they have played the current one and said so. Do not add
+  later features early. Keep it simple.
+- At the end of each round say **how to run it, what to try, and what you were unsure about**.
+- **If a decision would be hard to undo later, ask first.** Otherwise choose, and say what you chose.
+- All numbers are starting guesses. They often leave the exact ones to you.
+- Notes are often dictated, so names come out wrong: "Worm Swan" is Wyrmsworn, "Dust Hunter" is Duskhunter,
+  "Tidebringer" is Tidebreaker. Say which one you took it to mean.
+- Plain language. They direct the design and do not read the code.
+- Push straight to `main`. No pull requests unless asked. Save each version they are to test in `builds/`.
+- The repository is public: no personal details in it.
+
+## Design decisions in force
+
+**Idea.** Inspired by Enfo's Team Survival in *style only*. Names, heroes, monsters, art and text are our own.
+Online co-op is the eventual aim, and a rival team (stage 6) waits for multiplayer. Agree hosting and costs before starting either.
+
+**Heroes.** Q is high damage, E is useful, F is usually a passive, R is the ultimate. Intellect heroes have weak attacks and
+rely on spells. Not every hero has to be able to finish the game. Passives show no key letter, as there is nothing to press.
+
+**Healing** comes only from abilities and items that say so. A level up refills health and mana, but not fury.
+
+**Balance.** A player who buys nothing should lose at around waves 15 to 20: spells alone are not enough. Items must matter a lot.
+In 0.16.0 the simulated player lost at waves 8 to 25 without items (about 17 on average), and at 17 to beyond 40 with them.
+
+**Waves** are dense, so that area spells hit many. The number of monsters was doubled and each given half the health,
+damage, gold and experience. Keep those four in step if the numbers change again.
+
+**Armour, not flat blocking.** The owner first suggested blocking, say, 40 from each attack. That makes a hero immune early and does little
+late, so damage is × 100 / (100 + armour), on attacks only. Spells are meant to get past it, but no monster casts any yet.
+
+**Thorns** come from items, and answer every attack that lands, spitters' included. An evaded attack gives none. Challenge makes
+monsters hit half as hard but 50% faster so that thorns do more.
+
+**On-hit effects.** Lifesteal works on every monster an attack reaches (cleaves, extra arrows). The others only come from the main
+target, unless an ability says otherwise, as Whirlwind does at a third of the chance. Abilities such as Anchor drop do not lifesteal.
+Split shot does full damage to the main target and 60% to the others.
+
+**Monsters** fix on a hero who comes near and chase for 30 seconds after losing them. Blocking and luring matter. A walking monster held
+up for a second pushes through other *walking* monsters, never through a fight or a hero.
+
+**Aiming.** What is highlighted must be exactly what is hit. An ability on one monster (`single` in `abilities.ts`) highlights that monster and
+sends its id. So far only Heartseeker does. Forked lightning and Storm ride could.
+
+**Look.** Dim, moonlit slate-blue with warm firelight and rain, wet masonry, seen from 45 degrees. The owner gave concept images in
+chat, which are not in the repository, and wants to get closer to them. A version with five times the polygons (`npm run build:high`) did not run on their laptop.
+Quality drops by itself to hold 20 frames a second (`pace.ts`).
+
+**Later, not now:** ramps and tunnels, moving the camera with the arrow keys, phones and tablets, an intellect hero who turns intellect into physical damage.
+
+## Technical rules
+
+- TypeScript and Vite. The build is one self-contained HTML file. All art is made in code; there are no image or model files.
+- `src/rules/` runs without a screen at a fixed 30 ticks a second and must not import from `src/client/`. Player actions are
+  commands. **Never `Math.random()` in the rules**: use the seeded one. This is what will make multiplayer possible.
+- Heroes, monsters, waves, abilities and items are data. An ability does everything it has a field for, so most new
+  ones need only data. Passives, buffs and items are all bonuses added up in `heroStats()`.
+- `hero.mana` is fury for a hero with `fury`.
+- Desktop, mouse and keyboard first.
+
+## Checking a change
+
+    npm run typecheck
+    npm test                          # 169 tests at 0.16.0
+    npm run build
+    tools/balance.sh plain 1 28       # which wave each hero loses at, no items
+    tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"
+    tools/crowd.sh 2 1 25             # waves with nobody fighting: must end with "left 0"
+
+Then play it in a browser. In `npm run dev`, `window.game` gives `world()` and `renderer` for setting up a scene. `tools/still.cjs` takes pictures
+of a staged fight. Check the hero choice screen at 1366×768 and 1000×700.
+
+For a new version: raise it in `package.json` and `package-lock.json` (two places), copy `dist/index.html` to `builds/`, update the README, push.
+
+## Things that went wrong before
+
+- **Crowds locked solid** where the two routes meet once waves were doubled. Nothing died or leaked, so balance runs looked merely odd: the same gold and
+  level at wave 14 and at wave 19. Run `tools/crowd.sh` after any change to waves, movement or the map.
+- **Pointing dead centre at a monster picked its neighbour**: the distance squared came out just below zero, and its root was not a number.
+- **Units stuck for ever at a corner** the straight line only just clipped. They now slide past.
+- GitHub Pages must have its source set to **GitHub Actions**. Set to a branch, it shows the unbuilt page: bare text and no game.
+- Effect colours have to be dark, as the glow brightens them; thick beams turn white. No `\n` in single-quoted shader strings.
+- Pictures taken from a machine with no graphics card are slow, and say nothing about frame rate.

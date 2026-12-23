@@ -131,6 +131,7 @@ walled and units block each other.
   `step(world, commands)` advances one tick. Uses only the seeded random
   numbers in `random.ts`. `terrain.ts` has the walls, `movement.ts` the walking,
   `combat.ts` the fighting, `abilities.ts` the casting, `items.ts` the shop, `helper.ts` the helper and `summons.ts` those it or a hero calls.
+- `tools/`: a simulated player for balance, a check for stuck crowds, and stills. See [`CLAUDE.md`](CLAUDE.md), which also has the design decisions.
 - `src/client/`: drawing, mouse and keyboard. Reads the world and sends
   commands; never changes the world directly. `render.ts` draws each frame in 3D
   with [three.js](https://threejs.org). In `scene/`, `people.ts`, `newcomers.ts` and `monsters.ts`
