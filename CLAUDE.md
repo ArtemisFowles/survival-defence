@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.25.0**, on `main`: all spells, arrows and blades redrawn, a loading screen, and notes from the owner's first evening of co-op. Waiting for the owner to try it.
+- Version **0.25.1**, on `main`: T improves the ultimate, as Shift+R reloaded the owner's page. Never put anything on R with Shift.
+  0.25.0 was all spells, arrows and blades redrawn, a loading screen, and notes from the owner's first evening of co-op. Waiting for the owner to try it.
   0.24.0 was a middle shop, a shop that fits on one screen, and items whose rank can be seen.
   0.23.0 brought a row of stalls, tomes, cleave items, mana that matters, pictures of what is at work on monsters, a boss of its own for every tenth
   wave, and a dragon that spits fire. 0.22.0 made it run twice as smoothly, with a cartoon look on phones. 0.21.0 was stage 1 of 3 for phones and tablets. 0.20.0 has waves of one kind of monster each and a boss every tenth. 0.19.0 brought co-op for up to four. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, nine kinds of
@@ -47,6 +48,7 @@ and what went wrong before. Update it when any of that changes.
 ## Design decisions in force
 
 **Idea.** Inspired by Enfo's Team Survival in *style only*. Names, heroes, monsters, art and text are our own.
+The owner wants its heroes kept in mind for ideas and synergies: **read `docs/enfo-heroes.md` before designing a hero, ability or item**.
 Co-op is in. A rival team (stage 6) is not started.
 
 **Co-op.** The owner wants no servers: one player hosts and the rest connect with a code. Every browser plays the whole game from the same

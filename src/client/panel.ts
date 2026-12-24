@@ -8,7 +8,7 @@ import { heroStats, type HeroStats } from '../rules/stats';
 import { TICKS_PER_SECOND, type Hero } from '../rules/world';
 import type { UnderWay } from './underway';
 import { abilityIcon } from './abilityicons';
-import { ABILITY_KEYS } from './input';
+import { ABILITY_KEYS, ULTIMATE_KEY } from './input';
 
 /** Sets text only when it has changed, so an unchanged page is left alone. */
 export function setText(el: Element, text: string): void {
@@ -212,7 +212,7 @@ export class AbilityBar {
       ui.box.classList.toggle('aiming', aiming === slot || hero.holding?.slot === slot);
       const reason = whyNotLearn(hero, slot);
       ui.learn.hidden = reason !== null;
-      setText(ui.need, reason ?? `Shift+${ABILITY_KEYS[slot]} to improve`);
+      setText(ui.need, reason ?? `${ABILITY_KEYS[slot] === 'R' ? ULTIMATE_KEY : `Shift+${ABILITY_KEYS[slot]}`} to improve`);
     });
   }
 }

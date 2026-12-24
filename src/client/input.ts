@@ -3,6 +3,8 @@ import type { Command } from '../rules/world';
 
 /** For the four abilities, in order. R is the ultimate. */
 export const ABILITY_KEYS = ['Q', 'E', 'F', 'R'];
+/** Improves the ultimate. Not Shift+R like the others, as that can reload the page. */
+export const ULTIMATE_KEY = 'T';
 const STEER_KEYS: Record<string, [dx: number, dy: number]> = {
   w: [0, -1],
   a: [-1, 0],
@@ -173,10 +175,12 @@ export class Input {
   }
 
   private onKey(e: KeyboardEvent): void {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const { hooks } = this;
     const { heroId } = hooks;
     const key = e.key.toLowerCase();
+    // With Shift this can reload the page, which would end the game. F5 still does.
+    if (key === 'r' && e.shiftKey) return e.preventDefault();
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     // These would press a button, scroll the page or move between buttons.
     if (key === ' ' || key === 'tab') e.preventDefault();
     if (e.repeat) return;
@@ -198,6 +202,9 @@ export class Input {
       return;
     }
     switch (key) {
+      case ULTIMATE_KEY.toLowerCase():
+        hooks.send({ type: 'learn', heroId, slot: ABILITY_KEYS.indexOf('R') });
+        break;
       case 'tab':
         this.setAim(null);
         hooks.switchCaster();

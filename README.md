@@ -47,7 +47,8 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 | Right-click a monster | Attack it |
 | X, then left-click | Move, attacking anything met on the way |
 | Q, E, F, R | Use an ability. Some then need a left-click to choose where |
-| Shift + Q, E, F or R | Spend a skill point on that ability |
+| Shift + Q, E or F | Spend a skill point on that ability |
+| T | Spend a skill point on the ultimate, R |
 | 1 to 6 | Use the item in that slot, or make its on-hit effect the working one |
 | B | Open or close the shop |
 | Space | Teleport, when standing on a pad |
