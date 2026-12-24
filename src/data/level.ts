@@ -38,24 +38,29 @@ export interface Level {
   heroRespawnSecondsPerLevel: number;
   /** Each leak costs one. At 0 the game is lost. */
   lives: number;
+  /** Further lives for each player after the first, as more monsters come. */
+  livesPerExtraPlayer: number;
 }
 
 // The two routes mirror each other: down from a corner, together through the
 // middle, apart round either side of the loop, then together up to the goal.
-const PATH_WIDTH = 140; // Five standard monsters side by side.
-const MIDDLE = 1200;
-const LEFT = 110;
-const RIGHT = 2290;
-const SPAWN = 100;
-const UPPER = 320;
-/** Open ground in the shared corridor, from the wall of one crossing to the next: four times what it first was. */
-const CORRIDOR = 4 * 180;
+const PATH_WIDTH = 280; // Ten standard monsters side by side, so that several heroes can fight together.
+/** From the edge of the map to the middle of the outermost paths. */
+const EDGE = PATH_WIDTH / 2 + 40;
+const LEFT = EDGE;
+const MIDDLE = EDGE + 1190;
+const RIGHT = MIDDLE * 2 - EDGE;
+const SPAWN = EDGE;
+const UPPER = SPAWN + 280;
+/** Open ground in the shared corridor, from the wall of one crossing to the next. */
+const CORRIDOR = 720;
 /** Where a side path leaves the corridor for the grand shop, a quarter of the map to the left. */
 const BRANCH = UPPER + (CORRIDOR + PATH_WIDTH) / 2;
-const GRAND = MIDDLE - 600;
+const GRAND = MIDDLE / 2;
 const FORK = UPPER + CORRIDOR + PATH_WIDTH;
-const BOTTOM = FORK + 710;
-const GOAL = FORK + 200;
+/** Far enough below the fork for walls and a strip of forest between the two. */
+const GOAL = FORK + PATH_WIDTH + 90;
+const BOTTOM = GOAL + PATH_WIDTH + 370;
 
 function route(from: number, round: number): Point[] {
   return [
@@ -72,17 +77,17 @@ function route(from: number, round: number): Point[] {
 }
 
 export const LEVEL: Level = {
-  width: 2400,
-  height: BOTTOM + 100,
+  width: MIDDLE * 2,
+  height: BOTTOM + EDGE,
   routes: [
     route(LEFT, RIGHT), // Odd waves.
     route(RIGHT, LEFT), // Even waves.
   ],
   yards: [
     [
-      { x: MIDDLE - 230, y: GOAL },
+      { x: MIDDLE - 280, y: GOAL },
       { x: MIDDLE, y: GOAL },
-      { x: MIDDLE + 200, y: GOAL },
+      { x: MIDDLE + 260, y: GOAL },
     ],
     [
       { x: GRAND, y: BRANCH },
@@ -91,14 +96,14 @@ export const LEVEL: Level = {
   ],
   teleports: [
     [
-      { x: MIDDLE + 200, y: GOAL },
+      { x: MIDDLE + 260, y: GOAL },
       { x: MIDDLE, y: FORK - 40 },
     ],
   ],
   padRadius: 46,
-  helperSpot: { x: MIDDLE + 160, y: GOAL + 155 },
+  helperSpot: { x: MIDDLE + PATH_WIDTH / 2 + 100, y: GOAL + PATH_WIDTH / 2 + 100 },
   shops: [
-    { x: MIDDLE - 230, y: GOAL, range: 260, stock: 'basic' },
+    { x: MIDDLE - 280, y: GOAL, range: 260, stock: 'basic' },
     { x: GRAND, y: BRANCH, range: 260, stock: 'grand' },
   ],
   pathWidth: PATH_WIDTH,
@@ -106,4 +111,5 @@ export const LEVEL: Level = {
   heroRespawnSeconds: 5,
   heroRespawnSecondsPerLevel: 1,
   lives: 50,
+  livesPerExtraPlayer: 25,
 };

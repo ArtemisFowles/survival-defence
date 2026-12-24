@@ -2,7 +2,7 @@ import { MONSTERS } from '../data/units';
 import type { Level, Point } from '../data/level';
 import { goalOf, type World } from '../rules/world';
 
-/** The whole map in the corner: red dots for monsters, blue for heroes. */
+/** The whole map in the corner: red dots for monsters, blue for your hero, green for the others. */
 export class Minimap {
   private readonly ctx: CanvasRenderingContext2D;
   private ground: { level: Level; image: HTMLCanvasElement } | null = null;
@@ -21,7 +21,7 @@ export class Minimap {
   }
 
   /** `view` is the outline of the ground now on screen. */
-  draw(world: World, view: readonly Point[]): void {
+  draw(world: World, view: readonly Point[], me: number): void {
     const { canvas, ctx } = this;
     const ratio = window.devicePixelRatio || 1;
     const w = Math.round(canvas.clientWidth * ratio);
@@ -49,7 +49,7 @@ export class Minimap {
     for (const hero of world.heroes) {
       if (hero.respawnIn > 0) continue;
       dot(hero, '#ffffff', 5.5);
-      dot(hero, '#1f7bff', 4);
+      dot(hero, hero.id === me ? '#1f7bff' : '#2fae55', 4);
     }
     ctx.strokeStyle = '#fffc';
     ctx.lineWidth = 1.5 * ratio;

@@ -1,0 +1,229 @@
+import { HEROES } from '../data/units';
+import { LONGEST_NAME, type Player } from '../net/messages';
+import { isCode, tidyCode } from '../net/peers';
+import { heroStats } from '../rules/stats';
+import { TICKS_PER_SECOND, type World } from '../rules/world';
+import { make, setText } from './panel';
+
+// Everything on screen that is about playing with others: the way in, the list while heroes
+// are chosen, and how the rest of the team is doing during the game.
+
+const NAME = 'survival-defence.name';
+/** Remembered between visits where the browser allows it. */
+function savedName(): string {
+  try {
+    return localStorage.getItem(NAME) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+interface Choices {
+  single(): void;
+  /** Both tell once it has worked, or fail with words for the player. */
+  host(name: string): Promise<void>;
+  join(name: string, code: string): Promise<void>;
+}
+
+/** The first screen: alone or with others, and then hosting or joining. */
+export class StartScreen {
+  private readonly together: HTMLElement;
+  private readonly first: HTMLElement;
+  private readonly said: HTMLElement;
+  private readonly buttons: HTMLButtonElement[];
+
+  constructor(private readonly root: HTMLElement, choices: Choices) {
+    // Letters typed here are not for the game.
+    root.addEventListener('keydown', (e) => e.stopPropagation());
+    make('h1', '', root, 'Survival defence');
+    this.first = make('div', 'ways', root);
+    const single = make('button', 'play', this.first, 'Single player');
+    const multi = make('button', 'play', this.first, 'Multiplayer');
+
+    this.together = make('div', 'together', root);
+    const named = make('label', '', this.together, 'Your name');
+    const name = make('input', '', named);
+    name.maxLength = LONGEST_NAME;
+    name.value = savedName();
+    const sides = make('div', 'sides', this.together);
+    const hosting = make('div', 'side', sides);
+    make('h2', '', hosting, 'Host');
+    make('p', '', hosting, 'Start a game for up to four. You get a code to give to the others, and the game runs on your computer, so keep this page open.');
+    const host = make('button', 'play', hosting, 'Host a game');
+    const joining = make('form', 'side', sides);
+    make('h2', '', joining, 'Join');
+    const coded = make('label', '', joining, 'Code from the host');
+    const code = make('input', 'code', coded);
+    code.autocomplete = 'off';
+    code.spellcheck = false;
+    code.addEventListener('input', () => (code.value = tidyCode(code.value)));
+    const join = make('button', 'play', joining, 'Join the game');
+    const back = make('button', 'plain', this.together, 'Back');
+    this.said = make('p', 'said', root);
+    this.said.setAttribute('role', 'status');
+    this.buttons = [host, join, back];
+
+    const attempt = async (words: string, start: () => Promise<void>) => {
+      try {
+        localStorage.setItem(NAME, name.value);
+      } catch {
+        // Then it is typed again next time.
+      }
+      this.busy(true);
+      setText(this.said, words);
+      try {
+        await start();
+        setText(this.said, '');
+      } catch (error) {
+        setText(this.said, error instanceof Error ? error.message : 'That did not work. Try again.');
+      }
+      this.busy(false);
+    };
+    single.addEventListener('click', () => choices.single());
+    multi.addEventListener('click', () => {
+      this.showTogether(true);
+      name.focus();
+    });
+    back.addEventListener('click', () => this.showTogether(false));
+    host.addEventListener('click', () => void attempt('Opening a game…', () => choices.host(name.value)));
+    joining.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!isCode(code.value)) return setText(this.said, 'The code has six letters and digits. It never has I, L, O, 0 or 1 in it.');
+      void attempt('Looking for the game…', () => choices.join(name.value, code.value));
+    });
+    this.showTogether(false);
+  }
+
+  /** Shows the screen, with a word on why the last game ended if there is one. */
+  show(why = ''): void {
+    this.root.hidden = false;
+    this.showTogether(why !== '');
+    setText(this.said, why);
+  }
+
+  hide(): void {
+    this.root.hidden = true;
+  }
+
+  private showTogether(on: boolean): void {
+    this.first.hidden = on;
+    this.together.hidden = !on;
+    setText(this.said, '');
+  }
+
+  private busy(on: boolean): void {
+    for (const button of this.buttons) button.disabled = on;
+  }
+}
+
+/** Above the heroes while they are chosen: the code, who is here and what they picked. */
+export class Lobby {
+  private readonly code: HTMLElement;
+  private readonly copy: HTMLButtonElement;
+  private readonly list: HTMLElement;
+  private readonly start: HTMLButtonElement;
+  private readonly status: HTMLElement;
+
+  constructor(private readonly root: HTMLElement, onStart: () => void, onLeave: () => void) {
+    const top = make('div', 'top', root);
+    const coded = make('span', 'coded', top, 'Code ');
+    this.code = make('b', '', coded);
+    this.copy = make('button', 'plain', top, 'Copy');
+    this.copy.addEventListener('click', () => {
+      navigator.clipboard?.writeText(this.code.textContent ?? '').then(
+        () => setText(this.copy, 'Copied'),
+        () => setText(this.copy, 'Copying is not allowed here'),
+      );
+    });
+    this.start = make('button', 'play', top, 'Start the game');
+    this.start.addEventListener('click', onStart);
+    const leave = make('button', 'plain', top, 'Leave');
+    leave.addEventListener('click', onLeave);
+    this.status = make('p', '', root);
+    this.status.setAttribute('role', 'status');
+    this.list = make('ol', '', root);
+  }
+
+  /** `whyNot` is what the host still waits for. For the others it is left out. */
+  show(code: string, players: readonly Player[], me: number, isHost: boolean, whyNot: string | null): void {
+    this.root.hidden = false;
+    if (this.code.textContent !== code) setText(this.copy, 'Copy');
+    setText(this.code, code);
+    this.start.hidden = !isHost;
+    this.start.disabled = whyNot !== null;
+    const picked = players[me]?.hero;
+    setText(this.status, isHost ? (whyNot ?? 'Everyone is ready') : picked ? 'Waiting for the host to start' : 'Pick a hero');
+    this.list.replaceChildren(
+      ...players.map((player, i) => {
+        const line = document.createElement('li');
+        make('b', '', line, player.name);
+        const notes = [i === 0 && 'host', i === me && 'you'].filter(Boolean).join(', ');
+        if (notes) make('small', '', line, ` (${notes})`);
+        make('span', '', line, player.hero ? `${HEROES[player.hero].name}${player.ready ? '' : ', getting ready'}` : 'choosing');
+        return line;
+      }),
+    );
+  }
+
+  hide(): void {
+    this.root.hidden = true;
+  }
+}
+
+/** The other players, in a corner during the game. */
+export class TeamPanel {
+  private readonly list: HTMLElement;
+  private readonly leave: HTMLButtonElement;
+  private shown = '';
+  private rows: { id: number; what: HTMLElement; fill: HTMLElement }[] = [];
+
+  constructor(private readonly root: HTMLElement, onLeave: () => void) {
+    this.list = make('div', '', root);
+    this.leave = make('button', 'plain', root, 'Leave game');
+    let sure: ReturnType<typeof setTimeout> | undefined;
+    this.leave.addEventListener('click', () => {
+      this.leave.blur();
+      const settle = () => {
+        sure = undefined;
+        setText(this.leave, 'Leave game');
+      };
+      if (sure === undefined) {
+        setText(this.leave, 'Click again to leave');
+        sure = setTimeout(settle, 3000);
+        return;
+      }
+      clearTimeout(sure);
+      settle();
+      onLeave();
+    });
+  }
+
+  hide(): void {
+    this.root.hidden = true;
+    this.shown = '';
+  }
+
+  update(world: World, me: number, names: ReadonlyMap<number, string>): void {
+    this.root.hidden = false;
+    const others = world.heroes.filter((h) => h.id !== me);
+    const now = others.map((h) => `${h.id}${names.get(h.id)}`).join();
+    if (this.shown !== now || others.length === 0) {
+      this.shown = now;
+      this.list.replaceChildren();
+      this.rows = others.map(({ id }) => {
+        const row = make('div', 'mate', this.list);
+        make('b', '', row, names.get(id) ?? '');
+        const what = make('small', '', row);
+        const bar = make('div', 'bar', row);
+        return { id, what, fill: make('i', '', bar) };
+      });
+    }
+    for (const { id, what, fill } of this.rows) {
+      const hero = world.heroes.find((h) => h.id === id);
+      if (!hero) continue;
+      const back = Math.ceil(hero.respawnIn / TICKS_PER_SECOND);
+      setText(what, `${HEROES[hero.type].name}, level ${hero.level}${back > 0 ? `, back in ${back}` : ''}`);
+      fill.style.transform = `scaleX(${back > 0 ? 0 : hero.health / heroStats(hero).health})`;
+    }
+  }
+}

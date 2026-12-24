@@ -1,5 +1,6 @@
 import type { Level, Point } from '../data/level';
 import { distance, pointAlong, progressAlong } from './geometry';
+import { atan2, cos, sin } from './trig';
 
 // The walkable ground is a network of walled corridors: everything within half a
 // path width of the centre line of any route or yard. Units must fit inside it with their
@@ -169,16 +170,16 @@ function findCorners(level: Level, radius: number): Corners {
   for (const joint of joints) {
     const ways = stretches
       .flatMap((s) => (same(s.a, joint) ? [s.b] : same(s.b, joint) ? [s.a] : []))
-      .map((end) => Math.atan2(end.y - joint.y, end.x - joint.x))
+      .map((end) => atan2(end.y - joint.y, end.x - joint.x))
       .sort((p, q) => p - q);
     if (ways.length < 2) continue;
     ways.forEach((angle, i) => {
       const next = ways[i + 1] ?? ways[0]! + Math.PI * 2;
       const between = next - angle;
       if (between > Math.PI - 0.001) return; // Straight on, or the outside of a bend.
-      const reach = inset / Math.sin(between / 2);
+      const reach = inset / sin(between / 2);
       const middle = angle + between / 2;
-      const corner = { x: joint.x + Math.cos(middle) * reach, y: joint.y + Math.sin(middle) * reach };
+      const corner = { x: joint.x + cos(middle) * reach, y: joint.y + sin(middle) * reach };
       if (fits(level, corner, radius)) points.push(corner);
     });
   }

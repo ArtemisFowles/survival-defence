@@ -2,8 +2,8 @@
 
 A browser game in 3D: control one hero, seen from above and behind, and stop waves of monsters
 reaching your goal. Built one stage at a time. **Stages 1 to 5 are done**, along with
-attributes, 3D, twelve heroes, seven kinds of monster and fifty waves. The rival team
-(stage 6) waits until there is multiplayer.
+attributes, 3D, twelve heroes, seven kinds of monster, fifty waves and co-op for up to four. The rival team
+(stage 6) is still to come.
 
 ## Play a saved build
 
@@ -12,6 +12,21 @@ in a browser. Nothing to install.
 
 The latest version is at <https://artemisfowles.github.io/survival-defence/>, rebuilt after every push
 to `main` by [`pages.yml`](.github/workflows/pages.yml).
+
+## Play together
+
+Choose **Multiplayer**, then **Host a game**, and give the six-character code to up to three others, who choose
+**Join the game**. Everyone clicks a hero, and the host starts. The game runs on the host's computer, so it ends if the
+host leaves, though their page may be hidden behind another. Anyone else can leave and the game goes on. Nobody can join once it has begun.
+
+Browsers talk straight to each other. The free public [PeerJS](https://peerjs.com) service only introduces them, or passes
+messages on where a network allows no direct connection. A very strict network can prevent both.
+
+- **More monsters**: 1.8, 2.5 or 3.2 times as many for two, three or four players, and sturdier ones (`TOGETHER` in `waves.ts`).
+- **Shared gains**: gold and experience from every kill are split equally, wherever each player is.
+- **Overlapping waves**: the next wave starts from the other side while this one is still coming.
+- **More lives**: 25 for each player after the first.
+- Only the host can pause or use the dev menu, whose gold and levels go to everyone.
 
 ## Run from source
 
@@ -138,6 +153,7 @@ walled and units block each other.
   numbers in `random.ts`. `terrain.ts` has the walls, `movement.ts` the walking,
   `combat.ts` the fighting, `abilities.ts` the casting, `items.ts` the shop, `helper.ts` the helper and `summons.ts` those it or a hero calls.
 - `tools/`: a simulated player for balance, a check for stuck crowds, and stills. See [`CLAUDE.md`](CLAUDE.md), which also has the design decisions.
+- `src/net/`: playing together. `session.ts` is the host's side and a guest's, `peers.ts` finds the other browsers.
 - `src/client/`: drawing, mouse and keyboard. Reads the world and sends
   commands; never changes the world directly. `render.ts` draws each frame in 3D
   with [three.js](https://threejs.org). In `scene/`, `people.ts`, `newcomers.ts` and `monsters.ts`

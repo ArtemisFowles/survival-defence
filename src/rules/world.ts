@@ -39,7 +39,9 @@ export type Command =
   /** From the dev menu. */
   | { type: 'testGold'; heroId: number; amount: number }
   | { type: 'testLevels'; heroId: number; count: number }
-  | { type: 'testWave'; heroId: number; wave: number };
+  | { type: 'testWave'; heroId: number; wave: number }
+  /** Its player has gone. Only the host of a game sends this. */
+  | { type: 'leave'; heroId: number };
 
 /** What happened during a tick. The rules never read these; they are for drawing and sound. */
 export type GameEvent =
@@ -74,6 +76,7 @@ export type GameEvent =
   | { type: 'heroReturned'; heroId: number }
   | { type: 'helperCast'; heroId: number; slot: number; x: number; y: number }
   | { type: 'guardGone'; x: number; y: number }
+  | { type: 'heroLeft'; heroId: number }
   | { type: 'teleported'; heroId: number; from: Point; to: Point };
 
 export type Order =
@@ -252,6 +255,15 @@ export interface Zone extends Point {
   nextPulseIn: number;
 }
 
+/** A wave on its way out. */
+export interface Spawning {
+  wave: number;
+  /** Still to appear, in order. */
+  left: MonsterTypeId[];
+  ticksBetween: number;
+  nextIn: number;
+}
+
 /** The whole state of a game: plain data, so it can be copied, saved or sent. */
 export interface World {
   level: Level;
@@ -262,10 +274,10 @@ export interface World {
   nextId: number;
   /** Waves started so far, so also the number of the current wave. */
   wave: number;
-  /** Monsters of the current wave still to appear, in order. */
-  toSpawn: MonsterTypeId[];
-  /** Ticks until the next monster, or until the next wave when `toSpawn` is empty. */
-  nextSpawnIn: number;
+  /** Waves with monsters still to appear, oldest first. With one player there is never more than one. */
+  spawning: Spawning[];
+  /** Ticks until the next wave starts. */
+  nextWaveIn: number;
   heroes: Hero[];
   guards: Guard[];
   monsters: Monster[];
@@ -290,51 +302,21 @@ export function createWorld(
   seed: number,
   level: Level = LEVEL,
   waves: Wave[] = WAVES,
-  heroType: HeroTypeId = 'bulwark',
+  /** One for each player. */
+  heroTypes: HeroTypeId | readonly HeroTypeId[] = 'bulwark',
 ): World {
-  const goal = goalOf(level);
-  const { health, mana } = heroStats({ type: heroType, level: 1, items: [] });
+  const types = typeof heroTypes === 'string' ? [heroTypes] : heroTypes;
   return {
     level,
     waves,
     status: 'playing',
     tick: 0,
     rngState: seed | 0,
-    nextId: 2,
+    nextId: types.length + 1,
     wave: 0,
-    toSpawn: [],
-    nextSpawnIn: toTicks(WAVE_TIMING.firstWaveAfterSeconds),
-    heroes: [
-      {
-        id: 1,
-        type: heroType,
-        x: goal.x,
-        y: goal.y,
-        health,
-        cooldown: 0,
-        detourSide: 1,
-        order: { type: 'idle', post: { ...goal } },
-        autoTargetId: null,
-        respawnIn: 0,
-        level: 1,
-        experience: 0,
-        mana: HEROES[heroType].fury ? 0 : mana,
-        shield: 0,
-        shieldFor: 0,
-        buffs: [],
-        holding: null,
-        dash: null,
-        streak: { targetId: 0, blows: 0 },
-        flow: { casts: 0, ticksLeft: 0 },
-        skillPoints: 1,
-        abilities: HEROES[heroType].abilities.map(() => ({ rank: 0, cooldown: 0 })),
-        gold: 0,
-        items: noItems(),
-        chosenOnHit: null,
-        helper: { mana: HELPER.mana, cooldowns: HELPER.spells.map(() => 0) },
-        deaths: 0,
-      },
-    ],
+    spawning: [],
+    nextWaveIn: toTicks(WAVE_TIMING.firstWaveAfterSeconds),
+    heroes: types.map((type, i) => newHero(i + 1, type, besideGoal(level, i, types.length))),
     guards: [],
     monsters: [],
     arrows: [],
@@ -342,6 +324,45 @@ export function createWorld(
     zones: [],
     kills: 0,
     leaks: 0,
-    lives: level.lives,
+    lives: level.lives + level.livesPerExtraPlayer * (types.length - 1),
+  };
+}
+
+/** Where a player starts and returns: at the goal, side by side when there are several. */
+export function besideGoal(level: Level, place: number, players: number): Point {
+  const goal = goalOf(level);
+  return { x: goal.x + (place - (players - 1) / 2) * 50, y: goal.y };
+}
+
+function newHero(id: number, type: HeroTypeId, at: Point): Hero {
+  const { health, mana } = heroStats({ type, level: 1, items: [] });
+  return {
+    id,
+    type,
+    x: at.x,
+    y: at.y,
+    health,
+    cooldown: 0,
+    detourSide: 1,
+    order: { type: 'idle', post: { ...at } },
+    autoTargetId: null,
+    respawnIn: 0,
+    level: 1,
+    experience: 0,
+    mana: HEROES[type].fury ? 0 : mana,
+    shield: 0,
+    shieldFor: 0,
+    buffs: [],
+    holding: null,
+    dash: null,
+    streak: { targetId: 0, blows: 0 },
+    flow: { casts: 0, ticksLeft: 0 },
+    skillPoints: 1,
+    abilities: HEROES[type].abilities.map(() => ({ rank: 0, cooldown: 0 })),
+    gold: 0,
+    items: noItems(),
+    chosenOnHit: null,
+    helper: { mana: HELPER.mana, cooldowns: HELPER.spells.map(() => 0) },
+    deaths: 0,
   };
 }

@@ -41,6 +41,7 @@ const worth = (w: Wave) =>
 /** Fixed ground for tests, so redrawing the real map does not break them. */
 const GROUND: Level = {
   ...LEVEL,
+  pathWidth: 140,
   width: 1200,
   height: 800,
   yards: [],
@@ -62,7 +63,7 @@ const GROUND: Level = {
 
 function quietWorld(): World {
   const world = createWorld(1, GROUND);
-  world.nextSpawnIn = Infinity; // Nothing appears by itself; tests add their own monsters.
+  world.nextWaveIn = Infinity; // Nothing appears by itself; tests add their own monsters.
   return world;
 }
 
@@ -152,8 +153,8 @@ describe('hero movement', () => {
 });
 
 describe('walls and blocking', () => {
-  it('the path is five standard monsters wide', () => {
-    expect(LEVEL.pathWidth).toBe(5 * 2 * M.radius);
+  it('the path is ten standard monsters wide', () => {
+    expect(LEVEL.pathWidth).toBe(10 * 2 * M.radius);
   });
 
   it('the hero follows every bend to reach the far end, never touching a wall', () => {
@@ -172,7 +173,7 @@ describe('walls and blocking', () => {
     const hero = placeHero(world, 400, 350);
     run(world, 2, [move(400, 460)]);
     expect(hero.x).toBeCloseTo(400);
-    expect(hero.y).toBeCloseTo(350 + LEVEL.pathWidth / 2 - H.radius);
+    expect(hero.y).toBeCloseTo(350 + GROUND.pathWidth / 2 - H.radius);
   });
 
   it('the hero goes round a monster in the way, not through it', () => {
@@ -403,7 +404,7 @@ describe('hero death', () => {
 describe('the real map', () => {
   function emptyMap(): World {
     const world = createWorld(1);
-    world.nextSpawnIn = Infinity;
+    world.nextWaveIn = Infinity;
     return world;
   }
   const ends = LEVEL.routes[0]!;
@@ -426,7 +427,7 @@ describe('the real map', () => {
         const side = lane * (LEVEL.pathWidth / 2 - MONSTERS[type].radius);
         const start = lanePoint(points, 0, side);
         Object.assign(addMonster(world, start.x, start.y, 1), { type, route, lane: side });
-        run(world, (5700 / MONSTERS[type].speed) * 1.2);
+        run(world, (6600 / MONSTERS[type].speed) * 1.2);
         expect(world.leaks).toBe(1);
       }
     });
@@ -464,7 +465,7 @@ describe('the real map', () => {
   it('the hero can walk from the goal to both spawns', () => {
     for (const route of LEVEL.routes) {
       const world = emptyMap();
-      run(world, 40, [move(route[0]!.x, route[0]!.y)]);
+      run(world, 45, [move(route[0]!.x, route[0]!.y)]);
       expect(world.heroes[0]).toMatchObject(route[0]!);
     }
   });
@@ -507,7 +508,7 @@ describe('a curved, hand-drawn path', () => {
 
   it('the hero can walk all of it', () => {
     const world = createWorld(1, CURVED);
-    world.nextSpawnIn = Infinity;
+    world.nextWaveIn = Infinity;
     run(world, 40, [move(840, 60)]);
     expect(world.heroes[0]).toMatchObject({ x: 840, y: 60 });
   });
@@ -675,7 +676,7 @@ describe('abilities', () => {
   /** A hero in the middle of a long straight, with every ability at rank 1. */
   function ready(type: HeroTypeId = 'bulwark') {
     const world = createWorld(1, GROUND, undefined, type);
-    world.nextSpawnIn = Infinity;
+    world.nextWaveIn = Infinity;
     const hero = placeHero(world, 600, 350);
     for (const a of hero.abilities) a.rank = 1;
     return { world, hero };
@@ -862,7 +863,7 @@ describe('abilities', () => {
 describe('the ranged hero', () => {
   function archer() {
     const world = createWorld(1, GROUND, undefined, 'longshot');
-    world.nextSpawnIn = Infinity;
+    world.nextWaveIn = Infinity;
     return { world, hero: placeHero(world, 600, 350) };
   }
 
@@ -949,7 +950,7 @@ describe('the teleport', () => {
 
   function pads() {
     const world = createWorld(1);
-    world.nextSpawnIn = Infinity;
+    world.nextWaveIn = Infinity;
     return world;
   }
 
@@ -975,7 +976,7 @@ describe('the teleport', () => {
   it('joins the return point to the bottom of the shared stretch', () => {
     const goal = LEVEL.routes[0]!.at(-1)!;
     const fork = LEVEL.routes[0]![4]!;
-    expect(distance(below, goal)).toBeLessThan(250);
+    expect(distance(below, goal)).toBeLessThan(300);
     expect(distance(above, fork)).toBeLessThan(60);
   });
 });
@@ -1262,7 +1263,7 @@ describe('attributes', () => {
 describe('the newer heroes', () => {
   function ready(type: HeroTypeId) {
     const world = createWorld(1, GROUND, undefined, type);
-    world.nextSpawnIn = Infinity;
+    world.nextWaveIn = Infinity;
     const hero = placeHero(world, 600, 350);
     for (const a of hero.abilities) a.rank = 1;
     hero.mana = 999;
@@ -1612,7 +1613,7 @@ describe('the newer heroes', () => {
 describe('the six heroes with passives', () => {
   function ready(type: HeroTypeId, passiveRank = 0) {
     const world = createWorld(1, GROUND, undefined, type);
-    world.nextSpawnIn = Infinity;
+    world.nextWaveIn = Infinity;
     const hero = placeHero(world, 600, 350);
     for (const a of hero.abilities) a.rank = 1;
     hero.abilities[2]!.rank = passiveRank;
@@ -1915,7 +1916,7 @@ describe('the newer monsters', () => {
 
   it('even a golem fits round every bend to the goal', () => {
     const world = createWorld(1);
-    world.nextSpawnIn = Infinity;
+    world.nextWaveIn = Infinity;
     placeHero(world, 1380, 840).respawnIn = 99999;
     const golem = add(world, 'golem', 110, 100);
     golem.nextPoint = 1;
@@ -1932,7 +1933,7 @@ describe('the grand shop', () => {
     const corridor = LEVEL.routes[0]![2]!.x;
     expect(corridor - grand.x).toBe(LEVEL.width / 4);
     const world = createWorld(1);
-    world.nextSpawnIn = Infinity;
+    world.nextWaveIn = Infinity;
     const hero = placeHero(world, corridor, 500);
     run(world, 12, [{ type: 'move', heroId: 1, x: grand.x, y: grand.y }]);
     expect(distance(hero, grand)).toBeLessThan(1);
@@ -1967,11 +1968,13 @@ describe('the grand shop', () => {
 describe('crowds', () => {
   it('a monster that just clips a corner slides past it', () => {
     const world = createWorld(1, LEVEL);
-    world.nextSpawnIn = Infinity;
+    world.nextWaveIn = Infinity;
     Object.assign(world.heroes[0]!, { respawnIn: Infinity });
-    const monster = Object.assign(addMonster(world, 1143.536, 374.538, 3), { route: 1, lane: 30 });
+    const { x, y } = LEVEL.routes[1]![2]!;
+    const corner = { x: x - LEVEL.pathWidth / 2, y: y + LEVEL.pathWidth / 2 };
+    const monster = Object.assign(addMonster(world, corner.x + 13.536, corner.y - 15.462, 3), { route: 1, lane: 30 });
     run(world, 3);
-    expect(monster.y).toBeGreaterThan(450);
+    expect(monster.y).toBeGreaterThan(corner.y + 60);
   });
 
   it('nothing pushes through a fight that fills the path', () => {
@@ -1989,17 +1992,18 @@ describe('crowds', () => {
   it('two waves meeting head on get past each other, and all of them reach the goal', () => {
     {
       const world = createWorld(1, LEVEL);
-      world.nextSpawnIn = Infinity;
+      world.nextWaveIn = Infinity;
       Object.assign(world.heroes[0]!, { respawnIn: Infinity });
       world.lives = 9999;
       const crowd = 60;
       for (let i = 0; i < crowd; i++) {
         const route = i % 2;
         const type = (['standard', 'fast', 'tough', 'hound'] as const)[(i >> 1) % 4]!;
-        const x = 1200 + (route ? 1 : -1) * (90 + 14 * (i >> 1));
-        Object.assign(addMonster(world, x, 290 + ((i >> 1) % 3) * 30), { type, route, nextPoint: 2, lane: ((i * 37) % 80) - 40 });
+        const middle = LEVEL.routes[0]![2]!;
+        const x = middle.x + (route ? 1 : -1) * (90 + 14 * (i >> 1));
+        Object.assign(addMonster(world, x, middle.y - 30 + ((i >> 1) % 3) * 30), { type, route, nextPoint: 2, lane: ((i * 37) % 80) - 40 });
       }
-      run(world, 120);
+      run(world, 150);
       expect(world.leaks).toBe(crowd);
     }
   });
@@ -2112,7 +2116,7 @@ describe('on-hit effects and cooldowns', () => {
 
   it('arrows carry the effect too', () => {
     const world = createWorld(1, GROUND, undefined, 'longshot');
-    world.nextSpawnIn = Infinity;
+    world.nextWaveIn = Infinity;
     const hero = placeHero(world, 600, 350);
     hero.items[0] = { id: 'frostEdge', count: 1 };
     const target = Object.assign(addMonster(world, 750, 350), { health: 1e6, stunnedFor: 1e6 });
@@ -2174,7 +2178,7 @@ describe('the dev menu', () => {
     expect(world.monsters[0]!.strength).toBe(WAVES[49]!.strength);
     step(world, [{ type: 'testWave', heroId: 1, wave: 0 }]);
     expect(world.wave).toBe(50);
-    world.toSpawn = [];
+    world.spawning = [];
     world.monsters = [];
     step(world);
     expect(world.status).toBe('won');

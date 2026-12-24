@@ -1,6 +1,6 @@
 import type { Level, Point } from '../data/level';
 import { MONSTERS, type MonsterTypeId } from '../data/units';
-import { extraHealth, WAVE_TIMING } from '../data/waves';
+import { extraHealth, TOGETHER, WAVE_TIMING } from '../data/waves';
 import { burnAround, castIfInRange, continueDash, keepUp, learn, slide, updateBuffs, updateZones } from './abilities';
 import { foes, heroFights, inReach, monsterFights, refill, updateArrows, updateSpits } from './combat';
 import { distance } from './geometry';
@@ -13,6 +13,7 @@ import { clearGuards, updateGuards } from './summons';
 import { addGold, addLevels, goToWave } from './testing';
 import { clearLine, joinRoute, lanePoint, nearestFit, roomEachSide } from './terrain';
 import {
+  besideGoal,
   goalOf,
   TICKS_PER_SECOND,
   toTicks,
@@ -52,6 +53,7 @@ function applyCommand(world: World, command: Command, events: GameEvent[]): void
   if (command.type === 'testGold') addGold(hero, command.amount);
   if (command.type === 'testLevels') addLevels(hero, command.count, events);
   if (command.type === 'testWave') goToWave(world, command.wave);
+  if (command.type === 'leave') return leave(world, hero, events);
   if (hero.respawnIn > 0) return;
   switch (command.type) {
     case 'move':
@@ -115,6 +117,14 @@ function applyCommand(world: World, command: Command, events: GameEvent[]): void
   hero.autoTargetId = null;
 }
 
+/** Takes a hero whose player has gone out of the game. The last one stays. */
+function leave(world: World, hero: Hero, events: GameEvent[]): void {
+  if (world.heroes.length < 2) return;
+  world.heroes = world.heroes.filter((h) => h !== hero);
+  world.guards = world.guards.filter((g) => g.heroId !== hero.id);
+  events.push({ type: 'heroLeft', heroId: hero.id });
+}
+
 /** The nearest place to a click that is on the map and between the walls. */
 export function reachable(world: World, margin: number, p: Point): Point {
   const onMap = {
@@ -146,21 +156,28 @@ function goIdle(hero: Hero): void {
 // --- Waves ---
 
 function runWaves(world: World, events: GameEvent[]): void {
-  const finished = world.wave === world.waves.length && world.toSpawn.length === 0;
-  if (finished || --world.nextSpawnIn > 0) return;
-
-  if (world.toSpawn.length === 0) {
-    const wave = world.waves[world.wave]!;
-    world.wave++;
-    world.toSpawn = shuffled(world, wave.monsters);
-    events.push({ type: 'waveStarted', wave: world.wave });
+  if (world.wave < world.waves.length && --world.nextWaveIn <= 0) startWave(world, events);
+  for (const coming of world.spawning) {
+    if (--coming.nextIn > 0) continue;
+    spawnMonster(world, coming.left.shift()!, coming.wave);
+    coming.nextIn = coming.ticksBetween;
   }
-  const wave = world.waves[world.wave - 1]!;
-  const type = world.toSpawn.shift();
-  if (type) spawnMonster(world, type, wave.strength);
-  world.nextSpawnIn = toTicks(
-    world.toSpawn.length > 0 ? wave.secondsBetween : WAVE_TIMING.breakSeconds,
-  );
+  world.spawning = world.spawning.filter(({ left }) => left.length > 0);
+}
+
+/** The entry for as many players as there are now. */
+const forPlayers = (world: World, list: readonly number[]): number => list[Math.min(world.heroes.length, list.length) - 1]!;
+
+/** Alone, the next wave starts a while after the last monster of this one. Together, it starts from the other side while this one is still coming. */
+function startWave(world: World, events: GameEvent[]): void {
+  const { monsters, secondsBetween } = world.waves[world.wave]!;
+  world.wave++;
+  const usual = Object.values(monsters).reduce((sum, n) => sum + n, 0);
+  world.nextWaveIn = Math.max(0, usual - 1) * toTicks(secondsBetween) + toTicks(WAVE_TIMING.breakSeconds);
+  const left = shuffled(world, monsters, forPlayers(world, TOGETHER.crowd));
+  const ticksBetween = world.heroes.length > 1 ? Math.max(1, Math.round((world.nextWaveIn * TOGETHER.overlap) / left.length)) : toTicks(secondsBetween);
+  if (left.length > 0) world.spawning.push({ wave: world.wave, left, ticksBetween, nextIn: 1 });
+  events.push({ type: 'waveStarted', wave: world.wave });
 }
 
 /** Waves take the routes in turn. */
@@ -168,10 +185,10 @@ export function routeOfWave(level: Level, wave: number): number {
   return (wave - 1) % level.routes.length;
 }
 
-/** The monsters of a wave in random order. */
-function shuffled(world: World, counts: Partial<Record<MonsterTypeId, number>>): MonsterTypeId[] {
+/** The monsters of a wave in random order, `crowd` times as many as listed. */
+function shuffled(world: World, counts: Partial<Record<MonsterTypeId, number>>, crowd: number): MonsterTypeId[] {
   const list = (Object.keys(MONSTERS) as MonsterTypeId[]).flatMap((type) =>
-    Array<MonsterTypeId>(counts[type] ?? 0).fill(type),
+    Array<MonsterTypeId>(Math.round((counts[type] ?? 0) * crowd)).fill(type),
   );
   for (let i = list.length - 1; i > 0; i--) {
     const j = Math.floor(nextRandom(world) * (i + 1));
@@ -180,11 +197,12 @@ function shuffled(world: World, counts: Partial<Record<MonsterTypeId, number>>):
   return list;
 }
 
-function spawnMonster(world: World, type: MonsterTypeId, strength: number): void {
-  const hardiness = extraHealth(world.wave);
+function spawnMonster(world: World, type: MonsterTypeId, wave: number): void {
+  const { strength } = world.waves[wave - 1]!;
+  const hardiness = extraHealth(wave) * forPlayers(world, TOGETHER.health);
   const stats = monsterStats({ type, strength, hardiness });
   const lane = (nextRandom(world) * 2 - 1) * roomEachSide(world.level, stats.radius);
-  const route = routeOfWave(world.level, world.wave);
+  const route = routeOfWave(world.level, wave);
   world.monsters.push({
     id: world.nextId++,
     type,
@@ -217,7 +235,7 @@ function checkForEnd(world: World, events: GameEvent[]): void {
   if (world.lives === 0) world.status = 'lost';
   else if (
     world.wave === world.waves.length &&
-    world.toSpawn.length === 0 &&
+    world.spawning.length === 0 &&
     world.monsters.length === 0
   ) {
     world.status = 'won';
@@ -233,7 +251,7 @@ function updateHero(world: World, hero: Hero, events: GameEvent[]): void {
   for (const ability of hero.abilities) if (ability.cooldown > 0) ability.cooldown--;
   if (hero.respawnIn > 0) {
     if (--hero.respawnIn > 0) return;
-    Object.assign(hero, goalOf(world.level));
+    Object.assign(hero, besideGoal(world.level, world.heroes.indexOf(hero), world.heroes.length));
     refill(hero);
     hero.cooldown = 0;
     goIdle(hero);

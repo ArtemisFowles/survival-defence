@@ -1,4 +1,4 @@
-import { HEROES } from '../data/units';
+import { HEROES, type HeroTypeId } from '../data/units';
 import type { Command, World } from '../rules/world';
 import { make, setText } from './panel';
 import type { Renderer } from './render';
@@ -11,14 +11,15 @@ const SPEEDS = [1, 2, 3];
 
 /** A menu for trying out later parts of the game without playing up to them. */
 export class TestMenu {
-  private speed = 1;
+  /** As last chosen here. */
+  speed = 1;
   private readonly wave: HTMLInputElement;
   private readonly most: HTMLElement;
   private readonly body: HTMLElement;
   private readonly picture: HTMLElement;
   private readonly who: HTMLElement;
 
-  constructor(root: HTMLElement, heroId: number, send: Send, private readonly renderer: Renderer, chooseHero: () => void, setSpeed: (times: number) => void) {
+  constructor(private readonly root: HTMLElement, heroId: number, send: Send, private readonly renderer: Renderer, chooseHero: () => void, setSpeed: (times: number) => void) {
     const head = make('div', 'head', root);
     this.who = make('span', 'who', head);
     const open = make('button', 'open', head, 'Dev menu');
@@ -105,8 +106,11 @@ export class TestMenu {
     this.picture = make('p', '', body);
   }
 
-  update(world: World): void {
-    setText(this.who, `${HEROES[world.heroes[0]!.type].name}${this.speed > 1 ? `, x${this.speed}` : ''}`);
+  /** In a game with others the menu is the host's alone. */
+  update(world: World, type: HeroTypeId, speed: number, guest: boolean): void {
+    this.root.classList.toggle('guest', guest);
+    setText(this.who, `${HEROES[type].name}${speed > 1 ? `, x${speed}` : ''}`);
+    if (guest) return;
     if (this.body.hidden) return;
     const { pace, card } = this.renderer;
     const alone = /swiftshader|llvmpipe|basic render|software/i.test(card) ? ' The browser is drawing without a graphics card: turn on hardware acceleration in its settings.' : '';

@@ -10,6 +10,7 @@ import { callSummon } from './summons';
 import { alive, chainFrom } from './targets';
 import { clearLine, nearestFit } from './terrain';
 import { TICKS_PER_SECOND, toTicks, type Dash, type Guard, type GameEvent, type Hero, type Monster, type World, type Zone } from './world';
+import { asin, atan2, cos, sin } from './trig';
 
 /** What a key does now, and at which rank. Another form can have abilities of its own. */
 export function abilityIn(hero: Hero, slot: number): { id: AbilityId; ability: Ability; rank: number } | undefined {
@@ -185,7 +186,7 @@ function helpCaster(world: World, hero: Hero, id: AbilityId, rank: number, centr
       // Side by side in a small ring.
       const angle = (i * Math.PI * 2) / count;
       const apart = count > 1 ? SUMMONS[kind].radius * 1.4 : 0;
-      const spot = { x: centre.x + Math.cos(angle) * apart, y: centre.y + Math.sin(angle) * apart };
+      const spot = { x: centre.x + cos(angle) * apart, y: centre.y + sin(angle) * apart };
       callSummon(world, hero, kind, nearestFit(world.level, spot, SUMMONS[kind].radius));
     }
   }
@@ -426,14 +427,14 @@ function monstersInLine(world: World, a: Point, b: Point, width: number): Monste
 
 /** Living monsters whose bodies touch a wedge that opens from one place towards another. */
 function monstersInCone(world: World, from: Point, to: Point, degrees: number): Monster[] {
-  const facing = Math.atan2(to.y - from.y, to.x - from.x);
+  const facing = atan2(to.y - from.y, to.x - from.x);
   const half = (degrees * Math.PI) / 360;
   return world.monsters.filter((m) => {
     const { radius } = MONSTERS[m.type];
     const away = distance(m, from);
     if (!alive(m) || away > distance(from, to) + radius) return false;
     if (away <= radius * 2) return true; // Right on top of it.
-    const off = Math.atan2(m.y - from.y, m.x - from.x) - facing;
-    return Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= half + Math.asin(radius / away);
+    const off = atan2(m.y - from.y, m.x - from.x) - facing;
+    return Math.abs(atan2(sin(off), cos(off))) <= half + asin(radius / away);
   });
 }

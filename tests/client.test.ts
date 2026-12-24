@@ -9,7 +9,7 @@ import { createWorld } from '../src/rules/world';
 /** A hero with every ability learned and nothing to stop it casting. */
 function ready(type: HeroTypeId) {
   const world = createWorld(1, undefined, undefined, type);
-  world.nextSpawnIn = Infinity;
+  world.nextWaveIn = Infinity;
   const hero = world.heroes[0]!;
   hero.level = 12;
   hero.abilities.forEach((a) => (a.rank = 1));

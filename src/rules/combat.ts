@@ -251,10 +251,12 @@ export function hurtMonster(
   world.kills++;
   events.push({ type: 'monsterKilled', monsterId: monster.id, x: monster.x, y: monster.y });
   const reward = MONSTERS[monster.type];
-  hero.gold += reward.gold;
+  // Everyone gains alike, wherever they are and whoever struck the blow.
+  const players = world.heroes.length;
+  for (const one of world.heroes) one.gold += reward.gold / players;
   const { mana, manaPerKill } = heroStats(hero);
   if (hero.respawnIn === 0) hero.mana = Math.min(mana, hero.mana + manaPerKill);
-  gainExperience(hero, reward.experience, events);
+  for (const one of world.heroes) gainExperience(one, reward.experience / players, events);
   return damage;
 }
 

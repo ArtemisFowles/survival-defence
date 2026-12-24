@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <title>Survival defence</title>
-    <meta name="claude:search" content="A top-down hero defence game prototype. One hero guards the end of a winding path with mouse and keyboard, killing monsters before they reach the goal. A 3D world seen from above and behind the hero, with fifty waves, 50 lives, gold and levels. Pick one of twelve heroes, each with four abilities. Similar in style to survival maps and tower defence games." />
+    <meta name="claude:search" content="A top-down hero defence game prototype. One hero guards the end of a winding path with mouse and keyboard, killing monsters before they reach the goal. A 3D world seen from above and behind the hero, with fifty waves, 50 lives, gold and levels. Pick one of twelve heroes, each with four abilities. Alone or in co-op for up to four players, one of whom hosts. Similar in style to survival maps and tower defence games." />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="stylesheet" href="/src/client/style.css" />
   </head>
@@ -27,6 +27,7 @@
         <div class="tabs" id="shop-tabs"></div>
         <div id="goods"></div>
       </aside>
+      <div id="team" hidden></div>
       <div id="test"></div>
       <p id="notice" role="status" hidden></p>
       <section id="end" hidden>
@@ -34,6 +35,7 @@
         <p id="end-text"></p>
         <dl id="end-facts"></dl>
         <button id="restart">Play again</button>
+        <p id="end-wait" hidden>The host can start another game</p>
       </section>
       <p id="hint" role="status" hidden></p>
     </main>
@@ -50,7 +52,10 @@
         <button id="shop-button"><kbd>B</kbd> Shop</button>
       </div>
     </footer>
+    <section id="start"></section>
     <section id="choose">
+      <button id="back" class="plain">Back</button>
+      <div id="lobby" hidden></div>
       <h1>Choose your hero</h1>
       <div id="heroes"></div>
       <p id="ready" role="status" hidden></p>

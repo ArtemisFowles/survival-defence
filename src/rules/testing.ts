@@ -21,8 +21,8 @@ export function goToWave(world: World, wave: number): void {
   const n = whole(wave, world.waves.length);
   if (n < 1) return;
   world.wave = n - 1;
-  world.toSpawn = [];
-  world.nextSpawnIn = 1;
+  world.spawning = [];
+  world.nextWaveIn = 1;
   world.monsters = [];
   world.spits = [];
 }

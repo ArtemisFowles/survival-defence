@@ -14,6 +14,17 @@ export const WAVE_TIMING = {
   breakSeconds: 20,
 };
 
+/** With several players. */
+export const TOGETHER = {
+  /** How many times the monsters of a wave come, for one to four players. They pay the same each, shared equally. */
+  crowd: [1, 1.8, 2.5, 3.2],
+  /** And how many times the health each has, as heroes side by side are worth more than the same heroes apart. */
+  health: [1, 1.3, 1.8, 2.3],
+  /** A wave goes on appearing for this many times as long as it takes the next to start, from the other side. */
+  overlap: 1.5,
+};
+export const MOST_PLAYERS = TOGETHER.crowd.length;
+
 /** Extra health, on top of a wave's strength: none before `from`, rising evenly to `most` at `to`, and kept after that. */
 export const EXTRA_HEALTH = { from: 5, to: 15, most: 0.6 };
 

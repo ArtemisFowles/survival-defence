@@ -38,8 +38,8 @@ export interface Ground {
   /** Where the stalls stand, which is outside the walls. */
   stalls: (Point & { stock: Stock })[];
   lamps: Lamp[];
-  /** `active` is the route whose spawn should be alight. */
-  update(seconds: number, active: number): void;
+  /** `active` are the routes whose spawns should be alight. */
+  update(seconds: number, active: readonly number[]): void;
 }
 
 const flat = (g: BufferGeometry) => g.rotateX(-Math.PI / 2);
@@ -249,7 +249,7 @@ export function buildGround(level: Level): Ground {
     lamps,
     update(seconds, active) {
       spawns.forEach(({ portal, pool }, i) => {
-        const on = i === active;
+        const on = active.includes(i);
         const pulse = 0.5 + Math.sin(seconds * 3) * 0.12;
         (portal.material as MeshBasicMaterial).opacity = on ? pulse + 0.3 : 0.08;
         (pool.material as MeshBasicMaterial).opacity = on ? pulse * 0.6 : 0.06;

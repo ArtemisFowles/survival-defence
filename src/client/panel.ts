@@ -303,7 +303,9 @@ export function buildHeroChoice(
   root: HTMLElement,
   portrait: (canvas: HTMLCanvasElement, type: HeroTypeId) => void,
   onChoose: (type: HeroTypeId) => void,
-): void {
+  /** Whether pointing out a hero is enough to pick it, as it is with others, where nothing starts yet. */
+  atOnce: () => boolean,
+): () => void {
   root.replaceChildren();
   const faces = make('div', 'faces', root);
   const details = make('div', 'details', root);
@@ -322,18 +324,25 @@ export function buildHeroChoice(
     const face = make('button', 'face', groups[primary]);
     portrait(make('canvas', '', face), type);
     make('strong', '', face, name);
-    face.addEventListener('click', () => pick(type));
-    face.addEventListener('dblclick', () => onChoose(type));
+    face.addEventListener('click', () => {
+      pick(type);
+      if (atOnce()) onChoose(type);
+    });
+    face.addEventListener('dblclick', () => !atOnce() && onChoose(type));
     return face;
   });
 
+  let shown = types[0]!;
   const pick = (type: HeroTypeId) => {
+    shown = type;
     buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(types[i] === type)));
     describeHero(details, type);
+    if (atOnce()) return;
     const play = make('button', 'play', details, `Play as ${HEROES[type].name}`);
     play.addEventListener('click', () => onChoose(type));
   };
-  pick(types[0]!);
+  pick(shown);
+  return () => pick(shown);
 }
 
 function describeHero(root: HTMLElement, type: HeroTypeId): void {

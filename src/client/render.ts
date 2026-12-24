@@ -81,6 +81,7 @@ const COLOURS = {
   aim: '#ffe28a',
   chasing: '#e8b878',
   mine: '#6fb0ee',
+  mate: '#5fc47c',
   foe: '#a89a84',
   good: '#74d680',
   bad: '#ff6b57',
@@ -283,10 +284,10 @@ interface Words extends Point {
   life: number;
 }
 
-/** The route in use, or during a break the one the next wave will take. */
-function nextRoute({ level, waves, wave, toSpawn }: World): number {
-  const coming = toSpawn.length > 0 ? wave : Math.min(wave + 1, waves.length);
-  return routeOfWave(level, coming);
+/** The routes in use, or during a break the one the next wave will take. */
+function nextRoutes({ level, waves, wave, spawning }: World): number[] {
+  const coming = spawning.length > 0 ? spawning.map((s) => s.wave) : [Math.min(wave + 1, waves.length)];
+  return coming.map((n) => routeOfWave(level, n));
 }
 
 const flat = (g: BufferGeometry) => g.rotateX(-Math.PI / 2);
@@ -870,9 +871,10 @@ export class Renderer {
     this.seconds += dt;
     this.wide += (this.wideGoal - this.wide) * 0.2;
     if (this.ground?.level !== world.level) this.setGround(world.level);
-    this.ground!.update(this.seconds, nextRoute(world));
+    this.ground!.update(this.seconds, nextRoutes(world));
     this.fitToWindow();
-    this.pointCamera(this.drawnAt(world.heroes[0]!, alpha));
+    const mine = world.heroes.find((h) => h.id === this.me) ?? world.heroes[0]!;
+    this.pointCamera(this.drawnAt(mine, alpha));
 
     this.drawUnits(world, alpha, dt, hoveredId, aim?.targetId);
     this.drawFallen(dt);
@@ -882,7 +884,7 @@ export class Renderer {
     this.drawZones(world, alpha);
     this.drawAim(world, aim, alpha);
     this.effects.update(dt);
-    const hero = this.drawnAt(world.heroes[0]!, alpha);
+    const hero = this.drawnAt(mine, alpha);
     this.lamps.update(hero, this.seconds, dt);
     this.rain.follow(hero);
     clock.value = this.seconds;
@@ -1032,7 +1034,7 @@ export class Renderer {
       if (hero.respawnIn > 0) continue;
       const form = formOf(hero.buffs);
       const figure = show(hero, (form?.form.model as ModelId | undefined) ?? hero.type, Math.PI / 2);
-      this.ringUnder(figure, COLOURS.mine, HEROES[hero.type].radius + (form ? 30 : 12), 1);
+      this.ringUnder(figure, hero.id === this.me ? COLOURS.mine : COLOURS.mate, HEROES[hero.type].radius + (form ? 30 : 12), 1);
       figure.whirling = hero.holding !== null;
       this.tint(figure, hero.buffs.map((b) => UNDER[b.ability]).find((colour) => colour) ?? null);
       this.showBurning(figure, heroStats(hero).burn > 0);
@@ -1464,6 +1466,10 @@ export class Renderer {
   }
 
   private readonly pictures = new Map<AbilityId, HTMLCanvasElement>();
+  /** The hero of the player at this screen, which the camera follows. */
+  me = 1;
+  /** What the players are called, by hero. */
+  names: ReadonlyMap<number, string> = new Map();
 
   private drawOverlay(world: World, alpha: number, dt: number, targetId?: number): void {
     const bar = (u: Unit, halfWidth: number, fraction: number, look: keyof typeof BARS, hunting = false) => {
@@ -1496,7 +1502,9 @@ export class Renderer {
     for (const h of world.heroes) {
       if (h.respawnIn > 0) continue;
       bar(h, HEROES[h.type].radius + 8, h.health / heroStats(h).health, 'hero');
-      this.drawUnderWay(world, h, this.onScreen(this.drawnAt(h, alpha), (this.figures.get(h.id)?.puppet.height ?? 60) + 14));
+      const over = this.onScreen(this.drawnAt(h, alpha), (this.figures.get(h.id)?.puppet.height ?? 60) + 14);
+      if (h.id === this.me) this.drawUnderWay(world, h, over);
+      else this.write(this.names.get(h.id) ?? '', over.x, over.y - 10, 15, COLOURS.mate, 1);
     }
     for (const w of this.words) w.age += dt;
     this.words = this.words.filter((w) => w.age < w.life);

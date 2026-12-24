@@ -8,7 +8,11 @@ import { HEROES, type HeroTypeId } from '../data/units';
 import { abilityIn, castPoint, whyNotCast } from '../rules/abilities';
 import { distance } from '../rules/geometry';
 import { heroStats } from '../rules/stats';
-import { createWorld, TICKS_PER_SECOND, type Command } from '../rules/world';
+import { createWorld, TICKS_PER_SECOND, type Command, type GameEvent, type World } from '../rules/world';
+import { knock, openDoor, type Door } from '../net/peers';
+import { GuestSession, HostSession, type Hooks, type Session } from '../net/session';
+import { startHeartbeat } from './heartbeat';
+import { Lobby, StartScreen, TeamPanel } from './lobby';
 import { whyNotHelp } from '../rules/helper';
 import { activeOnHit, itemOf, shopNear } from '../rules/items';
 import { padUnder, reachable, step } from '../rules/step';
@@ -23,10 +27,16 @@ import { PurseWatcher, SoundPlayer } from './sound';
 import { SoundControl } from './soundcontrol';
 import { TestMenu } from './testmenu';
 
+/** Put in by the build. */
+declare const VERSION: string;
+
 const TICK_SECONDS = 1 / TICKS_PER_SECOND;
 /** After a stall (such as a hidden tab), skip ahead rather than catching up. */
 const MAX_FRAME_SECONDS = 0.25;
-const HERO_ID = 1;
+/** The host of a game must not lose time, as everyone waits for it, but a long stall is still not worth catching up. */
+const MAX_FRAME_SECONDS_TOGETHER = 1;
+/** Ticks before an order that the game has not yet shown a result of is sent again. A guest's take a while. */
+const ASK_AGAIN = 12;
 
 const element = (id: string) => document.getElementById(id)!;
 const canvas = element('game') as HTMLCanvasElement;
@@ -51,20 +61,28 @@ const ui = {
   endTitle: element('end-title'),
   endText: element('end-text'),
   endFacts: element('end-facts'),
-  restart: element('restart'),
+  restart: element('restart') as HTMLButtonElement,
+  endWait: element('end-wait'),
 };
 
 // The seed is chosen out here; inside the rules everything follows from it.
 let world = createWorld(Date.now());
+/** The hero of the player at this screen. */
+let me = 1;
+/** The game with others, if this is one, and how they come in. */
+let session: Session | null = null;
+let door: Door | null = null;
+let code = '';
+let names: ReadonlyMap<number, string> = new Map();
 /** How many times as fast as usual the game runs. Only the dev menu changes it. */
 let speed = 1;
 const sound = new SoundPlayer();
 const purse = new PurseWatcher();
 const renderer = startRenderer();
 const minimap = new Minimap(element('minimap') as HTMLCanvasElement);
-const shop = new ShopPanel(element('shop'), element('shop-gold'), element('shop-tabs'), element('goods'), HERO_ID, send);
-const testMenu = new TestMenu(element('test'), HERO_ID, send, renderer, chooseHero, (times) => (speed = times));
-const itemBar = new ItemBar(element('items'), ITEM_SLOTS, HERO_ID, send);
+const shop = new ShopPanel(element('shop'), element('shop-gold'), element('shop-tabs'), element('goods'), me, send);
+const testMenu = new TestMenu(element('test'), me, send, renderer, chooseAgain, (times) => (session?.isHost ? session.setPace({ speed: times }) : (speed = times)));
+const itemBar = new ItemBar(element('items'), ITEM_SLOTS, me, send);
 
 function startRenderer(): Renderer {
   try {
@@ -78,11 +96,14 @@ function startRenderer(): Renderer {
 
 let waiting: Command[] = [];
 let paused = false;
-/** The game waits while a hero is being chosen. */
+/** The game waits while a hero is being chosen, and on the start screen. */
 let choosing = true;
 let hintUntil = 0;
 /** The direction last sent to the rules. */
 let steered = { dx: 0, dy: 0 };
+/** Ticks since steering, and letting go, were last sent. */
+let sinceSteered = 0;
+let sinceLetGo = 0;
 let chosenCaster: Caster = 'hero';
 /** The ability button last clicked, which keeps a held ability going without its key. */
 let clickedSlot: number | null = null;
@@ -92,7 +113,7 @@ let lastFrame = performance.now();
 const alpha = () => unspent / TICK_SECONDS;
 
 const input = new Input(canvas, {
-  heroId: HERO_ID,
+  heroId: me, // Replaced by the right one as commands are sent.
   toMap: (e) => renderer.toMap(e),
   monsterAt: (mouse) => renderer.monsterAt(world, mouse, alpha()),
   send,
@@ -115,10 +136,10 @@ const input = new Input(canvas, {
     }
     if (who === 'helper') {
       if (HELPER.spells[slot]!.aimed) return true;
-      send({ type: 'helperCast', heroId: HERO_ID, slot, x: 0, y: 0 });
+      send({ type: 'helperCast', heroId: me, slot, x: 0, y: 0 });
     } else {
       if (abilityIn(hero, slot)!.ability.castRange !== undefined) return true;
-      send({ type: 'cast', heroId: HERO_ID, slot, x: 0, y: 0 });
+      send({ type: 'cast', heroId: me, slot, x: 0, y: 0 });
     }
     return false;
   },
@@ -132,7 +153,10 @@ const input = new Input(canvas, {
   toggleShop,
   closeShop: () => shop.toggle(false),
   togglePause() {
-    if (world.status === 'playing' && !choosing) paused = !paused;
+    if (world.status !== 'playing' || choosing) return;
+    if (!session) paused = !paused;
+    else if (session.isHost) session.setPace({ paused: !paused });
+    else showHint('Only the host can pause');
   },
   toggleStats: () => attributePanel.toggle(),
   toggleSound: () => soundControl.toggle(),
@@ -142,11 +166,11 @@ const abilityBar = new AbilityBar(
   element('abilities'),
   (slot) => {
     // With the mouse, one click starts a held ability and another ends it.
-    if (myHero().holding?.slot === slot) return send({ type: 'letGo', heroId: HERO_ID });
+    if (myHero().holding?.slot === slot) return send({ type: 'letGo', heroId: me });
     clickedSlot = slot;
     input.pressAbility('hero', slot);
   },
-  (slot) => send({ type: 'learn', heroId: HERO_ID, slot }),
+  (slot) => send({ type: 'learn', heroId: me, slot }),
 );
 const attributePanel = new AttributePanel(element('attributes'), (hero) => {
   const id = activeOnHit(hero);
@@ -182,6 +206,7 @@ function getReady(): void {
     gettingReady = gettingReady.filter((other) => other !== job);
     job?.run();
     showReady();
+    if (session && gettingReady.length === 0) session.setReady();
     if (wanted && needed().length === 0) startGame(wanted);
   }
   if (gettingReady.length > 0) setTimeout(getReady, choosing ? 30 : 500);
@@ -193,7 +218,7 @@ function showReady(): void {
   ui.ready.hidden = needed().length === 0;
 }
 
-buildHeroChoice(element('heroes'), (canvas, type) => gettingReady.push({ hero: type, run: () => renderer.portrait(canvas, type) }), startGame);
+const showHeroAgain = buildHeroChoice(element('heroes'), (canvas, type) => gettingReady.push({ hero: type, run: () => renderer.portrait(canvas, type) }), pickHero, () => session !== null);
 gettingReady.push({ run: () => makeFrame(document.querySelector('footer')!) });
 // Drawn once behind the choice screen, which gets everything else ready.
 gettingReady.push({ run: () => draw(0) });
@@ -212,17 +237,108 @@ abilityBar.build(HEROES[myHero().type].abilities);
 /** Back to the choice screen. The game now under way ends when a hero is picked. */
 function chooseHero(): void {
   choosing = true;
+  start.hide();
   ui.choose.hidden = false;
+  showHeroAgain();
+  element('back').hidden = session !== null; // The list of players has its own way out.
   showReady();
 }
-ui.restart.addEventListener('click', chooseHero);
+
+/** From the end of a game or the dev menu. With others, the host brings everyone along. */
+function chooseAgain(): void {
+  if (!session) chooseHero();
+  else if (session.isHost) session.backToLobby();
+  else leaveGame();
+}
+ui.restart.addEventListener('click', chooseAgain);
+
+function pickHero(type: HeroTypeId): void {
+  if (session) session.pick(type);
+  else startGame(type);
+}
 
 function startGame(type: HeroTypeId): void {
   wanted = type;
   // Starting sooner would make the game stop and start while figures are made.
   if (needed().length > 0) return showReady();
   wanted = null;
-  world = createWorld(Date.now(), undefined, undefined, type);
+  begin(createWorld(Date.now(), undefined, undefined, type), 1, new Map());
+  paused = false;
+  speed = testMenu.speed;
+}
+
+// --- Playing with others ---
+
+const lobby = new Lobby(element('lobby'), () => session?.isHost && session.start(Date.now()), () => leaveGame());
+const team = new TeamPanel(element('team'), () => leaveGame());
+const start = new StartScreen(element('start'), {
+  single: chooseHero,
+  async host(name) {
+    const hosting = new HostSession(hooks, VERSION, name);
+    door = await openDoor((link) => hosting.welcome(link));
+    code = door.code;
+    hosting.speed = testMenu.speed;
+    enter(hosting);
+    lobby.show(code, hosting.players, 0, true, hosting.whyNotStart);
+  },
+  async join(name, typed) {
+    const link = await knock(typed);
+    code = typed;
+    enter(new GuestSession(hooks, link, VERSION, name));
+  },
+});
+element('back').addEventListener('click', () => (session ? leaveGame() : showStart()));
+
+const hooks: Hooks = {
+  lobbyChanged(players, place) {
+    if (!session) return;
+    if (!choosing || ui.choose.hidden) chooseHero();
+    lobby.show(code, players, place, session.isHost, session.isHost ? session.whyNotStart : null);
+  },
+  started: begin,
+  beforeTick: (world) => renderer.beforeTick(world),
+  afterTick: played,
+  replaced: (right) => (world = right),
+  paceChanged(stopped, times) {
+    paused = stopped;
+    speed = times;
+  },
+  over: (why) => leaveGame(why),
+};
+
+function enter(joined: Session): void {
+  session = joined;
+  wanted = null;
+  chooseHero();
+  if (gettingReady.length === 0) session.setReady();
+}
+
+function leaveGame(why = ''): void {
+  session?.close();
+  // The last thing said to the others needs a moment to go.
+  const shut = door;
+  setTimeout(() => shut?.close(), 600);
+  session = door = null;
+  paused = false;
+  lobby.hide();
+  team.hide();
+  showStart(why);
+}
+
+function showStart(why = ''): void {
+  choosing = true;
+  wanted = null;
+  input.cancelAim();
+  ui.choose.hidden = true;
+  ui.end.hidden = true;
+  start.show(why);
+}
+
+function begin(next: World, hero: number, called: ReadonlyMap<number, string>): void {
+  world = next;
+  me = renderer.me = hero;
+  names = renderer.names = called;
+  const { type } = myHero();
   renderer.reset();
   purse.reset();
   abilityBar.build(HEROES[type].abilities);
@@ -232,7 +348,6 @@ function startGame(type: HeroTypeId): void {
   chosenCaster = 'hero';
   waiting = [];
   unspent = 0;
-  paused = false;
   clickedSlot = null;
   choosing = false;
   ui.choose.hidden = true;
@@ -260,7 +375,8 @@ function send(command: Command): void {
   if (!accepting()) return;
   const worksWhileDead = command.type === 'learn' || command.type === 'helperCast' || command.type.startsWith('test');
   if (myHero().respawnIn > 0 && !worksWhileDead) return;
-  waiting.push(command);
+  if (session) session.command({ ...command, heroId: me });
+  else waiting.push({ ...command, heroId: me });
   if (command.type === 'move' || command.type === 'attackMove') {
     // Marks where the hero will really go, which differs for a click on a wall.
     const spot = reachable(world, HEROES[myHero().type].radius, command);
@@ -279,17 +395,25 @@ function sendSteering(): void {
   const { dx, dy } = input.steering;
   const changed = dx !== steered.dx || dy !== steered.dy;
   const waitingToMove = (dx !== 0 || dy !== 0) && hero.order.type === 'idle';
-  if (!changed && !waitingToMove) return;
+  sinceSteered++;
+  if (!changed && !(waitingToMove && (!session || sinceSteered > ASK_AGAIN))) return;
+  sinceSteered = 0;
   steered = { dx, dy };
-  send({ type: 'steer', heroId: HERO_ID, dx, dy });
+  send({ type: 'steer', heroId: me, dx, dy });
 }
 
 /** Ends a held ability once its key is up. */
 function sendLetGo(): void {
   const { holding } = myHero();
-  if (!holding) return;
+  if (!holding) {
+    sinceLetGo = ASK_AGAIN; // So that the next one goes at once.
+    return;
+  }
   if (input.isHeld(holding.slot)) clickedSlot = null;
-  else if (clickedSlot !== holding.slot) send({ type: 'letGo', heroId: HERO_ID });
+  else if (clickedSlot !== holding.slot && ++sinceLetGo > (session ? ASK_AGAIN : 0)) {
+    sinceLetGo = 0;
+    send({ type: 'letGo', heroId: me });
+  }
 }
 
 function showHint(text: string): void {
@@ -317,7 +441,7 @@ function aimPreview(): AimPreview | null {
   const at = input.pointer;
   const helperSlot = input.aimedSlot('helper');
   if (helperSlot !== null) {
-    return { heroId: HERO_ID, range: null, radius: HELPER.spells[helperSlot]!.radius ?? 0, at };
+    return { heroId: me, range: null, radius: HELPER.spells[helperSlot]!.radius ?? 0, at };
   }
   const slot = input.aimedSlot('hero');
   const found = slot === null ? undefined : abilityIn(myHero(), slot);
@@ -325,42 +449,79 @@ function aimPreview(): AimPreview | null {
   const { ability } = found;
   const { castRange = 0, radius = 26, line, cone } = ability;
   const targetId = at ? monsterFor(slot!, input.hovered, at) : undefined;
-  if (ability.single) return { heroId: HERO_ID, range: castRange, radius: 0, at: null, targetId: targetId ?? undefined };
+  if (ability.single) return { heroId: me, range: castRange, radius: 0, at: null, targetId: targetId ?? undefined };
   // Lines, cones and dashes only take the direction, so this shows where they really end.
-  return { heroId: HERO_ID, range: castRange, radius: line || cone ? 0 : radius, at: at && castPoint(world, myHero(), ability, at), strip: line?.width, cone: cone?.degrees };
+  return { heroId: me, range: castRange, radius: line || cone ? 0 : radius, at: at && castPoint(world, myHero(), ability, at), strip: line?.width, cone: cone?.degrees };
 }
 
 function myHero() {
-  return world.heroes.find((h) => h.id === HERO_ID)!;
+  return world.heroes.find((h) => h.id === me)!;
 }
 
-function frame(now: number): void {
-  const dt = paused || choosing ? 0 : Math.min(MAX_FRAME_SECONDS, Math.max(0, (now - lastFrame) / 1000)) * speed;
+/** Moves the game on by the time since the last call. Returns how many seconds of play that came to. */
+function advance(now: number): number {
+  const passed = Math.max(0, (now - lastFrame) / 1000);
   lastFrame = now;
+  const pace = session && !session.isHost ? session.pace : speed;
+  const dt = paused || choosing ? 0 : Math.min(session ? MAX_FRAME_SECONDS_TOGETHER : MAX_FRAME_SECONDS, passed) * pace;
   unspent += dt;
   while (unspent >= TICK_SECONDS) {
-    unspent -= TICK_SECONDS;
     sendSteering();
     sendLetGo();
+    if (!playTick()) {
+      unspent = TICK_SECONDS; // Nothing has come from the host yet.
+      break;
+    }
+    unspent -= TICK_SECONDS;
+  }
+  session?.flush();
+  return dt;
+}
+
+function playTick(): boolean {
+  if (session?.isHost) session.tick();
+  else if (session) return session.tick();
+  else {
     renderer.beforeTick(world);
     const events = step(world, waiting);
     waiting = [];
-    renderer.afterTick(world, events);
-    sound.hear(world, events, HERO_ID);
-    purse.trading = shop.open;
-    purse.check(world, HERO_ID, sound);
-    if (events.some((e) => e.type === 'noTarget')) showHint('No monster there');
-    if (events.some((e) => e.type === 'gameOver')) showEnd();
+    played(world, events);
   }
+  return true;
+}
+
+/** Shows and sounds what happened in a tick. */
+function played(world: World, events: GameEvent[]): void {
+  // Nothing is drawn while the page is hidden, so it would all pile up.
+  if (!document.hidden) {
+    renderer.afterTick(world, events);
+    sound.hear(world, events, me);
+  }
+  purse.trading = shop.open;
+  purse.check(world, me, sound);
+  for (const e of events) {
+    if (e.type === 'noTarget' && e.heroId === me) showHint('No monster there');
+    if (e.type === 'heroLeft') showHint(`${names.get(e.heroId) ?? 'A player'} has left`);
+    if (e.type === 'gameOver') showEnd();
+  }
+}
+
+function frame(now: number): void {
+  const dt = advance(now);
   sound.setWeather(!paused && !choosing);
   // Nothing shows behind the choice screen.
   if (!choosing) draw(dt);
   requestAnimationFrame(frame);
 }
 
+// A game alone waits while its page is hidden. One with others cannot.
+startHeartbeat(() => {
+  if (session && document.hidden) advance(performance.now());
+});
+
 function draw(dt: number): void {
   renderer.draw(world, alpha(), dt, input.hovered, aimPreview());
-  minimap.draw(world, renderer.view());
+  minimap.draw(world, renderer.view(), me);
   updateText();
 }
 
@@ -389,7 +550,8 @@ function updateText(): void {
   ui.experienceFill.style.transform = `scaleX(${hero.experience / needed})`;
   attributePanel.update(hero);
   shop.update(world, hero);
-  testMenu.update(world);
+  testMenu.update(world, hero.type, speed, session !== null && !session.isHost);
+  if (session) team.update(world, me, names);
   itemBar.update(world, hero, shop.open);
   element('shop-button').classList.toggle('near', shopNear(world, hero) !== null);
   if (performance.now() > hintUntil && hero.respawnIn === 0 && padUnder(world, hero)) {
@@ -397,15 +559,19 @@ function updateText(): void {
     ui.hint.hidden = false;
   }
   const back = Math.ceil(hero.respawnIn / TICKS_PER_SECOND);
-  const notice = paused ? 'Paused. Press P to carry on.' : back > 0 ? `Back in ${back}` : '';
+  const guest = session && !session.isHost ? session : null;
+  const notice = paused ? (guest ? 'Paused by the host' : 'Paused. Press P to carry on.') : guest && guest.silence > 2500 ? 'Waiting for the host' : back > 0 ? `Back in ${back}` : '';
   setText(ui.notice, notice);
   ui.notice.hidden = notice === '' || world.status !== 'playing';
 }
 
 function nextWaveText(): string {
-  if (world.toSpawn.length > 0) return `${world.toSpawn.length} still to come`;
-  if (world.wave === world.waves.length) return `Last ${world.monsters.length}`;
-  return `Next wave in ${Math.ceil(world.nextSpawnIn / TICKS_PER_SECOND)}`;
+  const coming = world.spawning.reduce((sum, { left }) => sum + left.length, 0);
+  const last = world.wave === world.waves.length;
+  // With others the next wave comes before this one is all here, so its time matters more.
+  if (coming > 0 && (last || !session)) return `${coming} still to come`;
+  if (last) return `Last ${world.monsters.length}`;
+  return `Next wave in ${Math.ceil(world.nextWaveIn / TICKS_PER_SECOND)}`;
 }
 
 function clock(): string {
@@ -436,11 +602,14 @@ function showEnd(): void {
       return pair;
     }),
   );
+  const guest = session !== null && !session.isHost;
+  setText(ui.restart, guest ? 'Leave game' : 'Play again');
+  ui.endWait.hidden = !guest;
   ui.end.hidden = false;
   ui.restart.focus();
 }
 
 // Lets automated browser checks see the game state. Left out of builds.
-if (import.meta.env.DEV) Object.assign(window, { game: { world: () => world, renderer } });
+if (import.meta.env.DEV) Object.assign(window, { game: { world: () => world, renderer, session: () => session } });
 
 requestAnimationFrame(frame);

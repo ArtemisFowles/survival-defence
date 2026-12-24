@@ -12,7 +12,7 @@ import { heroStats } from '../src/rules/stats';
 const [part, mode, seed, last='50'] = process.argv.slice(2);
 for(const m of Object.values(MONSTERS) as any[]){m.health=Math.round(m.health*+(process.env.HP??1));m.damage=m.damage*+(process.env.DMG??1);}
 const d=(a:any,b:any)=>Math.hypot(a.x-b.x,a.y-b.y);
-const t0=Date.now();
+const t0=Date.now(),LIMIT=1000*+(process.env.SECONDS_EACH??56);
 const BASIC:any={str:['giantHammer','stoneHeart','thirstingBlade'],agi:['hawkCloak','thirstingBlade','splitter'],int:['deepRobe','sageBand','deepRobe']};
 const GRAND:any={str:['titanHammer','mountainHeart','vampireBlade','worldSplitter','titanHammer','crownOfThree'],agi:['eagleMantle','vampireBlade','worldSplitter','doomKnife','mountainHeart','eagleMantle'],int:['archmageRobe','timelessCrown','archmageRobe','timelessCrown','archmageRobe','mountainHeart']};
 const TANK=['wyrmsworn'];
@@ -26,24 +26,25 @@ function shopFor(w:any,h:any,type:string){
   else if(h.grand<PLAN[k].length){const id=PLAN[k][h.grand]; if(h.gold>=priceFor(h,id)){ at(1); if(h.items.indexOf(null)<0&&!(ITEMS as any)[id].parts){const s=h.items.findIndex((i:any)=>i&&(ITEMS as any)[i.id].stock!=='grand'); if(s>=0) sell(w,h,s);} if(!whyNotBuy(w,h,id)){buy(w,h,id);h.grand++;}}}
   Object.assign(h,{x,y});
 }
-function play(type:any){
-  const w=createWorld(+seed,undefined,undefined,type); const h:any=w.heroes[0]!; const goal=goalOf(w.level); let t=0; const at10:number[]=[];
-  while(w.status==='playing'&&w.wave<=+last&&!(w.wave===+last&&!w.toSpawn.length&&!w.monsters.length)&&Date.now()-t0<56000){
+function play(types:any[]){
+  const w=createWorld(+seed,undefined,undefined,types); const h1:any=w.heroes[0]!; const goal=goalOf(w.level); let t=0; const at10:number[]=[];
+  while(w.status==='playing'&&w.wave<=+last&&!(w.wave===+last&&!w.spawning.length&&!w.monsters.length)&&Date.now()-t0<LIMIT){
     const cmds:any[]=[];t++;
     if(w.wave%5===0&&w.wave&&at10[w.wave/5]===undefined) at10[w.wave/5]=w.lives;
-    for(const s of type==='berserker'?[3,1,2,0]:[3,0,2,1]) if(!whyNotLearn(h,s)){cmds.push({type:'learn',heroId:1,slot:s});break;}
+    for(const h of w.heroes as any[]){const type=h.type;
+    for(const s of type==='berserker'?[3,1,2,0]:[3,0,2,1]) if(!whyNotLearn(h,s)){cmds.push({type:'learn',heroId:h.id,slot:s});break;}
     if(h.respawnIn===0){
       const st=heroStats(h); const live=w.monsters.filter(m=>m.health>0);
       if(mode!=='plain'&&t%60===0) shopFor(w,h,type);
       if(t%6===0){
-        if(h.health<st.health*0.5&&!whyNotHelp(h,0)) cmds.push({type:'helperCast',heroId:1,slot:0,x:0,y:0});
+        if(h.health<st.health*0.5&&!whyNotHelp(h,0)) cmds.push({type:'helperCast',heroId:h.id,slot:0,x:0,y:0});
         const near=live.filter(m=>d(m,h)<440).sort((a,b)=>d(a,h)-d(b,h));
-        if(near.length>=6&&h.health<st.health*0.6&&!whyNotHelp(h,1)) cmds.push({type:'helperCast',heroId:1,slot:1,x:near[0]!.x,y:near[0]!.y});
-        if(h.holding){ if(!live.some(m=>d(m,h)<115)) cmds.push({type:'letGo',heroId:1}); }
+        if(near.length>=6&&h.health<st.health*0.6&&!whyNotHelp(h,1)) cmds.push({type:'helperCast',heroId:h.id,slot:1,x:near[0]!.x,y:near[0]!.y});
+        if(h.holding){ if(!live.some(m=>d(m,h)<115)) cmds.push({type:'letGo',heroId:h.id}); }
         if(near.length) for(let s=3;s>=0;s--){
           if(mode==='attack'||whyNotCast(h,s)||h.holding&&h.holding.slot===s) continue; const {ability:a0,id}=abilityIn(h,s)!; const a:Ability=a0;
           const range=a.castRange??(a.radius??250); const reach=near.filter(m=>d(m,h)<range*0.9);
-          if(a.shared){ if(h.health<st.health*0.65){cmds.push({type:'cast',heroId:1,slot:s,x:h.x,y:h.y});break;} continue;}
+          if(a.shared){ if(h.health<st.health*0.65){cmds.push({type:'cast',heroId:h.id,slot:s,x:h.x,y:h.y});break;} continue;}
           if(a.hold&&(h.mana<40||reach.length<2)) continue;
           // Fury is for spinning. Rage is only worth it with plenty in hand, or part way through a spin.
           if(id==='bloodrage'&&(h.mana<60||reach.length<3)) continue;
@@ -52,15 +53,16 @@ function play(type:any){
           if(a.levelNeeded[0]===6&&a.cooldownSeconds>20&&reach.length<4) continue;
           if(!reach.length) continue;
           let best:any=reach[0]??h,n=-1;for(const c of reach){const k=near.filter(m=>d(m,c)<(a.radius??80)).length;if(k>n){n=k;best=c;}}
-          cmds.push({type:'cast',heroId:1,slot:s,x:best.x,y:best.y});break;
+          cmds.push({type:'cast',heroId:h.id,slot:s,x:best.x,y:best.y});break;
         }
       }
       if(t%30===1&&h.order.type!=='cast'){const left=(m:any)=>{const r=w.level.routes[m.route]!;let n=d(m,r[m.nextPoint]);for(let i=m.nextPoint;i<r.length-1;i++)n+=d(r[i],r[i+1]);return n;};
         const next=live.map(m=>({m,n:left(m)})).filter(q=>q.n<750).sort((a,b)=>a.n-b.n)[0]; const hold={x:goal.x,y:goal.y+260};
-        const to=next?next.m:hold; cmds.push({type:'attackMove',heroId:1,x:to.x,y:to.y});}
+        const to=next?next.m:hold; cmds.push({type:'attackMove',heroId:h.id,x:to.x,y:to.y});}
+    }
     }
     step(w,cmds);
   }
-  console.log(type.padEnd(12),mode,'s'+seed,w.status==='lost'?'LOST':Date.now()-t0>=56000?'time':w.status==='won'?'WON':'stop','wave',String(w.wave).padStart(2),'lives',String(w.lives).padStart(2),'lvl',h.level,'deaths',h.deaths,'gold',h.gold,'items',h.items.filter(Boolean).length,'lives@5s',at10.slice(1).join(','));
+  const h=h1;console.log(types.join('+').padEnd(12),mode,'s'+seed,w.status==='lost'?'LOST':Date.now()-t0>=LIMIT?'time':w.status==='won'?'WON':'stop','wave',String(w.wave).padStart(2),'lives',String(w.lives).padStart(2),'lvl',h.level,'deaths',h.deaths,'gold',h.gold,'items',h.items.filter(Boolean).length,'lives@5s',at10.slice(1).join(','));
 }
-play(Object.keys(HEROES)[+part!]);
+play(part!.split(',').map((n)=>Object.keys(HEROES)[+n]));

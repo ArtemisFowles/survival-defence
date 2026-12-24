@@ -4,6 +4,7 @@ import { HEROES, MONSTERS, type UnitStats } from '../data/units';
 import { distance } from './geometry';
 import { fits, nearestFit, nextWaypoint } from './terrain';
 import { TICKS_PER_SECOND, type Unit, type World } from './world';
+import { atan2, cos, sin } from './trig';
 
 /** Turns to try, in degrees, when something is in the way. */
 const DETOURS = [20, 40, 60, 80, 100];
@@ -20,12 +21,12 @@ export function walkTowards(world: World, unit: Unit, stats: UnitStats, place: P
   const left = distance(unit, waypoint);
   if (left === 0) return true;
   const stride = Math.min(left, stats.speed / TICKS_PER_SECOND);
-  const heading = Math.atan2(waypoint.y - unit.y, waypoint.x - unit.x);
+  const heading = atan2(waypoint.y - unit.y, waypoint.x - unit.x);
   const others = bodiesNear(world, unit, stats.radius + stride, squeezing);
 
   const tryTurn = (degrees: number): boolean => {
     const angle = heading + (degrees * Math.PI) / 180;
-    let next = { x: unit.x + Math.cos(angle) * stride, y: unit.y + Math.sin(angle) * stride };
+    let next = { x: unit.x + cos(angle) * stride, y: unit.y + sin(angle) * stride };
     if (!fits(world.level, next, stats.radius)) {
       if (degrees !== 0) return false;
       // The straight way may just clip a corner. Turning back there would never end, so slide past.
@@ -59,12 +60,12 @@ const NUDGES = [25, 50, 75, 95];
 /** Walks one tick in a direction, sliding along walls and slipping round other units. */
 export function steer(world: World, unit: Unit, stats: UnitStats, dx: number, dy: number): void {
   const stride = stats.speed / TICKS_PER_SECOND;
-  const heading = Math.atan2(dy, dx);
+  const heading = atan2(dy, dx);
   const others = bodiesNear(world, unit, stats.radius + stride);
 
   const tryTurn = (degrees: number): boolean => {
     const angle = heading + (degrees * Math.PI) / 180;
-    const wanted = { x: unit.x + Math.cos(angle) * stride, y: unit.y + Math.sin(angle) * stride };
+    const wanted = { x: unit.x + cos(angle) * stride, y: unit.y + sin(angle) * stride };
     const next = nearestFit(world.level, wanted, stats.radius);
     if (isBlocked(unit, stats.radius, next, others)) return false;
     unit.x = next.x;

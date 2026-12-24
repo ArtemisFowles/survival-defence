@@ -6,7 +6,7 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.18.0**, on `main`: sound, a harder game, critical hits, buff icons, a stats panel and faster play in the dev menu. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, seven kinds of
+- Version **0.19.0**, on `main`: co-op for up to four, hosted by a player, on a larger map with paths twice as wide. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, seven kinds of
   monster, fifty waves, two shops and a dev menu.
 - The owner is **testing hero by hero and sending balance and design notes**. Each round of notes becomes one version.
 - Notes received so far cover Berserker, Longshot, Nightblade, Wyrmsworn, Tidebreaker's cleave, Tailwind, Heartseeker
@@ -17,12 +17,14 @@ and what went wrong before. Update it when any of that changes.
 
 ## Open questions for the owner
 
-1. **50 lives or 100?** Twice as many monsters can now leak, and each still costs one life. Asked three times, not answered.
+1. **50 lives or 100?** Twice as many monsters can now leak, and each still costs one life. Asked four times, not answered. Co-op adds 25 a player.
 2. **Shields.** The owner said shields will not keep up late in the game and wanted to talk about it. As a proposal,
    Guard and Challenge now also absorb a share of full health (`shield.ofHealth`). Not yet approved.
 3. **Frame rate** on the owner's laptop with twice the monsters. It must stay at 20 or more. Never measured on a real graphics card.
-4. **Is 0.18.0 hard enough, or too hard?** And do the sounds suit? They were checked by measurement only, never heard.
-5. The game's name and setting. "Survival defence" is a working title.
+4. **Is the game hard enough, or too hard?** And do the sounds suit? They were checked by measurement only, never heard.
+5. **Co-op numbers**: how many monsters and lives, equal shares of gold for all, and how much waves overlap (`TOGETHER`). All chosen by us, tested only by a simulated team.
+6. **Does connecting work between real homes?** The public introducer could not be reached from where this was built. It was tested with a local one.
+7. The game's name and setting. "Survival defence" is a working title.
 
 ## How the owner wants to work
 
@@ -40,7 +42,17 @@ and what went wrong before. Update it when any of that changes.
 ## Design decisions in force
 
 **Idea.** Inspired by Enfo's Team Survival in *style only*. Names, heroes, monsters, art and text are our own.
-Online co-op is the eventual aim, and a rival team (stage 6) waits for multiplayer. Agree hosting and costs before starting either.
+Co-op is in. A rival team (stage 6) is not started.
+
+**Co-op.** The owner wants no servers: one player hosts and the rest connect with a code. Every browser plays the whole game from the same
+commands (`src/net/session.ts`): guests send theirs to the host, who sends out the commands of each tick. Every two seconds a guest sends a checksum,
+and is sent the whole game if it differs. The host never trusts a guest: `cleanCommand()` puts in the right hero and drops nonsense and dev commands.
+PeerJS's free public service introduces browsers, and is the one thing relied on that is not ours. All on the same version, no joining midway.
+More monsters means more gold to share, as asked. They are also sturdier, as a simulated team otherwise barely lost a life: with this, pairs without items fall
+at about wave 18 and fours at 20 to 27, against 8 to 18 alone. The simulated team always fights side by side, which real players may not.
+
+**Map.** All paths were doubled to 280 wide in 0.19.0 and the map grew to fit. Balance alone hardly moved, except that
+Duskhunter with items now falls at waves 18 to 20 (8 on one seed in five), against 19 to beyond 25 before. Left for the owner to judge.
 
 **Heroes.** Q is high damage, E is useful, F is usually a passive, R is the ultimate. Intellect heroes have weak attacks and
 rely on spells. Not every hero has to be able to finish the game. Passives show no key letter, as there is nothing to press.
@@ -92,7 +104,9 @@ Quality drops by itself to hold 20 frames a second (`pace.ts`).
 
 - TypeScript and Vite. The build is one self-contained HTML file. All art is made in code; there are no image or model files.
 - `src/rules/` runs without a screen at a fixed 30 ticks a second and must not import from `src/client/`. Player actions are
-  commands. **Never `Math.random()` in the rules**: use the seeded one. This is what will make multiplayer possible.
+  commands. **Never `Math.random()` in the rules**: use the seeded one.
+  **Never `Math.sin`, `cos`, `atan2`, `pow` or the like either**: browsers differ in the last digit, and co-op would drift apart. Use `trig.ts`.
+  Nothing about one screen (such as whose hero it is) may reach the rules.
 - Heroes, monsters, waves, abilities and items are data. An ability does everything it has a field for, so most new
   ones need only data. Passives, buffs and items are all bonuses added up in `heroStats()`.
 - `hero.mana` is fury for a hero with `fury`.
@@ -101,11 +115,16 @@ Quality drops by itself to hold 20 frames a second (`pace.ts`).
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 187 tests at 0.18.0
+    npm test                          # 206 tests at 0.19.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"
+    HEROES="0,6 0,2,6,10" tools/balance.sh plain 1 28  # teams of two and of four. Fours need SECONDS_EACH=165
+    PLAYERS=4 tools/crowd.sh 1 1 12   # the same as below with overlapping waves
     tools/crowd.sh 2 1 25             # waves with nobody fighting: must end with "left 0"
+
+To try co-op without the public service, run the `peer` package from npm on some port (outside the project), build with
+`VITE_INTRODUCER=127.0.0.1:<port>`, and open the file in several browsers.
 
 Then play it in a browser. In `npm run dev`, `window.game` gives `world()` and `renderer` for setting up a scene. `tools/still.cjs` takes pictures
 of a staged fight. Check the hero choice screen at 1366×768 and 1000×700.
