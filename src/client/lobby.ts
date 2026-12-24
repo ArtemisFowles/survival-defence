@@ -1,8 +1,10 @@
+import { ITEMS } from '../data/items';
 import { HEROES } from '../data/units';
 import { LONGEST_NAME, type Player } from '../net/messages';
 import { isCode, tidyCode } from '../net/peers';
 import { heroStats } from '../rules/stats';
 import { TICKS_PER_SECOND, type World } from '../rules/world';
+import { itemIcon } from './icons';
 import { make, setText } from './panel';
 
 // Everything on screen that is about playing with others: the way in, the list while heroes
@@ -175,7 +177,7 @@ export class TeamPanel {
   private readonly list: HTMLElement;
   private readonly leave: HTMLButtonElement;
   private shown = '';
-  private rows: { id: number; what: HTMLElement; fill: HTMLElement }[] = [];
+  private rows: { id: number; what: HTMLElement; fill: HTMLElement; carried: HTMLElement; shown: string }[] = [];
 
   constructor(private readonly root: HTMLElement, onLeave: () => void) {
     this.list = make('div', '', root);
@@ -215,15 +217,30 @@ export class TeamPanel {
         make('b', '', row, names.get(id) ?? '');
         const what = make('small', '', row);
         const bar = make('div', 'bar', row);
-        return { id, what, fill: make('i', '', bar) };
+        const fill = make('i', '', bar);
+        return { id, what, fill, carried: make('div', 'carried', row), shown: '' };
       });
     }
-    for (const { id, what, fill } of this.rows) {
+    for (const row of this.rows) {
+      const { id, what, fill, carried } = row;
       const hero = world.heroes.find((h) => h.id === id);
       if (!hero) continue;
       const back = Math.ceil(hero.respawnIn / TICKS_PER_SECOND);
       setText(what, `${HEROES[hero.type].name}, level ${hero.level}${back > 0 ? `, back in ${back}` : ''}`);
       fill.style.transform = `scaleX(${back > 0 ? 0 : hero.health / heroStats(hero).health})`;
+      const items = hero.items.map((held) => held?.id ?? '').join();
+      if (row.shown === items) continue;
+      row.shown = items;
+      carried.replaceChildren(
+        ...hero.items.map((held) => {
+          const slot = document.createElement('span');
+          if (held) {
+            slot.append(itemIcon(held.id));
+            slot.title = ITEMS[held.id].name;
+          }
+          return slot;
+        }),
+      );
     }
   }
 }

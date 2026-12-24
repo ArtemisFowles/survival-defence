@@ -1,9 +1,11 @@
 import { ATTRIBUTE_IDS } from '../data/attributes';
-import { ITEMS, ITEM_SLOTS, POTIONS_PER_SLOT, SELL_FRACTION, type Item, type ItemId } from '../data/items';
+import { ITEMS, ITEM_SLOTS, POTIONS_PER_SLOT, SELL_FRACTION, SPOILS, type Item, type ItemId } from '../data/items';
 import type { Shop, Stock } from '../data/level';
+import { HEROES, type HeroType } from '../data/units';
 import { distance } from './geometry';
+import { nextRandom } from './random';
 import { heroStats } from './stats';
-import type { Hero, World } from './world';
+import type { GameEvent, Hero, World } from './world';
 
 export function itemOf(id: ItemId): Item {
   return ITEMS[id];
@@ -90,6 +92,19 @@ export function buy(world: World, hero: Hero, id: ItemId): void {
     const held = hero.items[slot];
     hero.items[slot] = { id, count: held ? held.count + 1 : 1 };
   });
+}
+
+/** Leaves every hero with a free slot a basic item that suits it, picked at random. */
+export function leaveSpoils(world: World, events: GameEvent[]): void {
+  for (const hero of world.heroes) {
+    const slot = hero.items.indexOf(null);
+    if (slot < 0) continue;
+    const { primary, arrowSpeed }: HeroType = HEROES[hero.type];
+    const choice: readonly ItemId[] = [...SPOILS[primary], ...(arrowSpeed ? [] : SPOILS.close)];
+    const id = choice[Math.floor(nextRandom(world) * choice.length)]!;
+    changeItems(hero, () => (hero.items[slot] = { id, count: 1 }));
+    events.push({ type: 'spoils', heroId: hero.id, item: id });
+  }
 }
 
 /** Sells one from a slot. */

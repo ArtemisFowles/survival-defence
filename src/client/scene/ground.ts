@@ -60,8 +60,8 @@ export interface Ground {
 
 const flat = (g: BufferGeometry) => g.rotateX(-Math.PI / 2);
 
-/** Everything that stands still: land, walls, forest, the goal, spawns, pads and shop. */
-export function buildGround(level: Level): Ground {
+/** Everything that stands still: land, walls, forest, the goal, spawns, pads and shop. Stops now and then, for how far it is to be shown. */
+export function* buildGround(level: Level): Generator<void, Ground> {
   const group = new Group();
   const lines = [...level.routes, ...level.yards];
   // Routes share stretches, so each is kept once, whichever way it runs.
@@ -94,15 +94,29 @@ export function buildGround(level: Level): Ground {
 
   const { fires, standing } = buildWalls(group, level, stretches, toPath);
   const walls = [...group.children];
+  yield;
   const walled = group.children.length;
   const shaded = buildForest(group, level, toPath, [
     { ...level.helperSpot, radius: 105 },
     ...stalls.map((stall) => ({ ...stall, radius: 95 })),
   ]);
 
+  yield;
+
   // --- Land ---
   const origin = new Vector2(-MARGIN, -MARGIN);
   const extent = new Vector2(level.width + MARGIN * 2, level.height + MARGIN * 2);
+  // Sorted into squares, so that each spot is held only against what might reach it, not every tree there is.
+  const SQUARE = 100;
+  const near = new Map<string, typeof shaded>();
+  for (const s of shaded) {
+    for (let i = Math.floor((s.x - s.radius) / SQUARE); i <= (s.x + s.radius) / SQUARE; i++) {
+      for (let j = Math.floor((s.y - s.radius) / SQUARE); j <= (s.y + s.radius) / SQUARE; j++) {
+        const key = `${i},${j}`;
+        if (!near.get(key)?.push(s)) near.set(key, [s]);
+      }
+    }
+  }
   const ways = field(Math.round(extent.x / 4), Math.round(extent.y / 4), (u, v) => {
     const p = { x: origin.x + u * extent.x, y: origin.y + v * extent.y };
     const inside = half - toPath(p);
@@ -111,13 +125,14 @@ export function buildGround(level: Level): Ground {
     const away = Math.max(0, Math.abs(inside + WALL / 2) - WALL / 2);
     let light = (1 - 0.8 * Math.exp(-away / 6)) * (1 - 0.42 * Math.exp(-away / 24));
     if (inside < -WALL) {
-      for (const s of shaded) {
+      for (const s of near.get(`${Math.floor(p.x / SQUARE)},${Math.floor(p.y / SQUARE)}`) ?? []) {
         const away = distance(p, s);
         if (away < s.radius) light *= 0.45 + (0.55 * away) / s.radius;
       }
     }
     return [inside / 200 + 0.5, light];
   });
+  yield;
   const middle = { x: level.width / 2, y: level.height / 2 };
   const size = new Vector2(level.width + BEYOND * 4, level.height + BEYOND * 4);
   const trees = new Set(group.children.slice(walled));
@@ -159,7 +174,7 @@ export function buildGround(level: Level): Ground {
     return mesh;
   };
   const turning: Mesh[] = [];
-  const lamps: Lamp[] = fires.map((p) => ({ ...p, height: FIRE_HEIGHT + 14, colour: '#ff9446', power: 2.3, fire: true }));
+  const lamps: Lamp[] = fires.map((p) => ({ ...p, height: FIRE_HEIGHT + 14, colour: '#ff9446', power: 1.9, fire: true }));
   const slab = (p: Point, radius: number, height: number) =>
     stand(join(tube(radius, radius + 5, height, '#5c6064', [0, height / 2, 0], [0, 0, 0], 20)), p, 0, stone);
 
@@ -191,11 +206,11 @@ export function buildGround(level: Level): Ground {
       return hewn([22, 17, 22], i % 2 ? '#62676c' : '#4f5459', [Math.cos(angle) * 58, 34 + Math.sin(angle) * 58, 0], [0, 0, angle], 1.8);
     });
     stand(join(...blocks, ...[-1, 1].map((s) => hewn([34, 30, 34], '#575c61', [s * 60, 12, 0], [0, 0, 0], 2))), at, 0, stone);
-    lamps.push({ x: spawn!.x, y: spawn!.y + 10, height: 40, colour: '#45ff8a', power: 1.1 });
+    lamps.push({ x: spawn!.x, y: spawn!.y + 10, height: 40, colour: '#45ff8a', power: 0.5 });
     const portal = new Mesh(new PlaneGeometry(104, 104), glow('#2fd06a', 0.75, runes(7)));
     portal.position.set(at.x, 34, at.y);
     group.add(portal);
-    const pool = lay(flat(new CircleGeometry(54, 32)), glow('#2fd06a', 0.25), spawn!, 0.9);
+    const pool = lay(flat(new CircleGeometry(54, 32)), glow('#2fd06a', 0.14), spawn!, 0.9);
     return { portal, pool };
   });
 
@@ -310,6 +325,7 @@ export function buildGround(level: Level): Ground {
   circle(spot, 48, '#9a58f0', 7, 10.6, 0.75);
   lamps.push({ ...spot, height: 46, colour: '#a060ff', power: 1.3 });
 
+  yield;
   const light = new LightField(level, (p) => Math.abs(toPath(p) - half - WALL / 2) < WALL / 2, lamps);
 
   return {
@@ -325,7 +341,7 @@ export function buildGround(level: Level): Ground {
         const on = active.includes(i);
         const pulse = 0.5 + Math.sin(seconds * 3) * 0.12;
         (portal.material as MeshBasicMaterial).opacity = on ? pulse + 0.3 : 0.08;
-        (pool.material as MeshBasicMaterial).opacity = on ? pulse * 0.6 : 0.06;
+        (pool.material as MeshBasicMaterial).opacity = on ? pulse * 0.35 : 0.06;
       });
       turning.forEach((mesh, i) => (mesh.rotation.y = seconds * (i % 2 ? 0.25 : -0.25)));
     },

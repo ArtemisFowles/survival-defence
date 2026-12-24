@@ -1,8 +1,8 @@
 import type { Level, Point } from '../data/level';
-import { MONSTERS, monsterType, type MonsterTypeId } from '../data/units';
+import { MONSTERS, monsterType, type MonsterType, type MonsterTypeId } from '../data/units';
 import { extraHealth, TOGETHER, WAVE_TIMING } from '../data/waves';
 import { burnAround, castIfInRange, continueDash, keepUp, learn, slide, updateBuffs, updateZones } from './abilities';
-import { foes, heroFights, inReach, monsterFights, refill, updateArrows, updateSpits } from './combat';
+import { endCharge, foes, heroFights, inReach, LOOKS_AGAIN, monsterFights, refill, updateArrows, updateSpits } from './combat';
 import { distance } from './geometry';
 import { castHelperSpell, sendHero, updateHelper } from './helper';
 import { buy, sell, useItem } from './items';
@@ -361,6 +361,7 @@ function updateMonster(world: World, monster: Monster, events: GameEvent[]): voi
   if (monster.slowedFor > 0) monster.slowedFor--;
   if (monster.hamperedFor > 0) monster.hamperedFor--;
   if (monster.vulnerableFor > 0) monster.vulnerableFor--;
+  if (monster.restFor) monster.restFor--;
   if (monster.rootedFor > 0) monster.rootedFor--;
   if (slide(world, monster)) return;
   if (monster.stunnedFor > 0) {
@@ -369,26 +370,40 @@ function updateMonster(world: World, monster: Monster, events: GameEvent[]): voi
   }
   if (monster.cooldown > 0) monster.cooldown--;
 
-  if (monster.mood.type === 'walk') {
-    const foe = nearest(
+  const closest = () =>
+    nearest(
       monster,
       foes(world)
         .map((f) => f.unit)
         .filter((unit) => canNotice(world, monster, unit, stats.noticeRange)),
     );
+  if (monster.mood.type === 'walk') {
+    const foe = closest();
     if (foe) monster.mood = { type: 'chase', targetId: foe.id, lostFor: 0 };
   }
 
   if (monster.mood.type === 'chase') {
-    const { mood } = monster;
-    const foe = foes(world).find((f) => f.unit.id === mood.targetId);
+    let { mood } = monster;
+    let foe = foes(world).find((f) => f.unit.id === mood.targetId);
     if (foe) {
-      mood.lostFor = canNotice(world, monster, foe.unit, stats.noticeRange) ? 0 : mood.lostFor + 1;
+      const seen = canNotice(world, monster, foe.unit, stats.noticeRange);
+      mood.lostFor = seen ? 0 : mood.lostFor + 1;
+      mood.awayFor = seen ? 0 : (mood.awayFor ?? 0) + 1;
+      // Whoever stays close keeps its attention. Once they are away, it looks round for someone nearer.
+      if (mood.awayFor > 0 && mood.awayFor % LOOKS_AGAIN === 0) {
+        const other = closest();
+        if (other) {
+          monster.mood = mood = { type: 'chase', targetId: other.id, lostFor: 0 };
+          foe = foes(world).find((f) => f.unit.id === other.id)!;
+        }
+      }
       if (mood.lostFor < toTicks(stats.giveUpSeconds)) {
+        if (stats.charge) charge(monster, foe.unit, stats.charge);
         monsterFights(world, monster, foe, events);
         return;
       }
     }
+    if (monster.chargingFor) endCharge(monster);
     resumePath(world, monster, stats.radius);
   }
 
@@ -412,6 +427,13 @@ function updateMonster(world: World, monster: Monster, events: GameEvent[]): voi
   world.leaks++;
   world.lives = Math.max(0, world.lives - (stats.boss?.lives ?? 1));
   events.push({ type: 'leak', monsterId: monster.id });
+}
+
+/** Starts a rush if there is room for one, and ends it if it has gone on for too long. */
+function charge(monster: Monster, target: Point, { seconds, runUp }: NonNullable<MonsterType['charge']>): void {
+  if (monster.chargingFor) {
+    if (--monster.chargingFor === 0) endCharge(monster);
+  } else if (!monster.restFor && distance(monster, target) > runUp) monster.chargingFor = toTicks(seconds);
 }
 
 /** Carries on towards the goal from wherever the chase ended. */

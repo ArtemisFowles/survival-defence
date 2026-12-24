@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.24.0**, on `main`: a middle shop, a shop that fits on one screen, and items whose rank can be seen. Waiting for the owner to try it.
+- Version **0.25.0**, on `main`: all spells, arrows and blades redrawn, a loading screen, and notes from the owner's first evening of co-op. Waiting for the owner to try it.
+  0.24.0 was a middle shop, a shop that fits on one screen, and items whose rank can be seen.
   0.23.0 brought a row of stalls, tomes, cleave items, mana that matters, pictures of what is at work on monsters, a boss of its own for every tenth
   wave, and a dragon that spits fire. 0.22.0 made it run twice as smoothly, with a cartoon look on phones. 0.21.0 was stage 1 of 3 for phones and tablets. 0.20.0 has waves of one kind of monster each and a boss every tenth. 0.19.0 brought co-op for up to four. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, nine kinds of
   monster, five bosses, fifty waves, three shops and a dev menu.
@@ -27,7 +28,7 @@ and what went wrong before. Update it when any of that changes.
 5. **Co-op numbers**: how many monsters and lives, equal shares of gold for all, and how much waves overlap (`TOGETHER`). All chosen by us, tested only by a simulated team.
 6. **Does connecting work between real homes?** The public introducer could not be reached from where this was built. It was tested with a local one.
 7. **Bosses**: is 25 lives for a boss that gets through, and the whole game for the last, right? And do they fall about halfway for a real player?
-8. **Should close fighters have some armour of their own?** None has. Asked with 0.23.0.
+8. **Should middle shop items go into grand ones?** Asked with 0.24.0, not answered.
 9. The game's name and setting. "Survival defence" is a working title.
 
 ## How the owner wants to work
@@ -61,7 +62,7 @@ Duskhunter with items now falls at waves 18 to 20 (8 on one seed in five), again
 **Heroes.** Q is high damage, E is useful, F is usually a passive, R is the ultimate. Intellect heroes have weak attacks and
 rely on spells. Not every hero has to be able to finish the game. Passives show no key letter, as there is nothing to press.
 
-**Healing** comes only from abilities and items that say so. A level up refills health and mana, but not fury.
+**Healing** comes only from abilities and items that say so. A level up fills health and, since 0.25.0, gives back half of full mana (as asked, since casters never ran short early on). Fury gets none.
 
 **Balance.** A player who buys nothing should lose by around waves 15 to 20: spells alone are not enough. Items must matter a lot. Heroes who only
 attack should fall behind (`tools/balance.sh attack`), and players should often be forced back until a strong cooldown is ready.
@@ -81,7 +82,7 @@ resized (`dress.ts`), by looks only: the size used by the rules never changes. T
 the rest of the growth is in strength (`tougher()`) and pay (`rewardOf()`), to spare the frame rate. **Special abilities for monsters are wanted later, not yet.**
 
 **Bosses** each have a model (`bosses.ts`) but share one set of numbers (`BOSS` in `units.ts`), scaled by wave. They stop and fight heroes, which the owner likes: keep it.
-*Later* some waves might go straight for the exit and ignore heroes. After a boss comes a pause of 160 seconds (`BOSS_BREAK`), about its whole walk, cut to 20 once it is dead.
+*Later* some waves might go straight for the exit and ignore heroes. After a boss comes a pause of 50 seconds (`BOSS_BREAK`), cut to 20 once it is dead.
 The owner wants one to fall "at least halfway down the maze", taken to mean by about halfway. The simulated player goes to meet it, and `balance.sh` prints for each boss how far along
 its way it fell, the seconds taken and the hero deaths. With items wave 10's falls at about 50% for most heroes, 75 to 95% for Bulwark, Stormcaller, Frostweaver and Soulbinder.
 Wave 20's falls at about 90%, by heroes who are about to lose anyway; with monsters at half strength all fall at about 50%. The last one has beaten every simulated player so far.
@@ -114,6 +115,21 @@ of their mana 5 to 20% of the time, with them about 1%. Fighters run near empty 
 **Monster damage** (0.23.0). The boar was found too strong and the rest too weak: boar 7 to 6, spiders and bosses unchanged, all others up by about a quarter.
 With all of 0.23.0, heroes with items lose at waves 17 to 27 on seed 1, the same span as before.
 
+**Attention** (0.25.0, as asked). A monster stays on its hero for as long as that hero is in notice range, however close others come, so that a tank can hold
+them off a Nightblade. Once the hero is out of range it looks round every 3 seconds (`LOOKS_AGAIN`) and takes the closest it can notice. Our addition: by then it also turns
+on whoever hurts it from further away, or an archer beyond 200 could still stand and shoot while a friend ran about.
+
+**Tuskers** (0.25.0). "Boars" to the owner, who found them too strong as they kept up their charge for ever. A charge lasts 3 seconds at most, needs a run-up of 60, and is followed by
+10 seconds of rest, whether or not it lands. The heavy blow only comes at the end of a charge.
+
+**Boss timing** (0.25.0). 160 seconds let players lead a boss about without being punished, so it is 50, as for other waves (47 to 54). Still 20 once it is dead.
+**Spoils**: a boss leaves each hero with a free slot one random basic item of about 150 gold that suits it (`SPOILS`).
+
+**Balance at 0.25.0**, with items on seed 1: most heroes lose at waves 17 to 27, Wildkeeper and Soulbinder get past 30, Duskhunter falls at 10. Duskhunter is no worse than before:
+on seeds 2 to 5 the simulated one falls at waves 7 to 13, and at 7 to 17 in 0.24.0. Find out whether that is the hero or how it is played before changing any numbers.
+
+**Close fighters** have 20 armour of their own (`CLOSE_ARMOUR`), as asked: the six heroes without `arrowSpeed`.
+
 **Noticing.** A hero in the middle half of the path's width must be noticed; right at the edge monsters may run past. So all notice from 200 (`NOTICES`).
 
 **Dragon form** attacks from afar and burns twice as far out, as asked. Skill points wait until it ends.
@@ -145,6 +161,16 @@ sends its id. So far only Heartseeker does. Forked lightning and Storm ride coul
 chat, which are not in the repository, and wants to get closer to them. A version with five times the polygons (`npm run build:high`) did not run on their laptop.
 Quality drops by itself to hold about 40 frames a second (`pace.ts`). If a simpler picture is no quicker, as on a phone that holds pages to 30, it goes back up.
 
+**Spells and shots** (0.25.0, `magic.ts`). The owner found them primitive beside the ground, whose wet detail and reflections they like: leave that alone.
+- *Puffs* are flames, smoke, mist, motes, leaves and drops, *ribbons* are lightning and streaks, *crystals* are ice and rock. Each kind is one pool drawn in one go and moved by the graphics card.
+- `Effects` turns them into `cloud`, `beam`, `spikes`, `wave`, `slash` and so on. `ELEMENTS` in `render.ts` says what the wave of an ability is made of, and `GLOWING` what each caster's shots look like.
+- Keep colours low: puffs lie on top of each other and soon go white. Crystals must not hide who is fighting, and do not grow outside the walls (`isOpen`).
+- After emptying a pool, name the whole of it as changed, or only what is added next is sent to the card and the old ones stay.
+- Lamps were "almost blinding" at the finest step. Real lights near a fire hang higher and shine half as much, and the gleam on wet ground has a ceiling (`directSpecular` in `materials.ts`).
+
+**Loading** (0.25.0, `loading.ts`). Everything is made before the first menu, as asked, so that nobody waits in a lobby. Add new work there with `loading.add()`.
+The words and shares are only for show. The ground took 22 seconds of the machine this was built on and now takes 5, as each spot looks only at the trees near it.
+
 **Speed** (0.22.0). The owner asked for twice as smooth with fewer resources, allows 30 seconds of loading for it, and welcomes a cartoon look on phones.
 Steps 0 to 4 on a computer are the moonlit look, 5 and 6 the cartoon as a last resort. Touch screens always get the cartoon, at five sharpnesses.
 - Rain was under 2% of the cost, so it stayed on computers down to step 3. Cartoon and step 4 have none. The cost was monsters drawn one by one (nearly half), shadows and lamps.
@@ -174,7 +200,7 @@ Steps 0 to 4 on a computer are the moonlit look, 5 and 6 the cartoon as a last r
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 239 tests at 0.24.0
+    npm test                          # 245 tests at 0.25.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"

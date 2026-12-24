@@ -50,8 +50,11 @@ export interface MonsterType extends UnitStats {
   experience: number;
   /** Pixels per second of what it spits. Without it, attacks land at once. */
   spitSpeed?: number;
-  /** Multipliers on its speed as it closes in on a new target, and on its first blow. */
-  charge?: { speed: number; damage: number };
+  /**
+   * Multipliers on its speed as it rushes at its target, and on the blow that ends the rush. It lasts so many seconds
+   * at most, needs a run-up, and cannot come again until the monster has rested.
+   */
+  charge?: { speed: number; damage: number; seconds: number; runUp: number; restSeconds: number };
   /** Too heavy to be dragged about. */
   heavy?: true;
   /**
@@ -60,6 +63,9 @@ export interface MonsterType extends UnitStats {
    */
   boss?: { lives: number };
 }
+
+/** What every hero who fights close up has without buying any. Takes a sixth off the damage of attacks. */
+export const CLOSE_ARMOUR = 20;
 
 export const HEROES = {
   bulwark: {
@@ -349,7 +355,7 @@ export const MONSTERS = {
     giveUpSeconds: 30,
     gold: 7.5,
     experience: 10,
-    charge: { speed: 3, damage: 2 },
+    charge: { speed: 3, damage: 2, seconds: 3, runUp: 60, restSeconds: 10 },
   },
   spitter: {
     name: 'Spider',

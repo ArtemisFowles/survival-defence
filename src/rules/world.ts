@@ -69,6 +69,8 @@ export type GameEvent =
   | { type: 'landed'; heroId: number; ability: AbilityId; x: number; y: number }
   | { type: 'pulled'; heroId: number; monsterId: number; ability: AbilityId }
   | { type: 'monsterKilled'; monsterId: number; x: number; y: number }
+  /** Something a boss left for a hero. */
+  | { type: 'spoils'; heroId: number; item: ItemId }
   | { type: 'leak'; monsterId: number }
   | { type: 'waveStarted'; wave: number }
   | { type: 'levelUp'; heroId: number; level: number }
@@ -185,8 +187,11 @@ export interface Guard extends Unit {
 
 export type MonsterMood =
   | { type: 'walk' }
-  /** Fixed on a hero or guard. `lostFor` counts ticks since it was last in range. */
-  | { type: 'chase'; targetId: number; lostFor: number; /** Has landed a blow on it. */ struck?: boolean };
+  /**
+   * Fixed on a hero or guard. `lostFor` counts ticks since it was last in range or did any harm,
+   * and `awayFor` only since it was last in range.
+   */
+  | { type: 'chase'; targetId: number; lostFor: number; awayFor?: number; };
 
 export interface Monster extends Unit {
   type: MonsterTypeId;
@@ -205,6 +210,9 @@ export interface Monster extends Unit {
   /** Rises while others keep it from getting on along its path. */
   heldUp: number;
   mood: MonsterMood;
+  /** Ticks left of a charge, and until it can charge again. */
+  chargingFor?: number;
+  restFor?: number;
   /** Ticks left of each. */
   stunnedFor: number;
   slowedFor: number;

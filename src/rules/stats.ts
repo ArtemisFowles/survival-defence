@@ -2,7 +2,7 @@ import { PER_POINT, PER_PRIMARY_POINT, type AttributeId } from '../data/attribut
 import { ABILITIES, BURN, FLOW, MOST_FRENZY, type Ability, type AbilityStats, type Form } from '../data/abilities';
 import { SUMMONS, type Summon } from '../data/summons';
 import { ITEMS, MOST_COOLDOWN_REDUCTION, type Item, type ItemStats } from '../data/items';
-import { HEROES, MONSTERS, type HeroType, type MonsterType } from '../data/units';
+import { CLOSE_ARMOUR, HEROES, MONSTERS, type HeroType, type MonsterType } from '../data/units';
 import type { Guard, Hero, Monster } from './world';
 
 const TRAITS = ['cleave', 'moreTargets', 'burn', 'evasion', 'abilityLeech', 'manaPerKill', 'flow', 'farDamage', 'allDamage', 'allLeech'] as const;
@@ -123,7 +123,7 @@ export function heroStats({
     ]),
     critChance: Math.min(1, added('critChance')),
     abilityPower,
-    armour: added('armour'),
+    armour: (base.arrowSpeed ? 0 : CLOSE_ARMOUR) + added('armour'),
     thorns: added('thorns'),
     toughness: Math.min(MOST_TOUGHNESS, fromAbilities('toughness')),
   };
@@ -131,11 +131,10 @@ export function heroStats({
 
 /** A monster's numbers in the wave it came with, and as slowed or as set on charging as it is now. */
 export function monsterStats(
-  monster: Pick<Monster, 'type' | 'strength'> & Partial<Pick<Monster, 'hardiness' | 'slowedFor' | 'slowedTo' | 'hamperedFor' | 'hamperedTo' | 'hamperedPace' | 'rootedFor' | 'mood'>>,
+  monster: Pick<Monster, 'type' | 'strength'> & Partial<Pick<Monster, 'hardiness' | 'slowedFor' | 'slowedTo' | 'hamperedFor' | 'hamperedTo' | 'hamperedPace' | 'rootedFor' | 'chargingFor'>>,
 ): MonsterType {
   const base: MonsterType = MONSTERS[monster.type];
-  const { mood } = monster;
-  const charging = base.charge && mood?.type === 'chase' && !mood.struck;
+  const charging = base.charge && !!monster.chargingFor;
   const pace = base.speed * (charging ? base.charge!.speed : 1);
   return {
     ...base,

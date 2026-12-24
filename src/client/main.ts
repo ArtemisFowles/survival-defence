@@ -1,8 +1,8 @@
 import { makeFrame } from './frame';
 import type { Point } from '../data/level';
-import { ABILITIES, type Ability } from '../data/abilities';
+import { ABILITIES } from '../data/abilities';
 import { HELPER } from '../data/helper';
-import { ITEM_SLOTS, type OnHit } from '../data/items';
+import { ITEM_SLOTS, ITEMS, type OnHit } from '../data/items';
 import { experienceForNextLevel } from '../data/levelling';
 import { HEROES, type HeroTypeId, type MonsterTypeId } from '../data/units';
 import { abilityIn, castPoint, whyNotCast } from '../rules/abilities';
@@ -12,6 +12,7 @@ import { createWorld, TICKS_PER_SECOND, type Command, type GameEvent, type World
 import { knock, openDoor, type Door } from '../net/peers';
 import { GuestSession, HostSession, type Hooks, type Session } from '../net/session';
 import { startHeartbeat } from './heartbeat';
+import { LoadingScreen } from './loading';
 import { Lobby, StartScreen, TeamPanel } from './lobby';
 import { whyNotHelp } from '../rules/helper';
 import { activeOnHit, itemOf, shopNear } from '../rules/items';
@@ -58,12 +59,12 @@ const ui = {
   manaText: element('mana-text'),
   hint: element('hint'),
   choose: element('choose'),
-  ready: element('ready'),
   healthFill: element('health-fill'),
   healthText: element('health-text'),
   experienceFill: element('experience-fill'),
   experienceText: element('experience-text'),
   notice: element('notice'),
+  news: element('news'),
   end: element('end'),
   endTitle: element('end-title'),
   endText: element('end-text'),
@@ -95,7 +96,7 @@ function startRenderer(): Renderer {
   try {
     return new Renderer(canvas, element('overlay') as HTMLCanvasElement, byFinger());
   } catch (error) {
-    ui.choose.textContent =
+    element('loading').textContent =
       'This game needs 3D graphics (WebGL), which this browser has turned off or does not have. Try another browser, or turn on hardware acceleration in its settings.';
     throw error;
   }
@@ -250,55 +251,16 @@ element('minimap').addEventListener('pointerdown', (e) => {
   if (e.button === 0 && input.aim !== null) input.aimAt(minimap.toMap(e, world.level));
 });
 
-// Shaping the figures takes a few seconds in all, so it is done one at a time while the player reads.
-interface Job {
-  run: () => void;
-  /** Only needed to play as this hero. */
-  hero?: HeroTypeId;
-}
-let gettingReady: Job[] = [];
-let jobs = 0;
-/** The hero picked before everything was ready. */
-let wanted: HeroTypeId | null = null;
-
-/** What must be done before the game can start as the hero that was picked. */
-const needed = () => gettingReady.filter(({ hero }) => !wanted || !hero || hero === wanted);
-
-function getReady(): void {
-  // The rest of the faces can wait until the choice screen is next open.
-  if (choosing) {
-    const [job] = needed();
-    gettingReady = gettingReady.filter((other) => other !== job);
-    job?.run();
-    showReady();
-    if (session && gettingReady.length === 0) session.setReady();
-    if (wanted && needed().length === 0) startGame(wanted);
-  }
-  if (gettingReady.length > 0) setTimeout(getReady, choosing ? 30 : 500);
-}
-
-function showReady(): void {
-  const percent = Math.floor((1 - needed().length / jobs) * 100);
-  setText(ui.ready, `${wanted ? `Starting as ${HEROES[wanted].name} when the figures are ready` : 'Getting the figures ready'}: ${percent}%`);
-  ui.ready.hidden = needed().length === 0;
-}
-
-const showHeroAgain = buildHeroChoice(element('heroes'), (canvas, type) => gettingReady.push({ hero: type, run: () => renderer.portrait(canvas, type) }), pickHero, () => session !== null);
-gettingReady.push({ run: () => makeFrame(document.querySelector('footer')!) });
-// Drawn once behind the choice screen, which gets everything else ready.
-gettingReady.push({ run: () => draw(0) });
-for (const id of MODEL_IDS) {
-  if (id in HEROES || id === 'helper') continue;
-  const owner = (Object.keys(HEROES) as HeroTypeId[]).find((type) =>
-    HEROES[type].abilities.some((ability) => (ABILITIES[ability] as Ability).form?.model === id),
-  );
-  gettingReady.push({ hero: owner, run: () => renderer.prepare(id) });
-}
+// Everything is made while the loading screen is up, so that nothing has to be waited for later on,
+// above all not by friends in a game together. One piece at a time, so that the screen can show how far it is.
+const loading = new LoadingScreen(element('loading'));
+const showHeroAgain = buildHeroChoice(element('heroes'), (canvas, type) => loading.add('Calling the heroes', 2, () => renderer.portrait(canvas, type)), pickHero, () => session !== null);
+for (const says of ['Raising the walls', 'Growing the forest', 'Laying the stones', 'Hanging the lamps', 'Hanging the lamps']) loading.first(says, 5, () => renderer.build(world.level));
+loading.first('Lighting the fires', 25, () => draw(0));
+loading.first('Forging the iron', 8, () => makeFrame(document.querySelector('footer')!));
+for (const id of MODEL_IDS) if (!(id in HEROES) && id !== 'helper') loading.add('Waking the monsters', 1, () => renderer.prepare(id));
 // Everything is drawn once now, so that nothing has to be got ready in the middle of a fight.
-gettingReady.push({ run: () => renderer.rehearse(world) });
-jobs = gettingReady.length;
-showReady();
-setTimeout(getReady, 60);
+loading.add('Trying out the spells', 14, () => renderer.rehearse(world));
 abilityBar.build(HEROES[myHero().type].abilities);
 
 /** Back to the choice screen. The game now under way ends when a hero is picked. */
@@ -308,7 +270,6 @@ function chooseHero(): void {
   ui.choose.hidden = false;
   showHeroAgain();
   element('back').hidden = session !== null; // The list of players has its own way out.
-  showReady();
 }
 
 /** From the end of a game or the dev menu. With others, the host brings everyone along. */
@@ -325,10 +286,6 @@ function pickHero(type: HeroTypeId): void {
 }
 
 function startGame(type: HeroTypeId): void {
-  wanted = type;
-  // Starting sooner would make the game stop and start while figures are made.
-  if (needed().length > 0) return showReady();
-  wanted = null;
   begin(createWorld(Date.now(), undefined, undefined, type), 1, new Map());
   paused = false;
   speed = testMenu.speed;
@@ -355,6 +312,8 @@ const start = new StartScreen(element('start'), {
   },
 });
 element('back').addEventListener('click', () => (session ? leaveGame() : showStart()));
+start.hide();
+loading.run(() => showStart());
 
 const hooks: Hooks = {
   lobbyChanged(players, place) {
@@ -375,9 +334,8 @@ const hooks: Hooks = {
 
 function enter(joined: Session): void {
   session = joined;
-  wanted = null;
   chooseHero();
-  if (gettingReady.length === 0) session.setReady();
+  session.setReady();
 }
 
 function leaveGame(why = ''): void {
@@ -394,7 +352,6 @@ function leaveGame(why = ''): void {
 
 function showStart(why = ''): void {
   choosing = true;
-  wanted = null;
   input.cancelAim();
   ui.choose.hidden = true;
   ui.end.hidden = true;
@@ -403,6 +360,7 @@ function showStart(why = ''): void {
 
 function begin(next: World, hero: number, called: ReadonlyMap<number, string>): void {
   world = next;
+  ui.news.replaceChildren();
   me = renderer.me = hero;
   names = renderer.names = called;
   const { type } = myHero();
@@ -568,6 +526,14 @@ function playTick(): boolean {
   return true;
 }
 
+/** Tells of something that matters, across the top of the screen. */
+function tell(text: string): void {
+  const line = document.createElement('p');
+  line.textContent = text;
+  line.addEventListener('animationend', () => line.remove());
+  ui.news.append(line);
+}
+
 /** Shows and sounds what happened in a tick. */
 function played(world: World, events: GameEvent[]): void {
   // Nothing is drawn while the page is hidden, so it would all pile up.
@@ -580,6 +546,11 @@ function played(world: World, events: GameEvent[]): void {
   for (const e of events) {
     if (e.type === 'noTarget' && e.heroId === me) showHint('No monster there');
     if (e.type === 'heroLeft') showHint(`${names.get(e.heroId) ?? 'A player'} has left`);
+    if (e.type === 'heroDied' && e.heroId !== me) tell(`${names.get(e.heroId) ?? 'An ally'} has died`);
+    if (e.type === 'spoils' && e.heroId === me) {
+      sound.play('learned');
+      tell(`The boss dropped: ${ITEMS[e.item].name}`);
+    }
     if (e.type === 'gameOver') showEnd();
   }
 }

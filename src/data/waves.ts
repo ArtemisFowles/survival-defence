@@ -79,8 +79,8 @@ const rewardOf = (wave: number) => round(1 + 0.05 * (wave - 1));
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** As long as a boss takes to walk the whole way. The usual break is enough once it is gone, see `step.ts`. */
-const BOSS_BREAK = 160;
+/** About as long as from any other wave to the next, so that nobody gains by leading a boss about. Less once it is gone, see `step.ts`. */
+const BOSS_BREAK = 50;
 
 /** One of its own for every tenth wave. */
 export const BOSSES: MonsterTypeId[] = ['overlord', 'frostgiant', 'broodmother', 'reaper', 'dragon'];

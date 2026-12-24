@@ -66,6 +66,14 @@ export const MOST_COOLDOWN_REDUCTION = 0.5;
 /** How many times its usual damage a critical hit does. */
 export const CRITICAL_DAMAGE = 2;
 
+/** What a boss may leave each hero, by primary attribute. `close` is only for those who fight close up. All cost about 150. */
+export const SPOILS = {
+  strength: ['ironBlade', 'quickGloves', 'oxBelt'],
+  agility: ['ironBlade', 'quickGloves', 'hunterBand'],
+  intellect: ['glassCharm', 'moonDew', 'hourglass'],
+  close: ['ringMail'],
+} as const;
+
 export const ITEMS = {
   healingPotion: { name: 'Healing potion', gold: 40, potion: { health: 150 } },
   manaPotion: { name: 'Mana potion', gold: 35, potion: { mana: 100 } },

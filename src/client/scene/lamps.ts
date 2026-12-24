@@ -97,9 +97,11 @@ export class Lamps {
   }
 
   private shine(light: PointLight, lamp: Lamp, power: number): void {
-    light.position.set(lamp.x, lamp.height, lamp.y);
+    // A real light so near its own wall and puddle would burn them white, so a fire's hangs higher and shines less.
+    const fire = lamp.fire && this.count > 0;
+    light.position.set(lamp.x, lamp.height + (fire ? 26 : 0), lamp.y);
     light.color.copy(this.colour.set(lamp.colour));
-    light.intensity = power * 15000;
+    light.intensity = power * (fire ? 7500 : 15000);
   }
 }
 
@@ -175,7 +177,7 @@ const flameMaterial = new ShaderMaterial({
       float width = 0.42 * pow(1.0 - p.y, 0.62) * smoothstep(0.0, 0.14, p.y);
       float body = smoothstep(width, width * 0.2, abs(p.x - 0.5) + licks * 0.16 * p.y);
       float hot = smoothstep(0.35, 1.0, body * (1.15 - p.y));
-      vec3 colour = mix(vec3(1.7, 0.36, 0.04), vec3(3.2, 1.75, 0.45), hot);
+      vec3 colour = mix(vec3(1.4, 0.3, 0.035), vec3(2.2, 1.1, 0.26), hot);
       gl_FragColor = vec4(colour * body * smoothstep(1.0, 0.45, p.y), 1.0);
     }`,
 });

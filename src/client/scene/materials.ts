@@ -496,7 +496,7 @@ export function landMaterial(ways: Texture, origin: Vector2, extent: Vector2, pa
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 place;');
       shader.vertexShader = shader.vertexShader.replace(/}\s*$/, 'vWorldAt = vec3(place.xy + uv * place.zw, 0.0).xzy;\nvWorldUp = vec3(0.0, 1.0, 0.0);\nvViewPosition = -(viewMatrix * vec4(vWorldAt, 1.0)).xyz;\ngl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);\n}');
     }
-    code = swap(code, 'aomap_fragment', 'reflectedLight.indirectDiffuse *= landShade;\nreflectedLight.indirectSpecular *= landShade;\nreflectedLight.directSpecular *= 1.0 + 2.6 * landSheen;');
+    code = swap(code, 'aomap_fragment', 'reflectedLight.indirectDiffuse *= landShade;\nreflectedLight.indirectSpecular *= landShade;\nreflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(0.55));\nreflectedLight.directSpecular *= 1.0 + 2.6 * landSheen;');
     shader.fragmentShader = code;
   };
   if (painting) material.customProgramCacheKey = () => 'painting';

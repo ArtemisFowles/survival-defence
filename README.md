@@ -2,7 +2,7 @@
 
 A browser game in 3D: control one hero, seen from above and behind, and stop waves of monsters
 reaching your goal. Built one stage at a time. **Stages 1 to 5 are done**, along with
-attributes, 3D, twelve heroes, nine kinds of monster and two bosses, fifty waves and co-op for up to four. The rival team
+attributes, 3D, twelve heroes, nine kinds of monster and five bosses, fifty waves and co-op for up to four. The rival team
 (stage 6) is still to come.
 
 ## Play a saved build
@@ -26,6 +26,7 @@ messages on where a network allows no direct connection. A very strict network c
 - **Shared gains**: gold and experience from every kill are split equally, wherever each player is.
 - **Overlapping waves**: the next wave starts from the other side while this one is still coming.
 - **More lives**: 25 for each player after the first.
+- You see what your friends carry under their health bars, and are told when one of them dies.
 - Only the host can pause or use the dev menu, whose gold and levels go to everyone.
 
 ## Run from source
@@ -122,12 +123,12 @@ or the minimap. While the hero is dead, the ability keys belong to the helper.
 Fifty waves, 50 lives, one life lost per monster that gets through. Each wave is a crowd of **one kind** of monster: nine kinds in turn,
 then **a boss alone on every tenth wave**. The same ten come five times over, each time in new colours, a little larger or smaller,
 more of them and tougher: as they are, then Frozen, Blighted, Shadow and Burning. Every boss is a creature of its own. The line at the top says what comes next.
-A boss that gets through costs 25 lives, and the dragon of wave 50 ends the game. A new wave
+A boss that falls leaves everyone with a free slot a basic item that suits their hero. A boss that gets through costs 25 lives, and the dragon of wave 50 ends the game. A new wave
 starts 20 seconds after the last monster of the one before has appeared,
-whether or not it has been dealt with. A boss gets 160 seconds, or 20 from when it falls if that is sooner. Odd waves come from the left and go round
+whether or not it has been dealt with. A boss gets 50 seconds, or 20 from when it falls if that is sooner. Odd waves come from the left and go round
 the right of the loop; even waves come from the right and go round the left. Kills give gold, to spend at the row of stalls just above the goal, which can be reached from the corridor on their other side too, or, for
 about ten times the strength at twelve times the price, at the grand shop down the path left of the long corridor, and
-experience. A new level adds to all three attributes, refills both bars and gives
+experience. A new level adds to all three attributes, fills health, gives back half of full mana and gives
 a skill point. Otherwise only abilities and items that say so will heal. Time away after
 death grows by a second with each level.
 
@@ -156,7 +157,7 @@ only the best one carried works, and it adds to what the hero can do already.
 
 Small pictures over a hero's or monster's health bar show what is at work on it and for how many more seconds. Point at one to read what it does.
 
-**Armour** softens attacks: with 100 of it they do half damage, with 200 a third. **Thorns** hurt whoever lands an attack on the hero.
+**Armour** softens attacks: with 100 of it they do half damage, with 200 a third. Heroes who fight close up have 20 by themselves. **Thorns** hurt whoever lands an attack on the hero.
 Both come from items: no hero has any to start with. The numbers under C say how much of a hero's toughness was bought.
 
 The **Dev menu**, top right, has the hero's name beside it. It goes back to the choice of heroes, gives gold and levels, starts any wave and runs the game at two or three times its speed, for trying out the later game.
@@ -165,7 +166,9 @@ The **Dev menu**, top right, has the hero's name beside it. It goes back to the 
 
 A monster follows the path until a hero comes within its notice range, then
 chases that hero, round bends too. Being hurt from afar also sets it off. It carries on along the path from wherever
-it is (joining the other route if it was lured there) once the hero has been out of range for 30 seconds, or dies. The path is
+it is (joining the other route if it was lured there) once the hero has been out of range for 30 seconds, or dies.
+It stays on the same hero for as long as that hero is in range. Once they are out of range it looks round every 3 seconds, and goes for
+the closest hero it can notice instead, or for one who hurts it from afar. The path is
 walled and units block each other.
 
 | Monster | What to expect |
@@ -173,7 +176,7 @@ walled and units block each other.
 | 1. Devil | The basic one |
 | 2. Hound | On four legs. Quick, and comes in packs |
 | 3. Skeleton | Sword and broken shield. Many of them |
-| 4. Tusker | On four legs. Plods along, then charges, with a double-strength first blow |
+| 4. Tusker | On four legs. Plods along, then charges for up to 3 seconds, with a double-strength blow at the end. Then it cannot charge again for 10 |
 | 5. Spider | Attacks from a distance |
 | 6. Wraith | Frail and fast |
 | 7. Beetle | Slow and hard to kill |
@@ -206,7 +209,7 @@ walled and units block each other.
  
   `poses.ts` moves them (walking, swinging, shooting, falling), `ground.ts` lays out the land and its places,
   `walls.ts` and `forest.ts` build on it, `lamps.ts` and `weather.ts` have the fires, mist and rain, `textures.ts` and
-  `materials.ts` make every surface in code (there are no picture files), and `effects.ts` has the sparks, flashes and stains.
+  `materials.ts` make every surface in code (there are no picture files), `effects.ts` has the sparks, flashes and stains, and `magic.ts` the fire, ice, lightning and mist of spells and shots.
   `crowd.ts` draws all monsters of a kind in one go, `field.ts` works out the lamplight and `floor.ts` paints the ground, both once at loading,
   and `toon.ts` is the cartoon look of phones and slow computers.
   `QUALITY` in `render.ts` lists the steps taken when a computer can't keep up, and `pace.ts` chooses among them. The lettering is Cinzel and Alegreya Sans,

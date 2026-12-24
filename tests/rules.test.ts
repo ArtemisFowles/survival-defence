@@ -9,6 +9,7 @@ import { guardStats, heroStats, monsterStats } from '../src/rules/stats';
 import { HEROES, MONSTERS, type HeroTypeId, type MonsterTypeId } from '../src/data/units';
 import { extraHealth, WAVE_TIMING, WAVES, type Wave } from '../src/data/waves';
 import { abilityIn, burnAround, whyNotCast } from '../src/rules/abilities';
+import { gainExperience, hurtMonster, provoke } from '../src/rules/combat';
 import { distance } from '../src/rules/geometry';
 import { fits, lanePoint } from '../src/rules/terrain';
 import { activeOnHit, fullPrice, partsOf, priceFor, shopNear, stockOf, whyNotBuy } from '../src/rules/items';
@@ -28,6 +29,8 @@ const H = heroStats({ type: 'bulwark', level: 1, items: [] });
 const H2 = heroStats({ type: 'bulwark', level: 2, items: [] });
 const ARCHER = heroStats({ type: 'longshot', level: 1, items: [] });
 const M = MONSTERS.standard;
+/** What gets through the armour that close fighters have by themselves. */
+const GETS_BY = 100 / 120;
 const GUARD = SUMMONS.guard;
 /** What an ability's numbers come to for a hero at level 1. */
 const powered = (hero: typeof H, amount: number) => Math.round(amount * (1 + hero.abilityPower));
@@ -250,7 +253,7 @@ describe('damage', () => {
     const hero = placeHero(world, 600, 350);
     addMonster(world, 640, 350).health = 9999;
     run(world, M.secondsPerAttack * 2);
-    expect(hero.health).toBe(H.health - 2 * M.damage);
+    expect(hero.health).toBeCloseTo(H.health - 2 * M.damage * GETS_BY);
   });
 
   it('cannot be sped up by repeating the attack command', () => {
@@ -344,6 +347,52 @@ describe('monsters', () => {
     const hero = placeHero(world, 600, 40);
     return { hero, monster };
   }
+
+  /** Two heroes, and a monster fixed on the first, who can be neither hurt nor caught. */
+  function shared() {
+    const world = createWorld(1, GROUND, undefined, ['bulwark', 'longshot']);
+    world.nextWaveIn = Infinity;
+    const [tank, other] = world.heroes as [Hero, Hero];
+    for (const hero of world.heroes) Object.assign(hero, { health: 1e6, cooldown: 1e6 });
+    const put = (hero: Hero, x: number, y: number) => Object.assign(hero, { x, y, order: { type: 'idle', post: { x, y } } });
+    const monster = addMonster(world, 700, 350);
+    monster.health = 1e6;
+    monster.mood = { type: 'chase', targetId: tank.id, lostFor: 0 };
+    const target = () => (monster.mood.type === 'chase' ? monster.mood.targetId : null);
+    return { world, tank, other, monster, put, target };
+  }
+
+  it('stay on a hero who is in range, however close another comes', () => {
+    const { world, tank, other, put, target } = shared();
+    put(tank, 820, 350);
+    put(other, 700, 390);
+    for (let i = 0; i < toTicks(8); i++) {
+      step(world);
+      expect(target()).toBe(tank.id);
+    }
+  });
+
+  it('go for the closest hero in range once theirs has been away for 3 seconds', () => {
+    const { world, tank, other, monster, put, target } = shared();
+    put(tank, 600, 40);
+    put(other, 760, 350);
+    for (let i = 1; i < toTicks(3); i++) {
+      Object.assign(monster, { x: 700, y: 350 });
+      step(world);
+      expect(target()).toBe(tank.id);
+    }
+    step(world);
+    expect(target()).toBe(other.id);
+  });
+
+  it('turn on whoever hurts them from afar, but only once their hero has been away', () => {
+    const { tank, other, monster, target } = shared();
+    provoke(monster, other);
+    expect(target()).toBe(tank.id);
+    monster.mood = { type: 'chase', targetId: tank.id, lostFor: 0, awayFor: toTicks(3) };
+    provoke(monster, other);
+    expect(target()).toBe(other.id);
+  });
 
   it('give up after 30 seconds out of range and carry on from where they are', () => {
     const world = quietWorld();
@@ -614,19 +663,35 @@ describe('winning and losing', () => {
     expect(world).toMatchObject({ lives: 0, status: 'lost' });
   });
 
-  it('waits for a boss to walk the whole way, but not once it is dead', () => {
+  it('waits no longer for a boss than for any other wave, and less once it is dead', () => {
     const world = createWorld(1);
     world.wave = 9;
     world.nextWaveIn = 1;
     step(world);
     expect(world.wave).toBe(10);
-    const speed = monsterStats(world.monsters[0]!).speed;
-    const path = LEVEL.routes[1]!;
-    const long = path.slice(1).reduce((sum, p, i) => sum + distance(p, path[i]!), 0);
-    expect(world.nextWaveIn / 30).toBeGreaterThan(long / speed - 5);
+    expect(world.nextWaveIn / 30).toBeCloseTo(50, 0);
     world.monsters = [];
     step(world);
     expect(world.nextWaveIn / 30).toBeCloseTo(WAVE_TIMING.breakSeconds, 0);
+  });
+
+  it('a boss leaves something fitting for everyone with room for it', () => {
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 30; seed++) {
+      const world = createWorld(seed, GROUND, undefined, ['bulwark', 'frostweaver', 'longshot']);
+      const [close, caster, full] = world.heroes as [Hero, Hero, Hero];
+      full.items = full.items.map(() => ({ id: 'oxBelt' as const, count: 1 }));
+      const boss = addMonster(world, 640, 350);
+      boss.type = 'overlord';
+      const events: GameEvent[] = [];
+      hurtMonster(world, close, boss, 1e9, events);
+      expect(events.filter((e) => e.type === 'spoils')).toHaveLength(2);
+      expect(['ironBlade', 'quickGloves', 'oxBelt', 'ringMail']).toContain(close.items[0]!.id);
+      expect(['glassCharm', 'moonDew', 'hourglass']).toContain(caster.items[0]!.id);
+      expect(full.items.every((held) => held!.id === 'oxBelt')).toBe(true);
+      seen.add(close.items[0]!.id);
+    }
+    expect(seen.size).toBe(4);
   });
 
   it('a boss costs many lives, and the last one the game', () => {
@@ -820,12 +885,12 @@ describe('abilities', () => {
     step(world, [cast(E)]);
     expect(hero.health).toBe(H.health);
     const { amount, ofHealth } = ABILITIES.guard.shield;
-    expect(hero.shield).toBe(Math.round(amount[0]! * (1 + H.abilityPower) + ofHealth[0]! * H.health) - M.damage);
+    expect(hero.shield).toBeCloseTo(Math.round(amount[0]! * (1 + H.abilityPower) + ofHealth[0]! * H.health) - M.damage * GETS_BY);
     run(world, ABILITIES.guard.shield.seconds);
     expect(hero.shield).toBe(0);
     expect(hero.health).toBe(H.health);
     run(world, M.secondsPerAttack);
-    expect(hero.health).toBe(H.health - M.damage);
+    expect(hero.health).toBeCloseTo(H.health - M.damage * GETS_BY);
   });
 
   it('Quake rolls out ahead, and leaves alone what is behind, beside or too far off', () => {
@@ -1818,7 +1883,7 @@ describe('the six heroes with passives', () => {
     expect(far.health).toBe(9999);
     const monster = Object.assign(addMonster(world, 636, 350), { health: 9999, strength: 10 });
     while (hero.health === base.health) step(world);
-    expect(hero.health).toBeCloseTo(base.health - M.damage * 10 * 0.77);
+    expect(hero.health).toBeCloseTo(base.health - M.damage * 10 * 0.77 * GETS_BY);
     expect(monster.health).toBeGreaterThan(9900);
     placeHero(world, 600, 590);
     const beyond = still(world, 600, 470);
@@ -2035,7 +2100,7 @@ describe('the newer monsters', () => {
     expect(world.spits).toHaveLength(1);
     expect(hero.health).toBe(H.health);
     run(world, 0.6);
-    expect(hero.health).toBe(H.health - Math.round(MONSTERS.spitter.damage));
+    expect(hero.health).toBeCloseTo(H.health - Math.round(MONSTERS.spitter.damage) * GETS_BY);
     expect(world.spits).toHaveLength(0);
   });
 
@@ -2048,9 +2113,32 @@ describe('the newer monsters', () => {
     run(world, 0.5);
     expect(780 - tusker.x).toBeGreaterThan(MONSTERS.tusker.speed);
     run(world, 0.7);
-    expect(hero.health).toBe(H.health - MONSTERS.tusker.damage * MONSTERS.tusker.charge.damage);
+    expect(hero.health).toBeCloseTo(H.health - MONSTERS.tusker.damage * MONSTERS.tusker.charge.damage * GETS_BY);
     run(world, MONSTERS.tusker.secondsPerAttack);
-    expect(hero.health).toBe(H.health - MONSTERS.tusker.damage * (MONSTERS.tusker.charge.damage + 1));
+    expect(hero.health).toBeCloseTo(H.health - MONSTERS.tusker.damage * (MONSTERS.tusker.charge.damage + 1) * GETS_BY);
+  });
+
+  it('a tusker that catches nobody tires, and rests for 10 seconds before it charges again', () => {
+    const world = quietWorld();
+    const hero = placeHero(world, 600, 350);
+    Object.assign(hero, { cooldown: 9999, health: 1e6 });
+    const tusker = add(world, 'tusker', 780, 350);
+    const { speed, charge } = MONSTERS.tusker;
+    const fast = () => monsterStats(tusker).speed === speed * charge.speed;
+    /** Runs on with the tusker held at a distance, and tells for how many ticks it was fast. */
+    const kept = (seconds: number) => {
+      let ticks = 0;
+      for (let i = 0; i < toTicks(seconds); i++) {
+        Object.assign(tusker, { x: 780, y: 350 });
+        step(world);
+        if (fast()) ticks++;
+      }
+      return ticks;
+    };
+    expect(kept(charge.seconds + charge.restSeconds - 0.5) / 30).toBeCloseTo(charge.seconds, 0);
+    expect(fast()).toBe(false);
+    kept(1);
+    expect(fast()).toBe(true);
   });
 
   it('even a golem fits round every bend to the goal', () => {
@@ -2195,12 +2283,13 @@ describe('armour and thorns', () => {
       const hero = placeHero(world, 600, 350);
       hero.items[0] = { id: 'mailOfSpikes', count: 1 };
       const { armour, thorns, abilityPower, health } = heroStats(hero);
-      expect(armour).toBe(120);
+      expect(armour).toBe(140); // 20 of it his own, as he fights close up.
+      expect(ARCHER.armour).toBe(0);
       Object.assign(hero, { health, cooldown: 1e6 });
       const monster = Object.assign(addMonster(world, 640, 350), { type, strength: 10, health: 9999 });
       const hurt: number[] = [];
       while (hurt.length === 0) for (const e of step(world)) if (e.type === 'hurt' && e.targetId === hero.id) hurt.push(e.damage);
-      expect(hurt).toEqual([Math.round((MONSTERS[type].damage * 10 * 100) / 220)]);
+      expect(hurt).toEqual([Math.round((MONSTERS[type].damage * 10 * 100) / 240)]);
       expect(monster.health).toBe(9999 - Math.round(thorns * (1 + abilityPower)));
     }
   });
@@ -2334,6 +2423,21 @@ describe('on-hit effects and cooldowns', () => {
     expect(before - target.health).toBe(heroStats(hero).damage * 2);
     hero.items.fill(null);
     expect(run(world, 5).some((e) => e.type === 'critical')).toBe(false);
+  });
+});
+
+describe('a new level', () => {
+  it('fills health, but gives back only half of full mana', () => {
+    const world = quietWorld();
+    const hero = world.heroes[0]!;
+    Object.assign(hero, { health: 1, mana: 0 });
+    gainExperience(hero, experienceForNextLevel(1), []);
+    const { health, mana } = heroStats(hero);
+    expect(hero.health).toBe(health);
+    expect(hero.mana).toBeCloseTo(mana / 2);
+    gainExperience(hero, experienceForNextLevel(2), []);
+    gainExperience(hero, experienceForNextLevel(3), []);
+    expect(hero.mana).toBe(heroStats(hero).mana);
   });
 });
 

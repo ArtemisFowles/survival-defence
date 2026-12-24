@@ -8,8 +8,6 @@ import {
   MeshStandardMaterial,
   PlaneGeometry,
   Quaternion,
-  CircleGeometry,
-  ConeGeometry,
   CylinderGeometry,
   DoubleSide,
   Group,
@@ -19,9 +17,12 @@ import {
   Vector3,
   type Material,
   type Texture,
+  Euler,
+  TorusGeometry,
 } from 'three';
 import type { Point } from '../../data/level';
 import type { Lamps } from './lamps';
+import { Crystals, now, Puffs, Ribbons, shaftMaterial, sweepMaterial, sweepShape, wakeMaterial, waveMaterial, type Passing, type PuffKind, type WaveKind } from './magic';
 import { scatter } from './scatter';
 import { blood, crater, halo } from './textures';
 
@@ -51,15 +52,13 @@ const flat = (g: BufferGeometry) => g.rotateX(-Math.PI / 2);
 const SHEET = flat(new PlaneGeometry(2, 2));
 /** The halo's bright line lies this far out in its picture. */
 export const HALO_LINE = 0.9;
-const DISC = flat(new CircleGeometry(1, 48));
-const COLUMN = new CylinderGeometry(1, 1, 1, 28, 1, true);
+const COLUMN = new CylinderGeometry(1, 1.15, 1, 28, 1, true);
 const SPARK = new IcosahedronGeometry(1, 0);
-const BUBBLE = new IcosahedronGeometry(1, 3);
-const ROD = new CylinderGeometry(1, 1, 1, 5).rotateZ(Math.PI / 2);
-const SPIKE = new ConeGeometry(1, 1, 5).translate(0, 0.5, 0);
 const SLAB = new IcosahedronGeometry(0.62, 0).scale(1, 1, 0.8);
-const SLASH = sweep(0.13);
-const THREAD = sweep(0.028);
+const SLASH = sweepShape(0.42);
+const THREAD = sweepShape(0.16);
+const LINK = new TorusGeometry(2.3, 0.75, 5, 10).scale(1.45, 1, 1);
+const UP = new Vector3(0, 1, 0);
 
 /** Part of a ring, `degrees` wide and facing along x, with a crest that fades out on its inner side. */
 function crest(degrees: number): BufferGeometry {
@@ -90,27 +89,22 @@ function crest(degrees: number): BufferGeometry {
 }
 const CRESTS = new Map<number, BufferGeometry>();
 
-/** The track of a blade: broad and bright at its head, thinning to nothing behind. */
-function sweep(broad: number): BufferGeometry {
-  const parts = 28;
-  const at: number[] = [];
-  const colours: number[] = [];
-  const corner = (i: number, outer: boolean) => {
-    const t = i / parts;
-    const angle = -1.25 + t * 2.5;
-    const thick = broad * Math.sin(Math.PI * Math.min(1, t * 0.56 + 0.02));
-    const r = outer ? 1 : 1 - thick;
-    at.push(Math.cos(angle) * r, 0, -Math.sin(angle) * r);
-    colours.push(1, outer ? 0.9 : 0.55, outer ? 0.7 : 0.2, (outer ? 1 : 0.1) * t ** 1.6);
-  };
-  for (let i = 0; i < parts; i++) {
-    corner(i, true); corner(i + 1, true); corner(i + 1, false);
-    corner(i, true); corner(i + 1, false); corner(i, false);
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
-  g.setAttribute('color', new BufferAttribute(new Float32Array(colours), 4));
-  return g;
+/** How a cloud comes about. */
+interface Cloud {
+  count: number;
+  spread?: number;
+  out?: number;
+  up?: number;
+  way?: Point;
+  /** How big each is at first, and how many times as big at the end. */
+  size?: number;
+  grow?: number;
+  life?: number;
+  strength?: number;
+  lift?: number;
+  delay?: number;
+  /** Seconds over which they go on appearing. */
+  over?: number;
 }
 
 interface Bit {
@@ -171,7 +165,7 @@ class Bits {
       const size = bit.age < bit.life ? bit.size * (this.streaks ? left : Math.min(1, left * 3)) : 0;
       const fast = bit.move.length();
       this.turn.setFromUnitVectors(AHEAD, fast > 0.1 ? bit.move.clone().divideScalar(fast) : AHEAD);
-      this.scale.set(this.streaks ? size * (1.5 + fast / 14) : size, size, size);
+      this.scale.set(this.streaks ? size * (1.4 + fast / 24) : size, size, size);
       this.mesh.setMatrixAt(i, this.place.compose(bit.at, this.turn, this.scale));
       if (bit.age >= bit.life) this.bits[i] = null;
     });
@@ -181,6 +175,7 @@ class Bits {
   }
 }
 const WHITE = new Color('#ffffff');
+const IRON = new MeshStandardMaterial({ color: '#8b939b', roughness: 0.38, metalness: 0.75 });
 
 /** Marks left on the ground for a while. */
 const STAINS = {
@@ -195,16 +190,22 @@ export class Effects {
   private readonly pictures: Record<keyof typeof STAINS, Texture> = { blood: blood(), crater: crater() };
   private readonly embers = new Bits(SPARK, new MeshBasicMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending }), 420, true);
   private readonly debris = new Bits(SPARK, new MeshStandardMaterial({ roughness: 0.6 }), 260, false);
+  private readonly puffs = new Puffs(1500);
+  private readonly ribbons = new Ribbons(9000);
+  private readonly crystals = new Crystals(420);
   /** Fewer marks left behind, and those plainer. */
   simple = false;
+  /** Whether something may grow out of the ground at a place, and not out of a wall or the forest. */
+  isOpen: (at: Point) => boolean = () => true;
   private stains = 0;
   private seed = 0;
 
   constructor(private readonly lamps: Lamps) {
-    this.group.add(this.embers.mesh, this.debris.mesh);
+    this.group.add(this.embers.mesh, this.debris.mesh, this.crystals.mesh, this.puffs.mesh, this.ribbons.mesh);
   }
 
   clear(): void {
+    for (const pool of [this.puffs, this.ribbons, this.crystals]) pool.clear();
     this.embers.clear();
     this.debris.clear();
     this.stains = 0;
@@ -213,6 +214,8 @@ export class Effects {
   }
 
   update(dt: number): void {
+    now.value += dt;
+    for (const pool of [this.puffs, this.ribbons, this.crystals]) pool.update();
     this.embers.update(dt);
     this.debris.update(dt);
     this.list = this.list.filter((effect) => {
@@ -256,7 +259,43 @@ export class Effects {
       mesh.add(part);
       return { part, material };
     };
-    return { effect, piece };
+    /** The same with a surface of its own, told how far along it is. */
+    const surface = (shape: BufferGeometry, material: Passing) => {
+      const part = new Mesh(shape, material);
+      part.renderOrder = 5;
+      mesh.add(part);
+      return { part, material };
+    };
+    return { effect, piece, surface };
+  }
+
+  /**
+   * Soft things in the air: flames, smoke, mist, sparks of light, leaves or drops. They start within `spread` of a place, and are
+   * thrown `out` to all sides, `up`, and along `way`.
+   */
+  cloud(kind: PuffKind, at: Spot, colour: string, how: Cloud): void {
+    const { count, spread = 0, out = 0, up = 0, way, size = 12, grow = 2, life = 0.7, strength = 1, lift = 0, delay = 0, over = 0 } = how;
+    const shade = new Color(colour);
+    const many = this.simple ? Math.ceil(count * 0.55) : count;
+    for (let i = 0; i < many; i++) {
+      const n = this.seed++ * 1.61;
+      const angle = scatter(n) * Math.PI * 2;
+      const away = spread * Math.sqrt(scatter(n + 0.11));
+      const speed = out * (0.4 + scatter(n + 0.23) * 0.9);
+      const wide = size * (0.7 + scatter(n + 0.37) * 0.6);
+      this.puffs.add({
+        kind,
+        at: new Vector3(at.x + Math.cos(angle) * away, at.height + (scatter(n + 0.41) - 0.3) * size * 0.6, at.y + Math.sin(angle) * away),
+        move: new Vector3(Math.cos(angle) * speed + (way?.x ?? 0), up * (0.5 + scatter(n + 0.53)), Math.sin(angle) * speed + (way?.y ?? 0)),
+        life: life * (0.65 + scatter(n + 0.67) * 0.7),
+        from: wide,
+        to: wide * grow,
+        colour: shade,
+        strength,
+        lift,
+        delay: delay + over * (i / many),
+      });
+    }
   }
 
   /** A ring closing in on a chosen place. */
@@ -271,34 +310,34 @@ export class Effects {
     };
   }
 
-  /** A wave spreading over an area. */
-  wave(at: Point, colour: string, radius: number, delay = 0): void {
-    const { effect, piece } = this.add(at, 0.5, delay);
-    if (delay === 0) this.lamps.flash(at, 45, colour, Math.min(1.6, radius / 90), 0.5);
-    const ring = piece(SHEET, colour, true, this.halo);
-    const disc = piece(DISC, colour, true);
-    ring.part.position.y = 3;
-    disc.part.position.y = 2;
-    effect.update = (t) => {
-      const size = radius * (0.35 + 0.65 * Math.sqrt(t));
-      ring.part.scale.set(size / HALO_LINE, 1, size / HALO_LINE);
-      disc.part.scale.set(size, 1, size);
-      ring.material.opacity = 1 - t;
-      disc.material.opacity = (1 - t) * 0.1;
-    };
+  /** A wave spreading over an area, of force, rime, dust, fire or water. */
+  wave(at: Point, colour: string, radius: number, delay = 0, kind: WaveKind = 'power'): void {
+    const { effect, surface } = this.add(at, kind === 'frost' ? 2.6 : kind === 'water' ? 0.9 : 0.62, delay);
+    if (delay === 0) this.lamps.flash(at, 45, colour, Math.min(1.3, radius / 100), 0.5);
+    const { part, material } = surface(SHEET, waveMaterial(colour, kind, scatter(this.seed++)));
+    part.position.y = 2 + (this.seed % 7) * 0.12;
+    part.scale.set(radius * 1.05, 1, radius * 1.05);
+    effect.update = (t) => (material.uniforms.t.value = t);
+    const low = { ...at, height: 6 };
+    const count = Math.min(26, Math.ceil(radius / 7));
+    if (kind === 'frost') this.cloud('mist', low, '#a9d4ea', { count, spread: radius * 0.8, out: radius * 0.4, up: 8, size: 17, life: 1.3, strength: 0.5, delay });
+    if (kind === 'dust') this.cloud('smoke', low, '#4d443a', { count, spread: radius * 0.35, out: radius * 2, up: 22, size: 13, grow: 2.4, life: 0.9, strength: 0.55, delay });
+    if (kind === 'fire') this.cloud('flame', low, '#ff8a34', { count, spread: radius * 0.4, out: radius * 1.7, up: 34, size: 13, life: 0.55, strength: 0.8, delay });
+    if (kind === 'water') this.cloud('mist', low, '#7fb4ba', { count, spread: radius * 0.7, out: radius * 0.5, up: 40, size: 9, life: 0.7, strength: 0.55, delay });
   }
 
-  /** A column of light. */
+  /** Light streaming upwards, with motes rising in it. */
   column(at: Point, colour: string, radius: number, height = 110): void {
-    const { effect, piece } = this.add(at, 0.8);
-    this.lamps.flash(at, 60, colour, 1.2, 0.8);
-    const { part, material } = piece(COLUMN, colour, true);
+    const { effect, surface } = this.add(at, 0.95);
+    this.lamps.flash(at, 60, colour, 0.9, 0.8);
+    const { part, material } = surface(COLUMN, shaftMaterial(colour, scatter(this.seed++)));
     part.position.y = height / 2;
     effect.update = (t) => {
-      const size = radius * (1 - t * 0.5);
+      const size = radius * (0.8 + t * 0.35);
       part.scale.set(size, height, size);
-      material.opacity = 0.22 * (1 - t);
+      material.uniforms.t.value = t;
     };
+    this.cloud('glow', { ...at, height: 6 }, colour, { count: Math.min(26, 8 + radius / 4), spread: radius, up: height * 1.1, size: 2.4, grow: 0.5, life: 0.9, over: 0.3 });
   }
 
   /** Bits thrown up and falling back: glowing sparks if the colour is a bright one, else rubble. */
@@ -365,102 +404,104 @@ export class Effects {
     this.list.push(effect);
   }
 
-  /** A ball of fire. */
+  /** A ball of fire, rolling up into smoke. */
   blast(at: Point, radius: number): void {
-    const { effect, piece } = this.add(at, 0.35);
     this.lamps.flash(at, 40, '#ff8a3c', 1.1, 0.45);
     this.stain('crater', at, radius * 0.9);
-    const outer = piece(BUBBLE, '#ff7a2c', true);
-    const inner = piece(BUBBLE, '#ffd98a', true);
-    effect.update = (t) => {
-      const size = radius * (0.3 + 0.55 * Math.sqrt(t));
-      outer.part.scale.set(size, size * 0.7, size);
-      inner.part.scale.set(size * 0.7, size * 0.6, size * 0.7);
-      outer.material.opacity = (1 - t) ** 1.5 * 0.2;
-      inner.material.opacity = (1 - t) ** 2 * 0.3;
-    };
+    this.wave(at, '#ff8a3c', radius, 0, 'fire');
+    const middle = { ...at, height: 16 };
+    const count = Math.min(30, 9 + radius / 6);
+    this.cloud('smoke', middle, '#1d1a19', { count: count * 0.6, spread: radius * 0.3, out: radius * 0.8, up: 60, size: radius * 0.22, grow: 2.2, life: 1.3, strength: 0.7, lift: 16, delay: 0.08 });
+    this.cloud('flame', middle, '#ff8a30', { count, spread: radius * 0.2, out: radius * 1.7, up: 80, size: radius * 0.24, grow: 1.7, life: 0.6 });
+    this.burst(at, '#ffb35c', 10, 90);
   }
 
-  /** The track of a blade across the front of a figure. */
-  slash(at: Point, facing: number, reach: number, height: number, whole = false): void {
-    const { effect, piece } = this.add(at, whole ? 0.42 : 0.24);
+  /** The air torn by a blade across the front of a figure, or all round it. */
+  slash(at: Point, facing: number, reach: number, height: number, whole = false, colour = '#ffc58a'): void {
+    const { effect, surface } = this.add(at, whole ? 0.46 : 0.27);
     const parts = (whole ? [0, 1, 2] : [0]).flatMap((i) => [
-      // The cut, and fine threads of light trailing inside and outside it.
-      { i, out: 1, faint: 1, lag: 0 },
-      { i, out: 1.1, faint: 0.45, lag: 0.16 },
-      { i, out: 0.86, faint: 0.5, lag: 0.28 },
-    ]).map(({ i, out, faint, lag }) => {
-      const { part, material } = piece(out === 1 ? SLASH : THREAD, '#ffa63e', true);
-      material.vertexColors = true;
+      // The cut, and a thinner wisp trailing outside it.
+      { i, shape: SLASH, out: 1, faint: 0.85, lag: 0 },
+      { i, shape: THREAD, out: 1.09, faint: 0.4, lag: 0.2 },
+    ]).map(({ i, shape, out, faint, lag }) => {
+      const { part, material } = surface(shape, sweepMaterial(colour, scatter(this.seed++), faint));
       // Tilted, so it reads as a cut and not a ring.
       part.rotation.order = 'YXZ';
-      part.rotation.x = whole ? 0.06 : 0.3;
-      return { part, material, turn: (i * Math.PI * 2) / 3 + lag, out, faint };
+      part.rotation.x = whole ? 0.06 + i * 0.05 : 0.3;
+      return { part, material, turn: (i * Math.PI * 2) / 3 + lag, out };
     });
     effect.update = (t) => {
       const swept = 1 - (1 - t) ** 3;
-      for (const { part, material, turn, out, faint } of parts) {
+      for (const { part, material, turn, out } of parts) {
         part.position.y = height;
         part.rotation.y = -facing + turn + (whole ? swept * 5 : -1.5 + swept * 1.9);
         part.scale.set(reach * out, 1, reach * out);
-        material.opacity = faint * (1 - t) ** 1.4;
+        material.uniforms.t.value = t;
       }
     };
   }
 
-  /** A glowing line between two places in the air, bent out of true by `wild`. */
-  beam(from: Spot, to: Spot, colour: string, { wild = 0, thick = 2, life = 0.22, delay = 0 } = {}): void {
-    const { effect, piece } = this.add({ x: 0, y: 0 }, life, delay);
-    const start = new Vector3(from.x, from.height, from.y);
-    const end = new Vector3(to.x, to.height, to.y);
-    const count = wild > 0 ? Math.max(3, Math.ceil(start.distanceTo(end) / 26)) : 1;
-    const seed = this.seed++ * 17;
-    if (life < 0.4) this.lamps.flash(to, 40, colour, 0.9, life);
-    const corners = Array.from({ length: count + 1 }, (_, i) => {
-      const corner = start.clone().lerp(end, i / count);
-      if (i === 0 || i === count) return corner;
-      const off = (n: number) => (scatter(seed + i * 5 + n) - 0.5) * 2 * wild;
-      return corner.add(new Vector3(off(0), off(1), off(2)));
-    });
-    for (let i = 0; i < count; i++) {
-      const [a, b] = [corners[i]!, corners[i + 1]!];
-      const way = b.clone().sub(a);
-      for (const [width, shade] of [[thick * 2.6, colour], [thick, '#ffffff']] as const) {
-        const { part } = piece(ROD, shade, true);
-        part.position.copy(a).lerp(b, 0.5);
-        part.scale.set(way.length(), width, width);
-        part.quaternion.setFromUnitVectors(AHEAD, way.clone().normalize());
-      }
-    }
+  /** Lightning between two places in the air, jagged and forked by `wild`. Without that, a streak that thins out behind. */
+  beam(from: Spot, to: Spot, colour: string, { wild = 0, thick = 2, life = 0.22, delay = 0, bend = 0 } = {}): void {
+    const seed = (this.seed++ * 17) % 997;
+    const [start, end] = [new Vector3(from.x, from.height, from.y), new Vector3(to.x, to.height, to.y)];
+    if (wild === 0) return this.ribbons.streak(start, end, new Color(colour), { thick, life, delay, seed, bend });
+    if (life < 0.4) this.lamps.flash(to, 40, colour, 0.7, life);
+    this.ribbons.bolt(start, end, new Color(colour), { wild, thick, life, delay, seed });
+    if (thick > 0.9) this.cloud('glow', to, colour, { count: 1, size: thick * 13, grow: 0.6, life: life * 0.9, strength: 0.7, delay });
+  }
+
+  /** An iron chain pulled tight between two places. */
+  chain(from: Spot, to: Spot, life: number): void {
+    const { effect } = this.add({ x: 0, y: 0 }, life);
+    const [start, end] = [new Vector3(from.x, from.height, from.y), new Vector3(to.x, to.height, to.y)];
+    const count = Math.max(2, Math.ceil(start.distanceTo(end) / 5.4));
+    const links = new InstancedMesh(LINK, IRON, count);
+    links.frustumCulled = false;
+    links.castShadow = true;
+    effect.mesh.add(links);
+    const way = new Quaternion().setFromUnitVectors(AHEAD, end.clone().sub(start).normalize());
+    const place = new Matrix4();
+    const quarter = new Quaternion().setFromAxisAngle(AHEAD, Math.PI / 2);
+    const size = new Vector3();
     effect.update = (t) => {
-      effect.materials.forEach((m, i) => (m.opacity = (1 - t) * (i % 2 ? 1 : 0.45)));
+      // It whips a little, and is gone from the far end first.
+      for (let i = 0; i < count; i++) {
+        const k = (i + 0.5) / count;
+        const at = start.clone().lerp(end, k);
+        at.y += Math.sin(k * 9 + t * 24) * 3 * (1 - t) * Math.sin(k * Math.PI);
+        const turn = i % 2 ? way.clone().multiply(quarter) : way;
+        links.setMatrixAt(i, place.compose(at, turn, size.setScalar(t > 0.6 && k > 1 - (t - 0.6) / 0.4 ? 0 : 1)));
+      }
+      links.instanceMatrix.needsUpdate = true;
     };
+    effect.ended = () => links.dispose();
   }
 
-  /** Spikes breaking out of the ground one after another along a strip. */
-  spikes(from: Point, to: Point, width: number, colours: string[], height: number): void {
+  /** Crystals of ice, or broken rock, breaking out of the ground one after another along a strip. */
+  spikes(from: Point, to: Point, width: number, colours: string[], height: number, stuff: 'ice' | 'rock' = 'ice', stands = 1.1): void {
     const length = Math.hypot(to.x - from.x, to.y - from.y);
-    const { effect, piece } = this.add(from, 0.9);
     const along = Math.atan2(to.y - from.y, to.x - from.x);
-    const count = Math.ceil(length / 13);
-    const parts = Array.from({ length: count }, (_, i) => {
-      const n = from.x + i * 11;
-      const { part, material } = piece(SPIKE, colours[i % colours.length]!, colours[i % colours.length] === '#ff9a4a');
-      const away = ((i + 0.7) / count) * length;
-      const aside = (scatter(n) - 0.5) * width * 0.85;
-      part.position.set(Math.cos(along) * away - Math.sin(along) * aside, 0, Math.sin(along) * away + Math.cos(along) * aside);
-      part.rotation.set((scatter(n + 1) - 0.5) * 0.9, 0, (scatter(n + 2) - 0.5) * 0.9);
-      return { part, material, start: (i / count) * 0.3, tall: height * (0.6 + scatter(n + 3) * 0.7) };
-    });
-    effect.update = (t) => {
-      for (const { part, material, start, tall } of parts) {
-        const age = t - start;
-        part.visible = age > 0;
-        const grown = Math.min(1, age / 0.08) * (1 - Math.max(0, (age - 0.4) / 0.3));
-        part.scale.set(tall * 0.2, Math.max(0.01, tall * grown), tall * 0.2);
-        material.opacity = Math.min(1, (1 - t) * 4);
-      }
-    };
+    const count = Math.ceil(length / (this.simple ? 17 : 11));
+    const lean = new Quaternion();
+    const shades = colours.map((c) => new Color(c));
+    for (let i = 0; i < count; i++) {
+      const n = this.seed++ * 2.3;
+      const away = ((i + 0.3 + scatter(n + 4) * 0.8) / count) * length;
+      const aside = (scatter(n) - 0.5) * width * 0.9;
+      const at = new Vector3(from.x + Math.cos(along) * away - Math.sin(along) * aside, -1, from.y + Math.sin(along) * away + Math.cos(along) * aside);
+      if (!this.isOpen({ x: at.x, y: at.z })) continue;
+      // Tallest along the middle, and leaning the way it came.
+      const tall = height * (0.45 + scatter(n + 3) * 0.75) * (1.15 - Math.abs(aside / width) * 0.9);
+      lean.setFromEuler(new Euler((scatter(n + 1) - 0.5) * 0.8 + Math.sin(along) * 0.3, 0, (scatter(n + 2) - 0.5) * 0.8 - Math.cos(along) * 0.3));
+      lean.multiply(new Quaternion().setFromAxisAngle(UP, scatter(n + 5) * 6));
+      const delay = (away / Math.max(length, 1)) * 0.22;
+      this.crystals.add(at, lean, tall * (0.15 + scatter(n + 6) * 0.07) + 1.2, tall, shades[i % shades.length]!, stuff, stands * (0.75 + scatter(n + 7) * 0.5), delay);
+      if (i % 2) continue;
+      const foot = { x: at.x, y: at.z, height: 5 };
+      if (stuff === 'ice') this.cloud('mist', foot, '#b5dcef', { count: 1, up: 14, size: 13, grow: 2.2, life: 0.9, strength: 0.5, delay });
+      else this.cloud('smoke', foot, '#4a4238', { count: 1, up: 20, size: 12, grow: 2.2, life: 0.8, strength: 0.5, delay });
+    }
   }
 
   /** Shockwaves rolling out one after another through a wedge of ground, heaving up the stones they pass. */
@@ -517,6 +558,7 @@ export class Effects {
         const angle = facing + side * half;
         const spot = { x: at.x + Math.cos(angle) * reach * i * 0.19, y: at.y + Math.sin(angle) * reach * i * 0.19 };
         this.burst(spot, '#5d5348', 6, 75, delay + i * 0.11, 4);
+        this.cloud('smoke', { ...spot, height: 6 }, '#4d443a', { count: 3, spread: 14 + i * 5, out: 40, up: 30, size: 15, grow: 2.3, life: 0.9, strength: 0.6, delay: delay + i * 0.11 });
         if (side === 0 || i > 2) this.stain('crater', spot, 22 + i * 9, 5);
       }
     }
@@ -524,7 +566,8 @@ export class Effects {
 
   /** A flurry of arrows loosed all at once, spreading out as they go. */
   flurry(arrow: BufferGeometry, trail: BufferGeometry, at: Spot, facing: number, degrees: number, reach: number): void {
-    const { effect, piece } = this.add(at, 0.62);
+    const { effect } = this.add(at, 0.62);
+    const air = wakeMaterial('#ffd9a8', 'air', 1);
     this.lamps.flash(at, 44, '#ffc27a', 1, 0.3);
     const wood = new MeshStandardMaterial({ vertexColors: true, emissive: '#6a4a22', roughness: 0.6 });
     effect.materials.push(wood);
@@ -534,10 +577,10 @@ export class Effects {
       const n = this.seed++ * 7;
       const angle = facing + ((i + 0.5) / count - 0.5) * 2 * half;
       const part = new Mesh(arrow, wood);
-      const { part: streak, material } = piece(trail, '#ffc78a', true);
+      const streak = new Mesh(trail, air);
+      streak.renderOrder = 5;
       part.rotation.set(0, -angle, 0, 'YZX');
-      streak.removeFromParent();
-      streak.scale.set(1.1, 1, 0.9);
+      streak.scale.set(1.2, 1, 1.1);
       part.add(streak);
       part.scale.setScalar(1.25);
       effect.mesh.add(part);
@@ -545,32 +588,23 @@ export class Effects {
       const end = { x: at.x + Math.cos(angle) * far, y: at.y + Math.sin(angle) * far };
       const start = scatter(n + 0.3) * 0.22;
       this.burst(end, i % 3 ? '#5d5348' : '#ffb35c', 3, 38, 0.62 * (start + 0.5), 3);
-      return { part, material, angle, far, start, high: 8 + scatter(n + 0.6) * 22 };
+      return { part, streak, angle, far, start, high: 8 + scatter(n + 0.6) * 22 };
     });
     effect.update = (t) => {
-      for (const { part, material, angle, far, start, high } of shots) {
+      for (const { part, streak, angle, far, start, high } of shots) {
         const gone = Math.min(1, Math.max(0, (t - start) / 0.5));
         part.visible = t > start;
         part.position.set(Math.cos(angle) * far * gone, at.height * (1 - gone) + Math.sin(gone * Math.PI) * high + 3, Math.sin(angle) * far * gone);
         part.rotation.z = Math.atan2(Math.cos(gone * Math.PI) * Math.PI * high - at.height, far);
         // Stays stuck in the ground for a moment.
-        material.opacity = gone < 1 ? 0.4 : 0;
+        streak.visible = gone < 1;
         if (gone === 1) part.rotation.z = -0.5;
       }
     };
   }
 
-  /** Dark puffs rising and thinning. */
+  /** Dark smoke rolling up and thinning. */
   smoke(at: Point, colour: string): void {
-    const { effect, piece } = this.add(at, 0.7);
-    const puffs = Array.from({ length: 9 }, (_, i) => ({ ...piece(BUBBLE, colour), angle: (i * Math.PI * 2) / 9, height: 8 + scatter(i) * 44 }));
-    effect.update = (t) => {
-      for (const { part, material, angle, height } of puffs) {
-        const away = 8 + t * 26;
-        part.position.set(Math.cos(angle) * away, height + t * 14, Math.sin(angle) * away);
-        part.scale.setScalar(9 + t * 9);
-        material.opacity = (1 - t) * 0.5;
-      }
-    };
+    this.cloud('smoke', { ...at, height: 18 }, colour, { count: 15, spread: 12, out: 38, up: 48, size: 13, grow: 2.2, life: 0.9, strength: 0.85, lift: 8 });
   }
 }

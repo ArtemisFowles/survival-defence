@@ -5,7 +5,7 @@ import { CRITICAL_DAMAGE, type OnHit } from '../data/items';
 import { TOGETHER } from '../data/waves';
 import type { Point } from '../data/level';
 import { distance, pointAlong } from './geometry';
-import { activeOnHit, itemOf } from './items';
+import { activeOnHit, itemOf, leaveSpoils } from './items';
 import { walkTowards } from './movement';
 import { nextRandom } from './random';
 import { guardStats, heroStats, monsterStats } from './stats';
@@ -91,11 +91,16 @@ export function foes(world: World): Foe[] {
   ];
 }
 
+export function endCharge(monster: Monster): void {
+  monster.chargingFor = 0;
+  monster.restFor = toTicks(MONSTERS[monster.type as 'tusker'].charge.restSeconds);
+}
+
 export function monsterFights(world: World, monster: Monster, foe: Foe, events: GameEvent[]): void {
   const stats = monsterStats(monster);
   const theirs = foe.isHero ? heroStats(foe.unit) : guardStats(foe.unit);
   if (!readyToStrike(world, monster, stats, foe.unit, theirs, events)) return;
-  if (monster.mood.type === 'chase') monster.mood.struck = true;
+  if (monster.chargingFor) endCharge(monster);
   if (stats.spitSpeed) {
     const { id: monsterId, x, y } = monster;
     const { damage, spitSpeed: speed } = stats;
@@ -261,17 +266,24 @@ export function hurtMonster(
   const { mana, manaPerKill } = heroStats(hero);
   if (hero.respawnIn === 0) hero.mana = Math.min(mana, hero.mana + manaPerKill);
   for (const one of world.heroes) gainExperience(one, type.experience * share, events);
+  if (type.boss) leaveSpoils(world, events);
   return damage;
 }
 
+/** How often, in ticks, a monster whose hero has gone out of range looks for someone nearer. */
+export const LOOKS_AGAIN = toTicks(3);
+
 /**
  * Sets a monster on someone, however far away. One already chasing somebody else
- * only changes its mind if told to.
+ * only changes its mind if told to, or if that somebody has been out of range for a while.
  */
 export function provoke(monster: Monster, by: Hero | Guard, evenIfBusy = false): void {
   if (by.health <= 0) return;
   const { mood } = monster;
-  if (mood.type === 'chase' && mood.targetId !== by.id && !evenIfBusy) return;
+  if (mood.type === 'chase') {
+    if (mood.targetId === by.id) return void (mood.lostFor = 0);
+    if (!evenIfBusy && (mood.awayFor ?? 0) < LOOKS_AGAIN) return;
+  }
   monster.mood = { type: 'chase', targetId: by.id, lostFor: 0 };
 }
 
@@ -296,18 +308,25 @@ function hurtHero(world: World, hero: Hero, damage: number, events: GameEvent[])
   events.push({ type: 'heroDied', heroId: hero.id, x: hero.x, y: hero.y });
 }
 
+/** Share of full mana that a new level gives back. Health is filled. */
+export const LEVEL_UP_MANA = 0.5;
+
 export function gainExperience(hero: Hero, amount: number, events: GameEvent[]): void {
   hero.experience += amount;
   while (hero.experience >= experienceForNextLevel(hero.level)) {
     hero.experience -= experienceForNextLevel(hero.level);
     hero.level++;
     hero.skillPoints++;
-    if (hero.respawnIn === 0) refill(hero);
+    if (hero.respawnIn === 0) {
+      const { health, mana, fury } = heroStats(hero);
+      hero.health = health;
+      if (!fury) hero.mana = Math.min(mana, hero.mana + mana * LEVEL_UP_MANA);
+    }
     events.push({ type: 'levelUp', heroId: hero.id, level: hero.level });
   }
 }
 
-/** Full health and mana, on a new level or on returning from death. Fury has to be earned. */
+/** Full health and mana, on returning from death. Fury has to be earned. */
 export function refill(hero: Hero): void {
   const { health, mana, fury } = heroStats(hero);
   hero.health = health;

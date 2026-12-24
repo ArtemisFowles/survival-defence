@@ -95,6 +95,116 @@ footer {
   text-align: center;
   pointer-events: none;
 }
+#news {
+  position: absolute;
+  top: 72px;
+  right: 0;
+  left: 0;
+  text-align: center;
+  pointer-events: none;
+}
+#news p {
+  margin: 0;
+  color: #ffd84a;
+  font: 600 32px/1.3 var(--title);
+  text-shadow: 0 0 3px #000, 0 2px 4px #000, 0 0 18px #000;
+  overflow-wrap: anywhere;
+  animation: told 5s forwards;
+}
+@keyframes told {
+  0% {
+    opacity: 0;
+    scale: 1.3;
+  }
+  5%,
+  80% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.touch #news {
+  top: 44px;
+}
+.touch #news p {
+  font-size: 22px;
+}
+#loading {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: min(24px, 3vh);
+  padding: 16px;
+  background: radial-gradient(circle at 50% 48%, #1c2733, #0b0f14 55%, #050608);
+  text-align: center;
+  transition: opacity 0.6s;
+}
+#loading.done {
+  opacity: 0;
+  pointer-events: none;
+}
+#loading[hidden] {
+  display: none;
+}
+#loading h1 {
+  margin: 0;
+  font: 600 min(44px, 9vh) / 1.1 var(--title);
+}
+#loading p {
+  margin: 0;
+  color: var(--dim);
+  font-size: 19px;
+}
+#loading svg {
+  width: min(300px, 56vh);
+  overflow: visible;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Turned by the browser itself, so it keeps going while the game is busy. */
+#loading .turning {
+  animation: turning 24s linear infinite;
+  will-change: transform;
+}
+@keyframes turning {
+  to {
+    transform: rotate(360deg);
+  }
+}
+#loading .star {
+  stroke: #45ff8a3a;
+  stroke-width: 1.5;
+}
+#loading .groove {
+  stroke: #46413a;
+  stroke-width: 2;
+}
+#loading .gone {
+  stroke: #ffa04a;
+  stroke-width: 5;
+  stroke-dasharray: 0 200;
+  filter: drop-shadow(0 0 6px #ff7a2a);
+  transition: stroke-dasharray 0.3s;
+}
+#loading .rune {
+  stroke: #4a453d;
+  stroke-width: 2;
+  transition: stroke 0.5s;
+}
+#loading .rune.lit {
+  stroke: #ffc27a;
+  filter: drop-shadow(0 0 5px #ff8a3a);
+}
+#loading .percent {
+  fill: var(--ink);
+  font: 600 32px var(--title);
+}
 #next {
   min-width: 150px;
   color: var(--gold);
@@ -1235,14 +1345,6 @@ main:has(#end:not([hidden])) ~ footer {
 .slot.working > button:first-child {
   box-shadow: 0 0 0 1px #000, 0 0 0 3px #b98cff, 0 0 12px #a35cff;
 }
-#ready {
-  margin: 0;
-  color: var(--dim);
-  text-align: center;
-}
-#ready[hidden] {
-  display: none;
-}
 /* The top bar must not reach the dev menu. */
 @media (max-width: 1200px) {
   #sound input {
@@ -1444,6 +1546,22 @@ main:has(#end:not([hidden])) ~ footer {
 #team .bar {
   height: 8px;
   margin-top: 4px;
+}
+#team .carried {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  margin-top: 6px;
+}
+#team .carried span {
+  aspect-ratio: 1;
+  background: var(--hollow);
+  box-shadow: 0 0 0 1px #050403;
+}
+#team .carried canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 #test.guest .open,
 #test.guest .body {
@@ -1744,6 +1862,10 @@ main:has(#end:not([hidden])) ~ footer {
   margin: 0;
   padding: 3px 7px 5px;
   font-size: 13px;
+}
+.touch #team .carried {
+  gap: 2px;
+  margin-top: 3px;
 }
 .touch #hint {
   bottom: calc(var(--foot) + 118px);
