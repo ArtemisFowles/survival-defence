@@ -191,6 +191,80 @@ export const ITEMS = {
   greatTomeOfAgility: { name: 'Great tome of agility', gold: 1600, tome: { agility: 25 } },
   greatTomeOfIntellect: { name: 'Great tome of intellect', gold: 1600, tome: { intellect: 25 } },
 
+  // --- The middle shop: a few of the basic combined items made about three times as strong ---
+  // Each is made from the plain one, so it needs no further slot and nothing is lost by selling.
+  warHammer: {
+    name: 'War hammer',
+    stock: 'middle',
+    gold: 1000,
+    parts: ['giantHammer'],
+    stats: { strength: 36, damage: 36 },
+  },
+  kestrelCloak: {
+    name: 'Kestrel cloak',
+    stock: 'middle',
+    gold: 1000,
+    parts: ['hawkCloak'],
+    stats: { agility: 42, attackSpeed: 0.6 },
+  },
+  runedRobe: {
+    name: 'Runed robe',
+    stock: 'middle',
+    gold: 1000,
+    parts: ['deepRobe'],
+    stats: { intellect: 46, health: 330, manaPerSecond: 5, abilityPower: 0.4 },
+  },
+  twinCleaver: {
+    name: 'Twin cleaver',
+    stock: 'middle',
+    gold: 1000,
+    parts: ['splitter'],
+    stats: { damage: 45, attackSpeed: 0.7 },
+  },
+  bloodletter: {
+    name: 'Bloodletter',
+    stock: 'middle',
+    gold: 1000,
+    parts: ['thirstingBlade'],
+    stats: { damage: 45, healthPerSecond: 5 },
+    onHit: { leech: 0.24 },
+  },
+  ironHeart: {
+    name: 'Iron heart',
+    stock: 'middle',
+    gold: 1000,
+    parts: ['stoneHeart'],
+    stats: { strength: 25, health: 380, healthPerSecond: 13 },
+  },
+  wardenShield: {
+    name: 'Warden shield',
+    stock: 'middle',
+    gold: 1000,
+    parts: ['towerShield'],
+    stats: { health: 450, armour: 80 },
+  },
+  barbedMail: {
+    name: 'Barbed mail',
+    stock: 'middle',
+    gold: 1000,
+    parts: ['thornMail'],
+    stats: { strength: 28, armour: 60, thorns: 38 },
+  },
+  seerBand: {
+    name: 'Seer band',
+    stock: 'middle',
+    gold: 1000,
+    parts: ['sageBand'],
+    stats: { intellect: 42, manaPerSecond: 5, cooldownReduction: 0.2 },
+  },
+  harvestAxe: {
+    name: 'Harvest axe',
+    stock: 'middle',
+    gold: 1000,
+    parts: ['reapingAxe'],
+    stats: { damage: 42, critChance: 0.15, cleave: 0.32 },
+  },
+
   // --- The grand shop: about ten times as strong as the basic shop, for twelve times the gold ---
   // Speed, armour, leech, slows and cooldowns cannot sensibly be ten times as strong, so
   // items with those have more of something else.

@@ -61,10 +61,12 @@ function slotFor(hero: Hero, id: ItemId): number {
   return hero.items.indexOf(null);
 }
 
+const GO: Record<Stock, string> = { basic: 'Go to the shop', middle: 'Go to the middle shop', grand: 'Go to the grand shop' };
+
 /** Why an item cannot be bought now, or null if it can. */
 export function whyNotBuy(world: World, hero: Hero, id: ItemId): string | null {
   if (!Object.hasOwn(ITEMS, id)) return 'No such item';
-  if (shopNear(world, hero)?.stock !== stockOf(id)) return stockOf(id) === 'grand' ? 'Go to the grand shop' : 'Go to the shop';
+  if (shopNear(world, hero)?.stock !== stockOf(id)) return GO[stockOf(id)];
   if (hero.gold < priceFor(hero, id)) return 'Not enough gold';
   if (!itemOf(id).tome && slotFor(hero, id) < 0) return 'No free slot';
   return null;

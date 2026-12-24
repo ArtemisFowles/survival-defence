@@ -133,6 +133,12 @@ death grows by a second with each level.
 
 Monsters gain extra health from wave 5 to 15, and grow stronger faster from wave 9 on. Attacks alone are not enough. Without buying items a hero is meant to lose at around wave 15 to 20.
 
+The **middle shop**, down the shorter path to the right of the long corridor, makes ten of the combined items about three times as strong for 1000 gold each.
+The item handed in gives up its slot to the better one. Its items have a silver edge and two gems, and those of the grand shop a gold edge and three.
+
+The shop shows pictures and prices. Green means there is gold enough for it, and a green edge that it can be bought here and now. Point at an item (or tap it) to read
+what it does, what it is made from and what it goes into.
+
 **Mana** comes back slowly by itself. Potions will do for a start, and after that items such as the Moon dew, Sage band and Deep robe
 are what keeps spells coming.
 

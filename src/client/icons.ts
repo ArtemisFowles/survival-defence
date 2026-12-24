@@ -1,4 +1,5 @@
 import type { ItemId } from '../data/items';
+import { stockOf } from '../rules/items';
 import { dagger } from './abilityicons';
 import { painted, type MaterialId, type Picture, type Stroke } from './paint';
 
@@ -149,7 +150,21 @@ const PICTURES = {
   sageBand: { behind: '#5a74d0', from: [24, 14], sparks: 6, strokes: [ring('steel'), ...gem('sapphire', 24, 13, 6.5)] },
 } satisfies Partial<Record<ItemId, Picture>>;
 
-/** Great tomes and things from the grand shop look like their humbler kin, but gilded and in a brighter light. */
+/** Things from the middle shop look like the plain ones they are made from, in cold light, rimmed with silver and marked with two gems. */
+const MIDDLE: Partial<Record<ItemId, keyof typeof PICTURES>> = {
+  warHammer: 'giantHammer',
+  kestrelCloak: 'hawkCloak',
+  runedRobe: 'deepRobe',
+  twinCleaver: 'splitter',
+  bloodletter: 'thirstingBlade',
+  ironHeart: 'stoneHeart',
+  wardenShield: 'towerShield',
+  barbedMail: 'thornMail',
+  seerBand: 'sageBand',
+  harvestAxe: 'reapingAxe',
+};
+
+/** Those from the grand shop are in violet light, rimmed with gold and marked with three. Great tomes only have the gold. */
 const GRAND: Partial<Record<ItemId, keyof typeof PICTURES>> = {
   greatTomeOfStrength: 'tomeOfStrength',
   greatTomeOfAgility: 'tomeOfAgility',
@@ -186,7 +201,9 @@ const GRAND: Partial<Record<ItemId, keyof typeof PICTURES>> = {
 };
 
 export function itemIcon(id: ItemId): HTMLCanvasElement {
-  const like = GRAND[id];
-  const picture: Picture = PICTURES[like ?? (id as keyof typeof PICTURES)];
-  return painted(id, like ? { ...picture, rays: true, sparks: 14, gilded: true } : picture);
+  const picture: Picture = PICTURES[MIDDLE[id] ?? GRAND[id] ?? (id as keyof typeof PICTURES)];
+  if (MIDDLE[id]) return painted(id, { ...picture, behind: '#4f93bd', sparks: 8, rim: 'silver', gems: 2 });
+  if (!GRAND[id]) return painted(id, picture);
+  const great = { ...picture, rays: true, sparks: 14, rim: 'gold' as const };
+  return painted(id, stockOf(id) === 'grand' ? { ...great, behind: '#8d4fd6', gems: 3 } : great);
 }

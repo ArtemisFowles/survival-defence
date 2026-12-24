@@ -3,7 +3,9 @@ export interface Point {
   y: number;
 }
 
-export type Stock = 'basic' | 'grand';
+/** From the humblest shop to the finest. */
+export const STOCKS = ['basic', 'middle', 'grand'] as const;
+export type Stock = (typeof STOCKS)[number];
 
 /** The kinds of goods in the basic shop, each with a stall of its own. */
 export type Wares = 'potions' | 'basic' | 'combined' | 'tomes';
@@ -66,6 +68,8 @@ const CORRIDOR = 720;
 /** Where a side path leaves the corridor for the grand shop, a quarter of the map to the left. */
 const BRANCH = UPPER + (CORRIDOR + PATH_WIDTH) / 2;
 const GRAND = MIDDLE / 2;
+/** The middle shop is across the corridor from the grand one, and not as far. */
+const FINER = MIDDLE + 500;
 const FORK = UPPER + CORRIDOR + PATH_WIDTH;
 /** Between the lower corridor and the ground round the goal: wide enough for the walls and a row of stalls. */
 const STRIP = 130;
@@ -104,6 +108,10 @@ export const LEVEL: Level = {
       { x: GRAND, y: BRANCH },
       { x: MIDDLE, y: BRANCH },
     ],
+    [
+      { x: MIDDLE, y: BRANCH },
+      { x: FINER, y: BRANCH },
+    ],
   ],
   teleports: [
     [
@@ -122,6 +130,7 @@ export const LEVEL: Level = {
       stalls: (['potions', 'basic', 'combined', 'tomes'] as const).map((wares, i) => ({ x: STALLS.x + (i - 1.5) * 134, y: STALLS.y, wares })),
     },
     { x: GRAND, y: BRANCH, range: 260, stock: 'grand' },
+    { x: FINER, y: BRANCH, range: 260, stock: 'middle' },
   ],
   pathWidth: PATH_WIDTH,
   goalRadius: 46,

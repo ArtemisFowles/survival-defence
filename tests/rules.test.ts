@@ -2100,8 +2100,37 @@ describe('the grand shop', () => {
     expect(whyNotBuy(world, hero, 'giantHammer')).toBeNull();
   });
 
-  it('makes combined items only from parts it sells itself', () => {
-    for (const id of ids) for (const part of partsOf(id)) expect(stockOf(part)).toBe(stockOf(id));
+  it('makes combined items only from parts it sells itself, but for the middle shop, which makes the plain ones better', () => {
+    for (const id of ids) for (const part of partsOf(id)) expect(stockOf(part)).toBe(stockOf(id) === 'grand' ? 'grand' : 'basic');
+  });
+
+  it('the middle shop can be walked to, and makes an item better without a further slot', () => {
+    const fine = LEVEL.shops.find((s) => s.stock === 'middle')!;
+    const world = createWorld(1);
+    world.nextWaveIn = Infinity;
+    const hero = placeHero(world, LEVEL.routes[0]![2]!.x, 500);
+    run(world, 12, [{ type: 'move', heroId: 1, x: fine.x, y: fine.y }]);
+    expect(distance(hero, fine)).toBeLessThan(1);
+    hero.items = Array.from({ length: 6 }, () => ({ id: 'giantHammer' as const, count: 1 }));
+    hero.gold = 1000;
+    expect(whyNotBuy(world, hero, 'kestrelCloak')).not.toBeNull();
+    step(world, [{ type: 'buy', heroId: 1, item: 'warHammer' }]);
+    expect(hero.items.map((i) => i!.id)).toEqual(['warHammer', ...Array(5).fill('giantHammer')]);
+    expect(hero.gold).toBe(0);
+  });
+
+  it('the middle shop lies between the others in price and strength', () => {
+    const grander = { warHammer: 'titanHammer', kestrelCloak: 'eagleMantle', runedRobe: 'archmageRobe', twinCleaver: 'worldSplitter', bloodletter: 'vampireBlade', ironHeart: 'mountainHeart', wardenShield: 'castleShield', barbedMail: 'mailOfSpikes', seerBand: 'timelessCrown', harvestAxe: 'greatScythe' } as const;
+    expect(ids.filter((id) => stockOf(id) === 'middle').sort()).toEqual(Object.keys(grander).sort());
+    for (const [id, better] of Object.entries(grander) as [ItemId, ItemId][]) {
+      const [plain, fine, best] = [partsOf(id)[0]!, id, better].map((i) => ({ price: fullPrice(i), stats: (ITEMS[i] as { stats: Record<string, number> }).stats }));
+      expect(fine!.price).toBeGreaterThan(plain!.price);
+      expect(fine!.price).toBeLessThan(best!.price);
+      for (const [stat, n] of Object.entries(fine!.stats)) {
+        expect([id, stat, n > plain!.stats[stat]!]).toEqual([id, stat, true]);
+        expect([id, stat, n < best!.stats[stat]!]).toEqual([id, stat, true]);
+      }
+    }
   });
 
   it('charges twelve times as much for the grander kind of an item', () => {

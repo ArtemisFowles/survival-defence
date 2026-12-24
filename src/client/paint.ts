@@ -80,7 +80,10 @@ export interface Picture {
   /** Sparks of the same colour. */
   sparks?: number;
   strokes: Stroke[];
-  gilded?: boolean;
+  /** A metal edge, for finer things. */
+  rim?: keyof typeof RIMS;
+  /** How many small gems are set in the top right corner. */
+  gems?: number;
 }
 
 /** A sheet to paint on: its size in dots, and dots to one unit of the outlines. */
@@ -89,6 +92,11 @@ interface Sheet {
   h: number;
   k: number;
 }
+/** The colours along the edge, from corner to corner. */
+const RIMS = {
+  gold: ['#f6d68c', '#8a5f22', '#d9a94e', '#5f3f14', '#c99a44'],
+  silver: ['#f4f8fb', '#66747f', '#c3d0d8', '#46525b', '#aebcc6'],
+};
 const N = 128;
 const K = N / 48;
 const BUTTON: Sheet = { w: N, h: N, k: K };
@@ -248,7 +256,7 @@ export function carve(width: number, height: number, k: number, strokes: Shape[]
   return develop(out, sheet, alpha);
 }
 
-export function paint({ behind, from = [24, 24], rays = false, sparks = 0, strokes, gilded = false }: Picture): HTMLCanvasElement {
+export function paint({ behind, from = [24, 24], rays = false, sparks = 0, strokes, rim: metal, gems = 0 }: Picture): HTMLCanvasElement {
   const out = new Float32Array(N * N * 3);
   const back = hex(behind);
   const [fx, fy] = [from[0] * K, from[1] * K];
@@ -295,9 +303,9 @@ export function paint({ behind, from = [24, 24], rays = false, sparks = 0, strok
 
   const canvas = develop(out, BUTTON);
   const pen = canvas.getContext('2d')!;
-  if (gilded) {
+  if (metal) {
     const rim = pen.createLinearGradient(0, 0, N, N);
-    for (const [at, colour] of [[0, '#f6d68c'], [0.3, '#8a5f22'], [0.55, '#d9a94e'], [0.8, '#5f3f14'], [1, '#c99a44']] as const) rim.addColorStop(at, colour);
+    RIMS[metal].forEach((colour, i) => rim.addColorStop(i / 4, colour));
     pen.strokeStyle = '#120b04';
     pen.lineWidth = 13;
     pen.strokeRect(0, 0, N, N);
@@ -308,6 +316,17 @@ export function paint({ behind, from = [24, 24], rays = false, sparks = 0, strok
     pen.strokeStyle = '#000000b0';
     pen.lineWidth = 5;
     pen.strokeRect(0, 0, N, N);
+  }
+  for (let i = 0; i < gems; i++) {
+    const [x, y, r] = [N - 21 - i * 25, 21, 13];
+    pen.beginPath();
+    for (const [dx, dy] of [[0, -r], [r, 0], [0, r], [-r, 0]] as const) pen.lineTo(x + dx, y + dy);
+    pen.closePath();
+    pen.fillStyle = metal === 'gold' ? '#ffd55e' : '#e6f3fb';
+    pen.strokeStyle = '#0b0906';
+    pen.lineWidth = 6;
+    pen.stroke();
+    pen.fill();
   }
   return canvas;
 }

@@ -654,26 +654,28 @@ canvas[aria-hidden]:not(#overlay, #frame) {
 #shop {
   position: absolute;
   top: 50px;
-  bottom: 184px;
+  max-height: calc(100% - 234px);
   left: 10px;
   z-index: 1;
   width: min(680px, calc(100% - 20px));
   overflow-y: auto;
-  padding: 12px 16px 16px;
+  padding: 10px 14px 11px;
   border-radius: 10px;
   background: #101215f7;
 }
 #shop[hidden] {
   display: none;
 }
-#shop h2 {
+#shop .head {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  margin: 0;
-  font-size: 24px;
+  gap: 12px;
+  white-space: nowrap;
 }
-#shop h2 b {
+#shop .head b {
   color: #e2b65a;
+  font: 600 21px/1 var(--title);
 }
 .coin {
   display: inline-block;
@@ -684,65 +686,129 @@ canvas[aria-hidden]:not(#overlay, #frame) {
   border-radius: 50%;
   background: #e2b65a;
 }
+#shop .page {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px 18px;
+  margin-top: 9px;
+}
+#shop section.called h3 {
+  color: #ffd98a;
+}
 #shop h3 {
-  margin: 12px 0 6px;
+  margin: 0 0 4px;
   color: var(--dim);
-  font-size: 15px;
+  font: 13px/1.2 var(--text);
 }
 .goods {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
 }
 .good {
+  --edge-colour: #3a3d43;
+  position: relative;
   display: grid;
-  grid-template-columns: 40px 1fr auto;
-  align-content: start;
-  gap: 1px 10px;
-  padding: 7px 10px 7px 7px;
-  border: 2px solid #6d5a34;
-  border-radius: 7px;
+  justify-items: center;
+  gap: 2px;
+  width: 48px;
+  padding: 2px 2px 3px;
+  border: 1px solid var(--edge-colour);
   background: #1b1d21;
-  color: var(--ink);
-  font: 14px/1.3 var(--text);
-  text-align: left;
+  color: #a59f92;
+  font: 600 14px/1 var(--text);
   cursor: pointer;
 }
-.good:hover {
-  background: #2b2e34;
-}
 .good .icon {
-  grid-row: 1 / 5;
+  width: 42px;
 }
-.good .price {
-  color: #e2b65a;
+/* Green for what there is gold for, whether or not the shop is near. Bright all round for what can be bought right now. */
+.good[data-state='ready'],
+.good[data-state='away'] {
+  color: #86e59a;
 }
-.good .price.less {
-  color: #8fe0a0;
+.good[data-state='ready'] {
+  --edge-colour: #56b86c;
+  background: #1d3324;
 }
-.good .dim,
-.good .parts,
-.good em {
-  grid-column: 2 / -1;
-  font-size: 13px;
+.good[data-state='full'] {
+  color: #f0c060;
 }
-.good .dim {
+.good[data-state='poor'] .icon {
+  opacity: 0.68;
+}
+.good.kin {
+  --edge-colour: #e2b65a;
+}
+.good.looked,
+.good:focus-visible {
+  outline: 2px solid #ffe0a0;
+}
+[data-wares='combined'] .good {
+  grid-template-columns: 42px 1fr;
+  gap: 3px 6px;
+  align-items: center;
+  width: 122px;
+  padding: 2px 4px 2px 2px;
+}
+[data-wares='combined'] .icon {
+  grid-row: 1 / 3;
+}
+.good .parts {
+  display: flex;
+  gap: 2px;
+}
+.good .parts span {
+  width: 21px;
+  border: 1px solid transparent;
+  opacity: 0.75;
+}
+.good .parts .have {
+  border-color: #6fdc87;
+  opacity: 1;
+}
+#shop section {
+  min-width: 0;
+}
+#ware {
+  position: fixed;
+  z-index: 6;
+  width: 270px;
+  padding: 9px 14px;
+  border-radius: 3px;
+  background: #0c0d10fa;
+  box-shadow: var(--edge);
+  color: var(--ink);
+  font: 14px/1.35 var(--text);
+  pointer-events: none;
+}
+#ware[hidden],
+#ware .buy {
+  display: none;
+}
+#ware .name {
+  font: 600 17px/1.2 var(--title);
+}
+#ware p {
+  margin: 4px 0 0;
+}
+#ware .effect {
+  color: #d9b8ff;
+}
+#ware .dim {
   color: var(--dim);
 }
-.good.refused {
-  border-color: transparent;
+#ware .have {
+  color: #86e59a;
 }
-.good.refused .icon {
-  opacity: 0.55;
+#ware .says {
+  color: #86e59a;
 }
-.good em {
+#ware[data-state='poor'] .says {
   color: #ffb4a4;
 }
-.parts span + span::before {
-  content: ' + ';
-}
-.parts .have {
-  color: #8fe0a0;
+#ware[data-state='full'] .says {
+  color: #f0c060;
 }
 #helper {
   position: absolute;
@@ -990,7 +1056,6 @@ canvas[aria-hidden]:not(#overlay, #frame) {
 #choose h1,
 #end h1,
 .details h2,
-#shop h2,
 .face strong,
 .play,
 #restart,
@@ -1044,7 +1109,7 @@ canvas[aria-hidden]:not(#overlay, #frame) {
   }
   #shop {
     top: 80px;
-    bottom: 244px;
+    max-height: calc(100% - 324px);
   }
 }
 /* The final score stands alone. */
@@ -1134,7 +1199,6 @@ main:has(#end:not([hidden])) ~ footer {
 #shop .tabs {
   display: flex;
   gap: 8px;
-  margin: 10px 0 0;
 }
 #shop .tabs button {
   min-height: 34px;
@@ -1154,22 +1218,16 @@ main:has(#end:not([hidden])) ~ footer {
   outline: 2px solid #e8c06a;
 }
 #shop .where {
-  margin: 8px 0 0;
+  flex-basis: 100%;
+  margin: 0;
   color: var(--dim);
+  font-size: 13px;
 }
 #shop [data-stock][hidden] {
   display: none;
 }
-.good .effect,
 .slot .tip .effect {
   color: #d9b8ff;
-}
-.good .effect {
-  grid-column: 2 / -1;
-  font-size: 13px;
-}
-.good .icon {
-  grid-row: 1 / 6;
 }
 .slot .tip .dim {
   color: var(--dim);
@@ -1694,18 +1752,87 @@ main:has(#end:not([hidden])) ~ footer {
 /* The shop takes the whole screen, with what the hero carries below it. */
 .touch #shop {
   inset: 0;
+  max-height: none;
   z-index: 4;
   width: auto;
-  padding: 8px var(--right) 100px var(--left);
+  padding: 5px var(--right) 88px var(--left);
   border-radius: 0;
 }
-.touch #shop h2 {
-  position: sticky;
-  top: -8px;
-  z-index: 1;
-  margin: -8px 0 0;
-  padding: 6px 0;
-  background: #101215;
+.touch #shop .page {
+  gap: 7px 10px;
+  margin-top: 6px;
+}
+.touch #shop h3,
+.touch #shop .where {
+  display: none;
+}
+.touch #shop .goods {
+  gap: 4px;
+}
+.touch .good {
+  width: 46px;
+  padding: 1px;
+}
+.touch .good .icon {
+  width: 42px;
+}
+.touch #shop [data-wares='combined'] {
+  flex-basis: 100%;
+}
+.touch [data-wares='combined'] .goods {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));
+}
+.touch [data-wares='combined'] .good {
+  grid-template-columns: 38px 1fr;
+  gap: 2px 3px;
+  width: auto;
+}
+.touch [data-wares='combined'] .good .icon {
+  width: 38px;
+}
+.touch .good .parts {
+  gap: 0;
+}
+.touch .good .parts span {
+  width: 18px;
+}
+/* The price lies over the foot of the picture. */
+.touch .good:not([data-wares='combined'] *) .price {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  left: 2px;
+  padding: 2px 0;
+  background: #0c0d10d0;
+  text-align: center;
+}
+/* What it is, over what is carried, with a button to buy it. */
+.touch #ware {
+  right: var(--right);
+  bottom: var(--foot);
+  left: var(--left);
+  width: auto;
+  padding: 7px 150px 7px 14px;
+  pointer-events: auto;
+  font-size: 13px;
+}
+.touch #ware .buy {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: block;
+  width: 128px;
+  height: 48px;
+  border: 0;
+  border-radius: 3px;
+  background: linear-gradient(#7fd592, #357a48);
+  color: #07190c;
+  font: 600 16px var(--text);
+}
+.touch #ware .buy:disabled {
+  background: #33363b;
+  color: var(--dim);
 }
 .touch #shop-close {
   height: 38px;

@@ -21,9 +21,12 @@ const PLAN:any=Object.fromEntries(Object.entries(GRAND).map(([k,l]:any)=>[k,l.fl
 function shopFor(w:any,h:any,type:string){
   const k=TANK.includes(type)?'tank':({strength:'str',agility:'agi',intellect:'int'} as any)[(HEROES as any)[type].primary];
   const {x,y}=h; const at=(i:number)=>Object.assign(h,{x:w.level.shops[i].x,y:w.level.shops[i].y});
-  h.basic??=0;h.grand??=0;
+  h.basic??=0;h.grand??=0;h.middle??=0;
+  /* The middle shop's version of each basic item in turn. NOMIDDLE=1 leaves it out. */
+  const better=process.env.NOMIDDLE||mode==='tomes'?[]:BASIC[k].map((id:string)=>Object.keys(ITEMS).find((i)=>(ITEMS as any)[i].stock==='middle'&&(ITEMS as any)[i].parts[0]===id));
   if(mode==='tomes'){}
   else if(h.basic<3){at(0);const id=BASIC[k][h.basic]; if(!whyNotBuy(w,h,id)){buy(w,h,id);h.basic++;}}
+  else if(h.middle<better.length){at(2);const id=better[h.middle];if(!whyNotBuy(w,h,id)){buy(w,h,id);h.middle++;}}
   else if(h.grand<PLAN[k].length){const id=PLAN[k][h.grand]; if(h.gold>=priceFor(h,id)){ at(1); if(h.items.indexOf(null)<0&&!(ITEMS as any)[id].parts){const s=h.items.findIndex((i:any)=>i&&(ITEMS as any)[i.id].stock!=='grand'); if(s>=0) sell(w,h,s);} if(!whyNotBuy(w,h,id)){buy(w,h,id);h.grand++;}}}
   /* Tomes with whatever is left, or from the start with mode tomes. */
   if(mode==='tomes'||(h.basic>=3&&h.grand>=PLAN[k].length)){at(0);const n=(HEROES as any)[type].primary;const id:any=(h.gold>=1600?'greatTomeOf':'tomeOf')+n[0].toUpperCase()+n.slice(1);if(!whyNotBuy(w,h,id))buy(w,h,id);}

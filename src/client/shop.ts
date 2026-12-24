@@ -1,6 +1,6 @@
 import { ATTRIBUTE_IDS } from '../data/attributes';
 import { ITEMS, type Item, type ItemId, type ItemStats, type OnHit } from '../data/items';
-import type { Stock, Wares } from '../data/level';
+import { STOCKS, type Stock, type Wares } from '../data/level';
 import { activeOnHit, fullPrice, itemOf, partsOf, priceFor, sellPrice, shopNear, stockOf, whyNotBuy } from '../rules/items';
 import type { Command, Hero, World } from '../rules/world';
 import { itemIcon } from './icons';
@@ -49,105 +49,213 @@ export function describeOnHit({ leech, slow, lightning, vulnerable }: OnHit = {}
 }
 
 const SHOPS: Record<Stock, { tab: string; where: string }> = {
-  basic: { tab: 'Shop', where: 'The row of stalls between the goal and the corridor above. All of it can be bought anywhere near them, on either side.' },
-  grand: { tab: 'Grand shop', where: 'At the end of the path that leaves the long corridor to the left. Far stronger, at twelve times the price.' },
+  basic: { tab: 'Shop', where: 'The row of stalls above the goal' },
+  middle: { tab: 'Middle shop', where: 'Right of the long corridor. Makes your combined items about three times as strong' },
+  grand: { tab: 'Grand shop', where: 'Left of the long corridor. Ten times as strong, at twelve times the price' },
 };
+const ALL = Object.keys(ITEMS) as ItemId[];
 
 type Send = (command: Command) => void;
+type State = 'ready' | 'away' | 'full' | 'poor';
 
-/** The lists of things to buy, one for each shop. */
+interface Tile {
+  id: ItemId;
+  button: HTMLButtonElement;
+  price: HTMLElement;
+  parts: { id: ItemId; icon: HTMLElement }[];
+}
+
+/** Which of a hero's items would go into another. */
+function owned(hero: Hero, id: ItemId): boolean[] {
+  const left = hero.items.map((held) => held?.id ?? null);
+  return partsOf(id).map((part) => {
+    const slot = left.indexOf(part);
+    if (slot >= 0) left[slot] = null;
+    return slot >= 0;
+  });
+}
+
+/** Everything there is to buy, a page for each shop: only pictures and prices, with the rest on a card for the one pointed at. */
 export class ShopPanel {
   private readonly pages = new Map<Stock, { tab: HTMLElement; page: HTMLElement }>();
-  private rows: { id: ItemId; button: HTMLButtonElement; price: HTMLElement; why: HTMLElement; parts: Map<ItemId, HTMLElement> }[] = [];
+  private readonly tiles: Tile[] = [];
+  private readonly card: HTMLElement;
+  private shown: Tile | null = null;
+  /** What the card says, to write it again only when that changes. */
+  private written = '';
 
   constructor(
     private readonly root: HTMLElement,
     private readonly gold: HTMLElement,
     tabs: HTMLElement,
     list: HTMLElement,
-    heroId: number,
-    send: Send,
+    private readonly heroId: number,
+    private readonly send: Send,
   ) {
-    for (const stock of Object.keys(SHOPS) as Stock[]) {
+    // Outside the game's own box, to lie over the bars below it too.
+    this.card = make('div', '', document.body);
+    this.card.id = 'ware';
+    this.card.hidden = true;
+    for (const stock of STOCKS) {
       const tab = make('button', '', tabs, SHOPS[stock].tab);
       tab.addEventListener('click', () => {
         tab.blur();
         this.show(stock);
       });
-      const page = make('div', '', list);
+      const page = make('div', 'page', list);
       page.dataset.stock = stock;
-      make('p', 'where', page, SHOPS[stock].where);
       this.pages.set(stock, { tab, page });
-      this.fill(page, (Object.keys(ITEMS) as ItemId[]).filter((id) => stockOf(id) === stock), heroId, send);
+      this.fill(page, ALL.filter((id) => stockOf(id) === stock));
+      make('p', 'where', page, SHOPS[stock].where);
     }
+    // Touching anywhere else puts the card away.
+    list.addEventListener('click', (e) => {
+      if (!(e.target as Element).closest('.good')) this.look(null);
+    });
     this.show('basic');
   }
 
   private show(stock: Stock): void {
+    this.look(null);
     for (const [name, { tab, page }] of this.pages) {
       page.hidden = name !== stock;
       tab.setAttribute('aria-pressed', String(name === stock));
     }
   }
 
-  private fill(list: HTMLElement, all: ItemId[], heroId: number, send: Send): void {
+  private fill(page: HTMLElement, all: ItemId[]): void {
     const groups: [string, Wares, ItemId[]][] = [
       ['Potions', 'potions', all.filter((id) => itemOf(id).potion)],
+      ['Tomes: for good, and take no slot', 'tomes', all.filter((id) => itemOf(id).tome)],
       ['Basic items', 'basic', all.filter((id) => !itemOf(id).potion && !itemOf(id).tome && partsOf(id).length === 0)],
-      ['Combined items', 'combined', all.filter((id) => partsOf(id).length > 0)],
-      ['Tomes: take no slot, and last for good', 'tomes', all.filter((id) => itemOf(id).tome)],
+      ['Combined items, and what they are made from', 'combined', all.filter((id) => partsOf(id).length > 0)],
     ];
     for (const [title, wares, ids] of groups) {
       if (ids.length === 0) continue;
-      make('h3', '', list, title).dataset.wares = wares;
-      const grid = make('div', 'goods', list);
-      for (const id of ids) {
-        const button = make('button', 'good', grid);
-        make('span', 'icon', button).append(itemIcon(id));
-        make('b', '', button, itemOf(id).name);
-        const price = make('span', 'price', button);
-        make('span', 'dim', button, describeItem(id));
-        const effect = describeOnHit(itemOf(id).onHit);
-        if (effect) make('span', 'effect', button, effect);
-        const parts = new Map<ItemId, HTMLElement>();
-        if (partsOf(id).length > 0) {
-          const line = make('span', 'parts', button);
-          for (const part of partsOf(id)) parts.set(part, make('span', '', line, itemOf(part).name));
-        }
-        const why = make('em', '', button);
-        button.addEventListener('click', () => {
-          button.blur();
-          send({ type: 'buy', heroId, item: id });
-        });
-        this.rows.push({ id, button, price, why, parts });
-      }
+      const group = make('section', '', page);
+      group.dataset.wares = wares;
+      make('h3', '', group, title);
+      const grid = make('div', 'goods', group);
+      for (const id of ids) this.tiles.push(this.tile(id, grid));
     }
+  }
+
+  private tile(id: ItemId, grid: HTMLElement): Tile {
+    const button = make('button', 'good', grid);
+    button.setAttribute('aria-label', itemOf(id).name);
+    make('span', 'icon', button).append(itemIcon(id));
+    const price = make('span', 'price', button);
+    const line = partsOf(id).length > 0 ? make('span', 'parts', button) : null;
+    const parts = partsOf(id).map((part) => {
+      const icon = make('span', '', line!);
+      icon.append(itemIcon(part));
+      return { id: part, icon };
+    });
+    const tile: Tile = { id, button, price, parts };
+    button.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && this.look(tile));
+    button.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && this.look(null));
+    button.addEventListener('click', () => {
+      button.blur();
+      // A finger cannot point, so it is shown first and bought with the button on its card.
+      if (document.body.classList.contains('touch')) this.look(tile);
+      else this.buy(id);
+    });
+    return tile;
+  }
+
+  private buy(id: ItemId): void {
+    this.send({ type: 'buy', heroId: this.heroId, item: id });
+  }
+
+  /** Shows the card of one item, and marks what it is made from and what it goes into. */
+  private look(tile: Tile | null): void {
+    this.shown = tile;
+    this.written = '';
+    this.card.hidden = !tile;
+    for (const { id, button } of this.tiles) {
+      button.classList.toggle('looked', id === tile?.id);
+      button.classList.toggle('kin', !!tile && (partsOf(tile.id).includes(id) || partsOf(id).includes(tile.id)));
+    }
+  }
+
+  private write(world: World, hero: Hero, { id, button }: Tile): void {
+    const cost = priceFor(hero, id);
+    const { state, says } = this.stateOf(world, hero, id);
+    const have = owned(hero, id);
+    const written = [id, cost, says, have].join();
+    if (written === this.written) return;
+    this.written = written;
+    const { card } = this;
+    card.replaceChildren();
+    card.dataset.state = state;
+    make('b', 'name', card, itemOf(id).name);
+    make('p', '', card, describeItem(id));
+    const effect = describeOnHit(itemOf(id).onHit);
+    if (effect) make('p', 'effect', card, `${effect}. Only one item's on-hit effect works at a time.`);
+    const parts = partsOf(id);
+    if (parts.length > 0) {
+      const line = make('p', 'made', card, 'Made from ');
+      parts.forEach((part, i) => {
+        if (i > 0) line.append(' + ');
+        make('span', have[i] ? 'have' : '', line, `${itemOf(part).name}${have[i] ? ' (have it)' : ` ${fullPrice(part)}`}`);
+      });
+      line.append(` + ${itemOf(id).gold} gold`);
+    }
+    const into = ALL.filter((other) => partsOf(other).includes(id)).map((other) => itemOf(other).name + (stockOf(other) === stockOf(id) ? '' : ` (${SHOPS[stockOf(other)].tab.toLowerCase()})`));
+    if (into.length > 0) make('p', 'dim', card, `Goes into: ${into.join(', ')}`);
+    make('p', 'says', card, says);
+    const buy = make('button', 'buy', card, `Buy for ${cost}`);
+    buy.disabled = state !== 'ready';
+    buy.addEventListener('click', () => this.buy(id));
+    this.place(button);
+  }
+
+  /** Beside the shop if there is room, or else over it, clear of the item. */
+  private place(button: HTMLElement): void {
+    const { card } = this;
+    card.style.cssText = '';
+    if (document.body.classList.contains('touch')) return; // The style sheet has a place for it.
+    const [shop, item, size] = [this.root, button, card].map((el) => el.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect];
+    const beside = shop.right + 10 + size.width < innerWidth;
+    const left = beside ? shop.right + 10 : Math.min(innerWidth - size.width - 10, item.left);
+    const top = beside ? Math.min(item.top, shop.bottom - size.height) : item.top - size.height - 8 > 0 ? item.top - size.height - 8 : item.bottom + 8;
+    Object.assign(card.style, { left: `${left}px`, top: `${Math.max(8, top)}px` });
+  }
+
+  /** Whether an item can be bought, telling apart what is wrong: gold first, as that is what takes time. */
+  private stateOf(world: World, hero: Hero, id: ItemId): { state: State; says: string } {
+    const reason = whyNotBuy(world, hero, id);
+    if (!reason) return { state: 'ready', says: 'You can buy this now' };
+    const short = Math.ceil(priceFor(hero, id) - hero.gold);
+    if (short > 0) return { state: 'poor', says: `${short} more gold needed` };
+    if (shopNear(world, hero)?.stock !== stockOf(id)) return { state: 'away', says: `You can afford this. ${reason}` };
+    return { state: 'full', says: `${reason}: sell something first` };
   }
 
   get open(): boolean {
     return !this.root.hidden;
   }
 
-  /** Opens at the shop the hero is standing by, if it is by one, and at some of its goods if a stall was chosen. */
+  /** Opens at the shop the hero is standing by, if it is by one, and points out some of its goods if a stall was chosen. */
   toggle(open = !this.open, near: Stock | null = null, wares?: Wares): void {
     this.root.hidden = !open;
+    this.look(null);
     if (!open || !near) return;
     this.show(near);
-    if (wares) this.pages.get(near)!.page.querySelector(`[data-wares=${wares}]`)?.scrollIntoView({ block: 'start' });
+    for (const group of this.root.querySelectorAll<HTMLElement>('section')) group.classList.toggle('called', group.dataset.wares === wares);
   }
 
   update(world: World, hero: Hero): void {
     if (!this.open) return;
     setText(this.gold, String(Math.floor(hero.gold)));
-    for (const { id, button, price, why, parts } of this.rows) {
-      const cost = priceFor(hero, id);
-      setText(price, String(cost));
-      price.classList.toggle('less', cost < fullPrice(id)); // Some parts already owned.
-      const reason = whyNotBuy(world, hero, id);
-      button.classList.toggle('refused', reason !== null);
-      setText(why, reason ?? '');
-      for (const [part, el] of parts) el.classList.toggle('have', hero.items.some((i) => i?.id === part));
+    for (const { id, button, price, parts } of this.tiles) {
+      setText(price, String(priceFor(hero, id)));
+      const { state } = this.stateOf(world, hero, id);
+      if (button.dataset.state !== state) button.dataset.state = state;
+      const have = owned(hero, id);
+      parts.forEach(({ icon }, i) => icon.classList.toggle('have', have[i]!));
     }
+    if (this.shown) this.write(world, hero, this.shown);
   }
 }
 

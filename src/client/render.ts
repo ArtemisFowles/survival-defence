@@ -1641,7 +1641,7 @@ export class Renderer {
     }
     for (const stall of this.ground!.stalls) {
       const sign = this.onScreen(stall, 118);
-      this.write(stall.wares ? SIGNS[stall.wares] : 'Grand shop', sign.x, sign.y, stall.wares ? 15 : 18, COLOURS.text, 1);
+      this.write(stall.wares ? SIGNS[stall.wares] : stall.stock === 'grand' ? 'Grand shop' : 'Middle shop', sign.x, sign.y, stall.wares ? 15 : 18, COLOURS.text, 1);
     }
   }
 

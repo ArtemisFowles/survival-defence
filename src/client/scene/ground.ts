@@ -74,7 +74,7 @@ export function buildGround(level: Level): Ground {
   const goal = goalOf(level);
   // A row looks down the map. One by itself stands just beyond the rounded end of its path, looking in over the wall.
   const stalls = level.shops.flatMap(({ x, y, stock, stalls: row }): Stand[] =>
-    row ? row.map((stall) => ({ ...stall, stock, turn: -Math.PI / 2 })) : [{ x: x - half - WALL - 44, y, stock, turn: -0.42 }]);
+    row ? row.map((stall) => ({ ...stall, stock, turn: -Math.PI / 2 })) : [x < level.width / 2 ? { x: x - half - WALL - 44, y, stock, turn: -0.42 } : { x: x + half + WALL + 44, y, stock, turn: Math.PI + 0.42 }]);
 
   const solid = new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
   const stone = stoneMaterial(0.5);
@@ -225,8 +225,9 @@ export function buildGround(level: Level): Ground {
   ];
   /** A round shield propped up to face the buyer. */
   const shield = (z: number, colour: string) => [tube(11, 11, 2, colour, [25, 41, z], [0, 0, -1.25], 14), ball(3.4, METALS.brightSteel, [27, 42, z])];
-  const GOODS: Record<Wares | 'all', { canvas: string; light: string; power: number; goods: () => BufferGeometry[] }> = {
-    all: { canvas: '#2c2747', light: '#c79bff', power: 1.2, goods: () => [...bottles(), ...blades()] },
+  const GOODS: Record<Wares | 'middle' | 'grand', { canvas: string; light: string; power: number; goods: () => BufferGeometry[] }> = {
+    grand: { canvas: '#2c2747', light: '#c79bff', power: 1.2, goods: () => [...bottles(), ...blades()] },
+    middle: { canvas: '#3d5563', light: '#a8dcff', power: 1.1, goods: () => [...blades(), ...shield(-30, METALS.brightSteel), ...shield(32, METALS.brightSteel)] },
     potions: {
       canvas: '#23483a',
       light: '#9dffb0',
@@ -269,7 +270,7 @@ export function buildGround(level: Level): Ground {
     },
   };
   for (const stall of stalls) {
-    const kind = GOODS[stall.wares ?? 'all'];
+    const kind = GOODS[stall.wares ?? (stall.stock === 'grand' ? 'grand' : 'middle')];
     const [along, across] = [Math.cos(stall.turn), Math.sin(stall.turn)];
     lamps.push({ x: stall.x + along * 46 + across * 6, y: stall.y - across * 46 + along * 6, height: 62, colour: kind.light, power: kind.power });
     stand(

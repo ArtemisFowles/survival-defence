@@ -6,9 +6,10 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.23.0**, on `main`: a row of stalls, tomes, cleave items, mana that matters, pictures of what is at work on monsters, a boss of its own for every tenth
-  wave, and a dragon that spits fire. Waiting for the owner to try it. 0.22.0 made it run twice as smoothly, with a cartoon look on phones. 0.21.0 was stage 1 of 3 for phones and tablets. 0.20.0 has waves of one kind of monster each and a boss every tenth. 0.19.0 brought co-op for up to four. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, nine kinds of
-  monster, five bosses, fifty waves, two shops and a dev menu.
+- Version **0.24.0**, on `main`: a middle shop, a shop that fits on one screen, and items whose rank can be seen. Waiting for the owner to try it.
+  0.23.0 brought a row of stalls, tomes, cleave items, mana that matters, pictures of what is at work on monsters, a boss of its own for every tenth
+  wave, and a dragon that spits fire. 0.22.0 made it run twice as smoothly, with a cartoon look on phones. 0.21.0 was stage 1 of 3 for phones and tablets. 0.20.0 has waves of one kind of monster each and a boss every tenth. 0.19.0 brought co-op for up to four. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, nine kinds of
+  monster, five bosses, fifty waves, three shops and a dev menu.
 - The owner is **testing hero by hero and sending balance and design notes**. Each round of notes becomes one version.
 - Notes received so far cover Berserker, Longshot, Nightblade, Wyrmsworn, Tidebreaker's cleave, Tailwind, Heartseeker
   and Split shot. Windlancer had not been played yet when Tailwind was changed.
@@ -93,10 +94,16 @@ the rules, the network and the desktop game are the same, as touch only sends th
    `autoaim.ts` (where an ability goes) and the end of `style.css` (everything under `body.touch`). `?touch` in the address tries it on a computer.
    Aiming asks the rules who would be hit from each place in range and takes the most, a boss counting as six. Leaps go where the hero is heading, and into the
    crowd only when it stands still. Blink then goes away from monsters. With nobody in range nothing is spent. The helper's spells go near the hero first.
-2. *Comfortable*, not started: a shop made for phones, descriptions by holding a button (there are none on touch now), the hero choice screen, dragging to aim.
+2. *Comfortable*, not started: descriptions of abilities by holding a button (there are none on touch now; the shop has its own since 0.24.0), the hero choice screen, dragging to aim.
 3. *Polished*, not started (speed was done in 0.22.0): stopping when the player switches apps, keeping the screen awake, full screen, co-op between phone and computer.
 
-**Shops** (0.23.0). The four stalls between the corridor and the goal are looks only: one trading place with a range of 420, reaching both sides. Each opens the list at its own goods.
+**Shops** (0.23.0). The four stalls between the corridor and the goal are looks only: one trading place with a range of 420, reaching both sides. Each opens the shop with its own goods' heading lit.
+0.24.0: the owner had six full slots and could not reach the grand shop's prices, so the **middle shop** makes a plain combined item about three times as strong for 1000 gold,
+in the same slot. Only ten items have it. It mirrors the grand shop, on the right of the corridor. Its items do not go into grand ones: those still need a free slot, or something sold.
+On seed 1 with items it took Longshot from wave 21 to 23, Soulbinder from 22 to 30 and Frostweaver from 27 to past 30. Stormcaller went from 27 to 26, and the rest did not move.
+The **shop panel** must fit on one screen without scrolling, as it is used in the middle of a fight: pictures and prices only, with a card for the item pointed at. Checked at
+1366×768, 1000×700 and an 839×345 phone. A 740×340 phone scrolls by a row. On touch the first tap shows the card, which has the button to buy.
+Green means there is gold enough, near the shop or not. Rank shows as edge, light and gems (`itemIcon`).
 
 **Tomes** take no slot, so cost about 64 gold a point against 21 to 26 for items. Buying nothing else is worse than items (lost at waves 13 to 17).
 
@@ -167,11 +174,11 @@ Steps 0 to 4 on a computer are the moonlit look, 5 and 6 the cartoon as a last r
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 237 tests at 0.23.0
+    npm test                          # 239 tests at 0.24.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"
-    tools/balance.sh tomes 1 28       # buying nothing but tomes. `low` is time below a quarter of full mana, `drunk` mana potions
+    tools/balance.sh tomes 1 28       # buying nothing but tomes. `low` is time below a quarter of full mana, `drunk` mana potions. NOMIDDLE=1 leaves out the middle shop
     HEROES="0,6 0,2,6,10" tools/balance.sh plain 1 28  # teams of two and of four. Fours need SECONDS_EACH=165
     PLAYERS=4 tools/crowd.sh 1 1 12   # the same as below with overlapping waves
     tools/crowd.sh 2 1 25             # waves with nobody fighting: must end with "left 0"
