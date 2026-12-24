@@ -1,9 +1,10 @@
 import { ABILITIES, EXTRA_ARROW, FLOW, MOST_FRENZY, type Ability, type AbilityId, type AbilityStats } from '../data/abilities';
 import { ATTRIBUTE_IDS, ATTRIBUTES, PER_POINT, PER_PRIMARY_POINT, type AttributeId } from '../data/attributes';
+import { MOST_COOLDOWN_REDUCTION } from '../data/items';
 import { SUMMONS } from '../data/summons';
 import { HEROES, type HeroTypeId } from '../data/units';
 import { abilityIn, whyNotCast, whyNotLearn } from '../rules/abilities';
-import { heroStats } from '../rules/stats';
+import { heroStats, type HeroStats } from '../rules/stats';
 import { TICKS_PER_SECOND, type Hero } from '../rules/world';
 import { abilityIcon } from './abilityicons';
 import { ABILITY_KEYS } from './input';
@@ -202,12 +203,19 @@ export class AbilityBar {
   }
 }
 
-/** The three attributes, with the primary one picked out, and what the hero hits for. */
+/** The three attributes, with the primary one picked out, and what the hero hits for, which opens the rest of its numbers. */
 export class AttributePanel {
   private readonly rows: { id: AttributeId; row: HTMLElement; value: HTMLElement; tip: HTMLElement }[];
-  private readonly attack: HTMLElement;
+  private readonly attack: HTMLButtonElement;
+  private readonly hits: HTMLElement;
+  private readonly sheet: HTMLElement;
+  private readonly lines = new Map<string, { row: HTMLElement; value: HTMLElement }>();
 
-  constructor(root: HTMLElement) {
+  /** `onHit` puts the on-hit effect at work into words, or nothing. */
+  constructor(
+    root: HTMLElement,
+    private readonly onHit: (hero: Hero) => { leech: number; text: string },
+  ) {
     this.rows = ATTRIBUTE_IDS.map((id) => {
       const row = make('div', `attribute ${id}`, root);
       make('span', '', row, ATTRIBUTES[id].short);
@@ -216,7 +224,53 @@ export class AttributePanel {
       make('b', '', tip, ATTRIBUTES[id].name);
       return { id, row, value, tip: make('p', '', tip) };
     });
-    this.attack = make('div', 'attack', root);
+    this.attack = make('button', 'attack', root);
+    this.hits = make('span', '', this.attack);
+    make('kbd', '', this.attack, 'C');
+    this.attack.addEventListener('click', () => {
+      this.attack.blur();
+      this.toggle();
+    });
+    this.sheet = make('dl', '', root);
+    this.sheet.id = 'stats';
+    this.toggle(false);
+  }
+
+  toggle(open = this.sheet.hidden !== false): void {
+    this.sheet.hidden = !open;
+    this.attack.setAttribute('aria-expanded', String(open));
+  }
+
+  /** One line of the sheet, or none when there is nothing to say. */
+  private line(name: string, text: string | null): void {
+    let found = this.lines.get(name);
+    if (!found) {
+      const row = make('div', '', this.sheet);
+      make('dt', '', row, name);
+      this.lines.set(name, (found = { row, value: make('dd', '', row) }));
+    }
+    found.row.hidden = text === null;
+    setText(found.value, text ?? '');
+  }
+
+  private updateSheet(hero: Hero, stats: HeroStats): void {
+    const whole = (n: number) => `${Math.round(n * 100)}%`;
+    const onHit = this.onHit(hero);
+    const most = stats.cooldownReduction >= MOST_COOLDOWN_REDUCTION - 0.005 ? ' (the most)' : '';
+    this.line('Attack damage', String(Math.round(stats.damage * (1 + stats.allDamage))));
+    this.line('Attack speed', `${(1 / stats.secondsPerAttack).toFixed(2)} a second`);
+    this.line('Critical chance', whole(stats.critChance));
+    this.line('Lifesteal', whole(stats.lifeSteal + stats.allLeech + onHit.leech));
+    this.line('On hit', onHit.text || 'None');
+    this.line('Cooldown reduction', whole(stats.cooldownReduction) + most);
+    this.line('Ability power', `+${whole(stats.abilityPower)}`);
+    this.line('Armour', stats.armour > 0 ? `${stats.armour}, attacks do ${whole(stats.armour / (100 + stats.armour))} less` : '0');
+    this.line('Damage taken', stats.toughness > 0 ? `${whole(stats.toughness)} less` : null);
+    this.line('Evasion', stats.evasion > 0 ? whole(stats.evasion) : null);
+    this.line('Thorns', stats.thorns > 0 ? String(Math.round(stats.thorns * (1 + stats.abilityPower))) : null);
+    this.line('Health a second', stats.healthPerSecond.toFixed(1));
+    this.line('Mana a second', stats.fury ? null : stats.manaPerSecond.toFixed(1));
+    this.line('Movement speed', String(Math.round(stats.speed)));
   }
 
   update(hero: Hero): void {
@@ -231,8 +285,8 @@ export class AttributePanel {
       const damage = isPrimary ? ` Primary: also ${Math.round(points * hits)} damage${mana} and ${Math.round(points * abilityPower * 100)}% stronger abilities.` : '';
       setText(tip, `${id === 'intellect' && stats.fury ? 'Nothing, for a hero that uses fury' : worth(id, points)}.${damage} Grows by ${stats.attributesPerLevel[id]} a level.`);
     }
-    const armour = stats.armour > 0 ? `, ${stats.armour} armour` : '';
-    setText(this.attack, `${stats.damage} damage, ${(1 / stats.secondsPerAttack).toFixed(2)} a second${armour}`);
+    setText(this.hits, `${Math.round(stats.damage * (1 + stats.allDamage))} damage, ${(1 / stats.secondsPerAttack).toFixed(2)} a second`);
+    if (!this.sheet.hidden) this.updateSheet(hero, stats);
   }
 }
 

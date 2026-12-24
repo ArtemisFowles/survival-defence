@@ -889,9 +889,81 @@ canvas[aria-hidden]:not(#overlay, #frame) {
   pointer-events: none;
 }
 .attack {
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--dim);
-  font-size: 14px;
+  font: 14px/1.3 var(--text);
   white-space: nowrap;
+  cursor: pointer;
+}
+.attack:hover,
+.attack[aria-expanded='true'] {
+  color: var(--ink);
+}
+.attack kbd {
+  margin-left: 8px;
+}
+.attack:focus-visible,
+#sound :focus-visible {
+  outline: 2px solid #e8c06a;
+  outline-offset: 2px;
+}
+#stats {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: 0;
+  width: 290px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 3px;
+  background: linear-gradient(#2b2824f7, #131210f7);
+  box-shadow: var(--edge);
+  font-size: 15px;
+}
+#stats[hidden],
+#stats [hidden] {
+  display: none;
+}
+#stats > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 2px 0;
+}
+#stats dt {
+  color: var(--dim);
+  white-space: nowrap;
+}
+#stats dd {
+  margin: 0;
+  text-align: right;
+}
+#sound {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+#sound button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  cursor: pointer;
+}
+#sound button:hover {
+  color: var(--ink);
+}
+#sound input {
+  width: 70px;
+  accent-color: var(--gold);
+}
+#sound .off {
+  opacity: 0.4;
+}
+#test button[aria-pressed='true'] {
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--gold);
 }
 .attributes {
   display: grid;
@@ -1112,4 +1184,10 @@ main:has(#end:not([hidden])) ~ footer {
 }
 #ready[hidden] {
   display: none;
+}
+/* The top bar must not reach the dev menu. */
+@media (max-width: 1200px) {
+  #sound input {
+    display: none;
+  }
 }

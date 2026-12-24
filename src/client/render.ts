@@ -49,7 +49,9 @@ import { DASH_TICKS } from '../rules/abilities';
 import { distance } from '../rules/geometry';
 import { formOf, guardStats, heroStats, monsterStats } from '../rules/stats';
 import { routeOfWave } from '../rules/step';
-import { goalOf, TICKS_PER_SECOND, type GameEvent, type Monster, type Unit, type World, type Zone } from '../rules/world';
+import { goalOf, TICKS_PER_SECOND, type GameEvent, type Hero, type Monster, type Unit, type World, type Zone } from '../rules/world';
+import { abilityIcon } from './abilityicons';
+import { underWay } from './underway';
 import { AIM, archery, ARROW_LONG, REST } from './scene/archery';
 import { Effects, HALO_LINE, type Spot } from './scene/effects';
 import { buildGround, type Ground } from './scene/ground';
@@ -619,6 +621,10 @@ export class Renderer {
           break;
         case 'monsterKilled':
           this.fell(e.monsterId, 1.1);
+          break;
+        case 'critical':
+          this.say(e, 'Critical', 92, 22, COLOURS.gold, 0.7);
+          effects.burst(e, '#a06a18', 10, 60, 0, 30);
           break;
         case 'evaded': {
           const at = world.heroes.find((h) => h.id === e.heroId);
@@ -1457,6 +1463,8 @@ export class Renderer {
     return { x: ((spot.x + 1) / 2) * w, y: ((1 - spot.y) / 2) * h };
   }
 
+  private readonly pictures = new Map<AbilityId, HTMLCanvasElement>();
+
   private drawOverlay(world: World, alpha: number, dt: number, targetId?: number): void {
     const bar = (u: Unit, halfWidth: number, fraction: number, look: keyof typeof BARS, hunting = false) => {
       const height = this.figures.get(u.id)?.puppet.height ?? 60;
@@ -1486,7 +1494,9 @@ export class Renderer {
     }
     for (const g of world.guards) bar(g, SUMMONS[g.kind].radius + 4, g.health / guardStats(g).health, 'friend');
     for (const h of world.heroes) {
-      if (h.respawnIn === 0) bar(h, HEROES[h.type].radius + 8, h.health / heroStats(h).health, 'hero');
+      if (h.respawnIn > 0) continue;
+      bar(h, HEROES[h.type].radius + 8, h.health / heroStats(h).health, 'hero');
+      this.drawUnderWay(world, h, this.onScreen(this.drawnAt(h, alpha), (this.figures.get(h.id)?.puppet.height ?? 60) + 14));
     }
     for (const w of this.words) w.age += dt;
     this.words = this.words.filter((w) => w.age < w.life);
@@ -1499,6 +1509,40 @@ export class Renderer {
       const sign = this.onScreen(stall, 118);
       this.write(stall.stock === 'grand' ? 'Grand shop' : 'Shop', sign.x, sign.y, 18, COLOURS.text, 1);
     }
+  }
+
+  /** A row of small pictures over a hero's bar, one for each thing at work on it, darkening as its time runs out. */
+  private drawUnderWay(world: World, hero: Hero, over: Point): void {
+    const all = underWay(world, hero);
+    const { pen } = this;
+    const [size, apart] = [26, 32];
+    const y = over.y - size - 20;
+    all.forEach(({ ability, secondsLeft, share, count }, i) => {
+      const x = over.x + (i - (all.length - 1) / 2) * apart - size / 2;
+      let picture = this.pictures.get(ability);
+      if (!picture) this.pictures.set(ability, (picture = abilityIcon(ability)));
+      pen.save();
+      pen.fillStyle = '#0a0705';
+      pen.fillRect(x - 2, y - 2, size + 4, size + 4);
+      pen.drawImage(picture, x, y, size, size);
+      pen.beginPath();
+      pen.rect(x, y, size, size);
+      pen.clip();
+      // The part already gone, sweeping round like the hand of a clock.
+      const top = -Math.PI / 2;
+      pen.beginPath();
+      pen.moveTo(x + size / 2, y + size / 2);
+      pen.arc(x + size / 2, y + size / 2, size, top, top + (1 - share) * Math.PI * 2);
+      pen.closePath();
+      pen.fillStyle = '#000000a8';
+      pen.fill();
+      pen.restore();
+      pen.strokeStyle = secondsLeft < 2 ? COLOURS.bad : COLOURS.gold;
+      pen.lineWidth = 1.5;
+      pen.strokeRect(x - 1, y - 1, size + 2, size + 2);
+      this.write(secondsLeft < 2 ? secondsLeft.toFixed(1) : String(Math.ceil(secondsLeft)), x + size / 2, y + size + 13, 13, COLOURS.text, 1);
+      if (count) this.write(`x${count}`, x + size / 2, y - 4, 12, COLOURS.gold, 1);
+    });
   }
 
   private write(text: string, x: number, y: number, size: number, colour: string, opacity: number): void {

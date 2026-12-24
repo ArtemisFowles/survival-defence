@@ -1,7 +1,7 @@
 import { CLEAVE_REACH, EXTRA_ARROW } from '../data/abilities';
 import { experienceForNextLevel } from '../data/levelling';
 import { MONSTERS, type UnitStats } from '../data/units';
-import type { OnHit } from '../data/items';
+import { CRITICAL_DAMAGE, type OnHit } from '../data/items';
 import type { Point } from '../data/level';
 import { distance, pointAlong } from './geometry';
 import { activeOnHit, itemOf } from './items';
@@ -53,7 +53,9 @@ export function heroFights(world: World, hero: Hero, target: Monster, events: Ga
   if (!readyToStrike(world, hero, stats, target, monsterStats(target), events)) return;
   const gap = distance(hero, target) - stats.radius - MONSTERS[target.type].radius;
   const far = 1 + stats.farDamage * Math.min(1, Math.max(0, gap / stats.attackRange));
-  const damage = Math.round(stats.damage * far);
+  const critical = stats.critChance > 0 && nextRandom(world) < stats.critChance;
+  if (critical) events.push({ type: 'critical', heroId: hero.id, x: target.x, y: target.y });
+  const damage = Math.round(stats.damage * far * (critical ? CRITICAL_DAMAGE : 1));
   if (stats.arrowSpeed) {
     const { x, y } = hero;
     world.arrows.push({ id: world.nextId++, heroId: hero.id, targetId: target.id, x, y, damage });

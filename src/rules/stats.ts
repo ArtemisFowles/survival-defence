@@ -9,7 +9,7 @@ const TRAITS = ['cleave', 'moreTargets', 'burn', 'evasion', 'abilityLeech', 'man
 
 export type HeroStats = HeroType &
   Required<
-    Pick<AbilityStats, 'healthPerSecond' | 'lifeSteal' | 'abilityPower' | 'armour' | 'thorns' | 'cooldownReduction' | 'toughness' | (typeof TRAITS)[number]>
+    Pick<AbilityStats, 'healthPerSecond' | 'lifeSteal' | 'abilityPower' | 'armour' | 'thorns' | 'cooldownReduction' | 'critChance' | 'toughness' | (typeof TRAITS)[number]>
   >;
 
 /** What a hero has turned into for now, if anything, and at which rank. */
@@ -19,6 +19,15 @@ export function formOf(buffs: Hero['buffs']): { form: Form; rank: number } | nul
     if (form) return { form, rank };
   }
   return null;
+}
+
+/**
+ * Several sources of cooldown reduction together. One alone counts in full, and each more
+ * closes a share of the gap that is left, so they never pass the most there can be.
+ */
+export function cooldownReduced(sources: number[]): number {
+  const left = sources.reduce((gap, one) => gap * (1 - Math.min(1, one / MOST_COOLDOWN_REDUCTION)), 1);
+  return MOST_COOLDOWN_REDUCTION * (1 - left);
 }
 
 /** However it is come by, a hero always takes at least the rest. */
@@ -98,7 +107,11 @@ export function heroStats({
     // An ability's healing grows with its hero, but an item's does not.
     healthPerSecond: fromItems('healthPerSecond') + fromAbilities('healthPerSecond') * (1 + abilityPower),
     lifeSteal: added('lifeSteal'),
-    cooldownReduction: Math.min(MOST_COOLDOWN_REDUCTION, added('cooldownReduction')),
+    cooldownReduction: cooldownReduced([
+      ...items.map((held) => (held && (ITEMS[held.id] as Item).stats?.cooldownReduction) ?? 0),
+      ...[...learned, ...underWay].map((stats) => stats.cooldownReduction ?? 0),
+    ]),
+    critChance: Math.min(1, added('critChance')),
     abilityPower,
     armour: added('armour'),
     thorns: added('thorns'),
@@ -108,7 +121,7 @@ export function heroStats({
 
 /** A monster's numbers in the wave it came with, and as slowed or as set on charging as it is now. */
 export function monsterStats(
-  monster: Pick<Monster, 'type' | 'strength'> & Partial<Pick<Monster, 'slowedFor' | 'slowedTo' | 'hamperedFor' | 'hamperedTo' | 'hamperedPace' | 'rootedFor' | 'mood'>>,
+  monster: Pick<Monster, 'type' | 'strength'> & Partial<Pick<Monster, 'hardiness' | 'slowedFor' | 'slowedTo' | 'hamperedFor' | 'hamperedTo' | 'hamperedPace' | 'rootedFor' | 'mood'>>,
 ): MonsterType {
   const base: MonsterType = MONSTERS[monster.type];
   const { mood } = monster;
@@ -116,7 +129,7 @@ export function monsterStats(
   const pace = base.speed * (charging ? base.charge!.speed : 1);
   return {
     ...base,
-    health: Math.round(base.health * monster.strength),
+    health: Math.round(base.health * monster.strength * (monster.hardiness ?? 1)),
     damage: Math.round(
       base.damage * monster.strength * (charging ? base.charge!.damage : 1) * (monster.hamperedFor ? (monster.hamperedTo ?? 1) : 1),
     ),

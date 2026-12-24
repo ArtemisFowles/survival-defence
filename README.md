@@ -37,6 +37,8 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 | Space | Teleport, when standing on a pad |
 | Tab | Switch Q, E, F and R between the hero and its helper. Movement stays with the hero |
 | Mouse wheel | See further, up to 30% wider, or come back in |
+| C | Show or hide your hero's numbers, such as damage, critical chance, lifesteal and cooldown reduction |
+| M | Sound on or off. The volume is in the bar at the top |
 | P | Pause |
 
 ### Attributes
@@ -93,18 +95,22 @@ experience. A new level adds to all three attributes, refills both bars and give
 a skill point. Otherwise only abilities and items that say so will heal. Time away after
 death grows by a second with each level.
 
-Monsters grow stronger faster from wave 9 on. Without buying items a hero is meant to lose at around wave 15 to 20.
+Monsters gain extra health from wave 5 to 15, and grow stronger faster from wave 9 on. Attacks alone are not enough. Without buying items a hero is meant to lose at around wave 15 to 20.
 
 Some items have an **on-hit effect**: healing from the damage, slowing, a chance of chain
 lightning, or a chance to make a monster take more damage from everything. Only one works at a
 time, whatever a hero carries: the first, unless the player picks another. Items that shorten
-cooldowns add up, to 60% at most. Healing from the damage counts for every monster an attack reaches, such as those
+cooldowns count for less the more there are, and never pass 50%. Healing from the damage counts for every monster an attack reaches, such as those
 beside the target of a wide swing. The other effects touch only the target.
+
+A **critical hit** does double damage. Only attacks can be critical, and the chance comes from the Keen lens and All-seeing lens.
+
+Small pictures over the hero's health bar show what is at work on it and for how many more seconds.
 
 **Armour** softens attacks: with 100 of it they do half damage, with 200 a third. **Thorns** hurt whoever lands an attack on the hero.
 Both come from items.
 
-The **Dev menu**, top right, has the hero's name beside it. It goes back to the choice of heroes, gives gold and levels and starts any wave, for trying out the later game.
+The **Dev menu**, top right, has the hero's name beside it. It goes back to the choice of heroes, gives gold and levels, starts any wave and runs the game at two or three times its speed, for trying out the later game.
 
 ## How monsters behave
 
@@ -144,4 +150,5 @@ walled and units block each other.
   `materials.ts` make every surface in code (there are no picture files), and `effects.ts` has the sparks, flashes and stains.
   `QUALITY` in `render.ts` lists the steps taken when a computer can't keep up. The lettering is Cinzel and Alegreya Sans,
   both under the SIL Open Font Licence.
-- `tests/`: tests for the rules.
+  `sound.ts` makes every sound in code, from tones and filtered noise. `underway.ts` lists what is at work on a hero.
+- `tests/`: tests for the rules, the sounds and that list.

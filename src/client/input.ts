@@ -34,6 +34,8 @@ export interface InputHooks {
   /** The wheel was turned: above 0 to see more, below to see less. One notch is 1. */
   zoom(notches: number): void;
   togglePause(): void;
+  toggleStats(): void;
+  toggleSound(): void;
   toggleShop(): void;
   closeShop(): void;
 }
@@ -202,6 +204,12 @@ export class Input {
         break;
       case 'p':
         hooks.togglePause();
+        break;
+      case 'c':
+        hooks.toggleStats();
+        break;
+      case 'm':
+        hooks.toggleSound();
         break;
       case 'escape':
         this.setAim(null);

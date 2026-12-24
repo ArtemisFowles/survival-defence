@@ -2,7 +2,7 @@ import { makeFrame } from './frame';
 import type { Point } from '../data/level';
 import { ABILITIES, type Ability } from '../data/abilities';
 import { HELPER } from '../data/helper';
-import { ITEM_SLOTS } from '../data/items';
+import { ITEM_SLOTS, type OnHit } from '../data/items';
 import { experienceForNextLevel } from '../data/levelling';
 import { HEROES, type HeroTypeId } from '../data/units';
 import { abilityIn, castPoint, whyNotCast } from '../rules/abilities';
@@ -10,7 +10,7 @@ import { distance } from '../rules/geometry';
 import { heroStats } from '../rules/stats';
 import { createWorld, TICKS_PER_SECOND, type Command } from '../rules/world';
 import { whyNotHelp } from '../rules/helper';
-import { shopNear } from '../rules/items';
+import { activeOnHit, itemOf, shopNear } from '../rules/items';
 import { padUnder, reachable, step } from '../rules/step';
 import { HelperBar } from './helperbar';
 import { Input, type Caster } from './input';
@@ -18,7 +18,9 @@ import { Minimap } from './minimap';
 import { AbilityBar, AttributePanel, buildHeroChoice, setText } from './panel';
 import { Renderer, type AimPreview } from './render';
 import { MODEL_IDS } from './scene/models';
-import { ItemBar, ShopPanel } from './shop';
+import { describeOnHit, ItemBar, ShopPanel } from './shop';
+import { PurseWatcher, SoundPlayer } from './sound';
+import { SoundControl } from './soundcontrol';
 import { TestMenu } from './testmenu';
 
 const TICK_SECONDS = 1 / TICKS_PER_SECOND;
@@ -54,10 +56,14 @@ const ui = {
 
 // The seed is chosen out here; inside the rules everything follows from it.
 let world = createWorld(Date.now());
+/** How many times as fast as usual the game runs. Only the dev menu changes it. */
+let speed = 1;
+const sound = new SoundPlayer();
+const purse = new PurseWatcher();
 const renderer = startRenderer();
 const minimap = new Minimap(element('minimap') as HTMLCanvasElement);
 const shop = new ShopPanel(element('shop'), element('shop-gold'), element('shop-tabs'), element('goods'), HERO_ID, send);
-const testMenu = new TestMenu(element('test'), HERO_ID, send, renderer, chooseHero);
+const testMenu = new TestMenu(element('test'), HERO_ID, send, renderer, chooseHero, (times) => (speed = times));
 const itemBar = new ItemBar(element('items'), ITEM_SLOTS, HERO_ID, send);
 
 function startRenderer(): Renderer {
@@ -128,6 +134,8 @@ const input = new Input(canvas, {
   togglePause() {
     if (world.status === 'playing' && !choosing) paused = !paused;
   },
+  toggleStats: () => attributePanel.toggle(),
+  toggleSound: () => soundControl.toggle(),
 });
 
 const abilityBar = new AbilityBar(
@@ -140,7 +148,12 @@ const abilityBar = new AbilityBar(
   },
   (slot) => send({ type: 'learn', heroId: HERO_ID, slot }),
 );
-const attributePanel = new AttributePanel(element('attributes'));
+const attributePanel = new AttributePanel(element('attributes'), (hero) => {
+  const id = activeOnHit(hero);
+  const onHit: OnHit = (id && itemOf(id).onHit) || {};
+  return { leech: onHit.leech ?? 0, text: describeOnHit(onHit).replace('On hit: ', '') };
+});
+const soundControl = new SoundControl(element('sound'), sound);
 const helperBar = new HelperBar(element('helper'), (slot) => input.pressAbility('helper', slot));
 
 element('minimap').addEventListener('pointerdown', (e) => {
@@ -211,6 +224,7 @@ function startGame(type: HeroTypeId): void {
   wanted = null;
   world = createWorld(Date.now(), undefined, undefined, type);
   renderer.reset();
+  purse.reset();
   abilityBar.build(HEROES[type].abilities);
   input.cancelAim();
   shop.toggle(false);
@@ -279,6 +293,7 @@ function sendLetGo(): void {
 }
 
 function showHint(text: string): void {
+  sound.play('refused');
   setText(ui.hint, text);
   hintUntil = performance.now() + 1500;
 }
@@ -320,7 +335,7 @@ function myHero() {
 }
 
 function frame(now: number): void {
-  const dt = paused || choosing ? 0 : Math.min(MAX_FRAME_SECONDS, Math.max(0, (now - lastFrame) / 1000));
+  const dt = paused || choosing ? 0 : Math.min(MAX_FRAME_SECONDS, Math.max(0, (now - lastFrame) / 1000)) * speed;
   lastFrame = now;
   unspent += dt;
   while (unspent >= TICK_SECONDS) {
@@ -331,9 +346,13 @@ function frame(now: number): void {
     const events = step(world, waiting);
     waiting = [];
     renderer.afterTick(world, events);
+    sound.hear(world, events, HERO_ID);
+    purse.trading = shop.open;
+    purse.check(world, HERO_ID, sound);
     if (events.some((e) => e.type === 'noTarget')) showHint('No monster there');
     if (events.some((e) => e.type === 'gameOver')) showEnd();
   }
+  sound.setWeather(!paused && !choosing);
   // Nothing shows behind the choice screen.
   if (!choosing) draw(dt);
   requestAnimationFrame(frame);
@@ -353,7 +372,7 @@ function updateText(): void {
   setText(ui.wave, `${world.wave} of ${world.waves.length}`);
   setText(ui.next, nextWaveText());
   setText(ui.kills, String(world.kills));
-  setText(ui.gold, String(hero.gold));
+  setText(ui.gold, String(Math.floor(hero.gold)));
   setText(ui.time, clock());
   const shield = hero.shield > 0 ? ` + ${hero.shield} shield` : '';
   setText(ui.healthText, `HP ${Math.ceil(hero.health)} / ${health}${shield}`);

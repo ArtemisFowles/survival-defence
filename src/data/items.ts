@@ -16,8 +16,10 @@ export interface ItemStats extends Partial<Attributes> {
   manaPerSecond?: number;
   /** Fraction of attack damage returned as health. Only abilities give this; items use `onHit`. */
   lifeSteal?: number;
-  /** 0.1 means abilities are ready again in 10% less time. */
+  /** 0.1 means abilities are ready again in 10% less time. Each source adds less the more there is, see `cooldownReduced()`. */
   cooldownReduction?: number;
+  /** 0.1 means one attack in ten does `CRITICAL_DAMAGE` times as much. */
+  critChance?: number;
   /** 0.2 means abilities deal 20% more damage. */
   abilityPower?: number;
   /** Softens attacks. Each point lets the hero stand 1% more of them: with 100, they do half damage. */
@@ -56,7 +58,9 @@ export const POTIONS_PER_SLOT = 5;
 /** Fraction of the full price returned on selling. */
 export const SELL_FRACTION = 0.5;
 /** However much a hero carries, abilities never recover faster than this allows. */
-export const MOST_COOLDOWN_REDUCTION = 0.6;
+export const MOST_COOLDOWN_REDUCTION = 0.5;
+/** How many times its usual damage a critical hit does. */
+export const CRITICAL_DAMAGE = 2;
 
 export const ITEMS = {
   healingPotion: { name: 'Healing potion', gold: 40, potion: { health: 150 } },
@@ -72,6 +76,8 @@ export const ITEMS = {
   warmMoss: { name: 'Warm moss', gold: 160, stats: { healthPerSecond: 1.5 } },
   ringMail: { name: 'Ring mail', gold: 150, stats: { armour: 20 } },
   hourglass: { name: 'Hourglass', gold: 160, stats: { cooldownReduction: 0.08 } },
+
+  keenLens: { name: 'Keen lens', gold: 160, stats: { critChance: 0.1 } },
 
   splitter: {
     name: 'Splitter',
@@ -179,6 +185,8 @@ export const ITEMS = {
   worldMoss: { name: 'World moss', stock: 'grand', gold: 1920, stats: { healthPerSecond: 15 } },
   dragonMail: { name: 'Dragon mail', stock: 'grand', gold: 1800, stats: { armour: 70, health: 250 } },
   greatHourglass: { name: 'Great hourglass', stock: 'grand', gold: 1920, stats: { intellect: 45, cooldownReduction: 0.2 } },
+
+  allSeeingLens: { name: 'All-seeing lens', stock: 'grand', gold: 1920, stats: { agility: 40, critChance: 0.25 } },
 
   worldSplitter: {
     name: 'World splitter',

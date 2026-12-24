@@ -18,10 +18,11 @@ const DESCRIBE: { [K in keyof Required<ItemStats>]: (n: number) => string } = {
   healthPerSecond: (n) => `+${n} health a second`,
   manaPerSecond: (n) => `+${n} mana a second`,
   lifeSteal: (n) => `${Math.round(n * 100)}% of attack damage heals you`,
+  critChance: (n) => `${percent(n)} chance of a critical hit, for double damage`,
   abilityPower: (n) => `${percent(n)} ability damage`,
   armour: (n) => `+${n} armour`,
   thorns: (n) => `deals ${n} damage back to whoever attacks you`,
-  cooldownReduction: (n) => `abilities ready ${Math.round(n * 100)}% sooner`,
+  cooldownReduction: (n) => `abilities ready ${Math.round(n * 100)}% sooner (less with others like it, 50% at most)`,
 };
 
 export function describeItem(id: ItemId): string {
@@ -35,7 +36,7 @@ export function describeItem(id: ItemId): string {
 const whole = (n: number) => Math.round(n * 100);
 
 /** What an item adds to a hero's attacks, or nothing. */
-function describeOnHit({ leech, slow, lightning, vulnerable }: OnHit = {}): string {
+export function describeOnHit({ leech, slow, lightning, vulnerable }: OnHit = {}): string {
   const parts: string[] = [];
   if (leech) parts.push(`heals you for ${whole(leech)}% of the damage`);
   if (slow) parts.push(`slows by ${whole(1 - slow.toSpeed)}% for ${slow.seconds} seconds`);
@@ -130,7 +131,7 @@ export class ShopPanel {
 
   update(world: World, hero: Hero): void {
     if (!this.open) return;
-    setText(this.gold, String(hero.gold));
+    setText(this.gold, String(Math.floor(hero.gold)));
     for (const { id, button, price, why, parts } of this.rows) {
       const cost = priceFor(hero, id);
       setText(price, String(cost));

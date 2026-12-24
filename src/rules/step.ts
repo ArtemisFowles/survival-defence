@@ -1,6 +1,6 @@
 import type { Level, Point } from '../data/level';
 import { MONSTERS, type MonsterTypeId } from '../data/units';
-import { WAVE_TIMING } from '../data/waves';
+import { extraHealth, WAVE_TIMING } from '../data/waves';
 import { burnAround, castIfInRange, continueDash, keepUp, learn, slide, updateBuffs, updateZones } from './abilities';
 import { foes, heroFights, inReach, monsterFights, refill, updateArrows, updateSpits } from './combat';
 import { distance } from './geometry';
@@ -181,13 +181,15 @@ function shuffled(world: World, counts: Partial<Record<MonsterTypeId, number>>):
 }
 
 function spawnMonster(world: World, type: MonsterTypeId, strength: number): void {
-  const stats = monsterStats({ type, strength });
+  const hardiness = extraHealth(world.wave);
+  const stats = monsterStats({ type, strength, hardiness });
   const lane = (nextRandom(world) * 2 - 1) * roomEachSide(world.level, stats.radius);
   const route = routeOfWave(world.level, world.wave);
   world.monsters.push({
     id: world.nextId++,
     type,
     strength,
+    hardiness,
     ...lanePoint(world.level.routes[route]!, 0, lane),
     health: stats.health,
     cooldown: 0,

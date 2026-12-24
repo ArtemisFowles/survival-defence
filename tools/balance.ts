@@ -34,14 +34,14 @@ function play(type:any){
     for(const s of type==='berserker'?[3,1,2,0]:[3,0,2,1]) if(!whyNotLearn(h,s)){cmds.push({type:'learn',heroId:1,slot:s});break;}
     if(h.respawnIn===0){
       const st=heroStats(h); const live=w.monsters.filter(m=>m.health>0);
-      if(mode==='items'&&t%60===0) shopFor(w,h,type);
+      if(mode!=='plain'&&t%60===0) shopFor(w,h,type);
       if(t%6===0){
         if(h.health<st.health*0.5&&!whyNotHelp(h,0)) cmds.push({type:'helperCast',heroId:1,slot:0,x:0,y:0});
         const near=live.filter(m=>d(m,h)<440).sort((a,b)=>d(a,h)-d(b,h));
         if(near.length>=6&&h.health<st.health*0.6&&!whyNotHelp(h,1)) cmds.push({type:'helperCast',heroId:1,slot:1,x:near[0]!.x,y:near[0]!.y});
         if(h.holding){ if(!live.some(m=>d(m,h)<115)) cmds.push({type:'letGo',heroId:1}); }
         if(near.length) for(let s=3;s>=0;s--){
-          if(whyNotCast(h,s)||h.holding&&h.holding.slot===s) continue; const {ability:a0,id}=abilityIn(h,s)!; const a:Ability=a0;
+          if(mode==='attack'||whyNotCast(h,s)||h.holding&&h.holding.slot===s) continue; const {ability:a0,id}=abilityIn(h,s)!; const a:Ability=a0;
           const range=a.castRange??(a.radius??250); const reach=near.filter(m=>d(m,h)<range*0.9);
           if(a.shared){ if(h.health<st.health*0.65){cmds.push({type:'cast',heroId:1,slot:s,x:h.x,y:h.y});break;} continue;}
           if(a.hold&&(h.mana<40||reach.length<2)) continue;

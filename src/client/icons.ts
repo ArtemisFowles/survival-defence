@@ -67,6 +67,12 @@ const PICTURES = {
     { of: 'moss', path: 'M8 34C3 27 10 20 15 22c1-9 14-12 18-3 8-1 11 9 6 15-5 5-9 1-14 4-6 3-13 1-17-4Z', deep: 7 },
     { light: '#ffd870', path: 'M18 28l0.01 0M27 24l0.01 0M33 31l0.01 0', soft: 2, line: 1.4 },
   ] },
+  keenLens: { behind: '#b8862c', from: [21, 20], sparks: 8, strokes: [
+    { of: 'wood', path: 'M31 31L43 44', line: 5 },
+    { of: 'glass', path: 'M21 7a14 14 0 1 0 0.01 0Z', deep: 6 },
+    { of: 'gold', path: 'M21 7a14 14 0 1 0 0.01 0Z', line: 3.4 },
+    { light: '#ffd870', path: 'M21 13v16M13 21h16', soft: 2, line: 1.2 },
+  ] },
   splitter: { behind: '#a85a30', strokes: [
     { of: 'wood', path: 'M24 4v42', line: 4 },
     { of: 'steel', path: 'M25 10C36 2 46 8 44 27c-6-5-12-6-19-5Z', deep: 4.4 },
@@ -134,6 +140,7 @@ const GRAND: Partial<Record<ItemId, keyof typeof PICTURES>> = {
   starCharm: 'glassCharm',
   worldMoss: 'warmMoss',
   greatHourglass: 'hourglass',
+  allSeeingLens: 'keenLens',
   worldSplitter: 'splitter',
   vampireBlade: 'thirstingBlade',
   mountainHeart: 'stoneHeart',

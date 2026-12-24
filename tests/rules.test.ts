@@ -7,7 +7,7 @@ import { LEVEL, type Level } from '../src/data/level';
 import { experienceForNextLevel } from '../src/data/levelling';
 import { guardStats, heroStats, monsterStats } from '../src/rules/stats';
 import { HEROES, MONSTERS, type HeroTypeId, type MonsterTypeId } from '../src/data/units';
-import { WAVE_TIMING, WAVES, type Wave } from '../src/data/waves';
+import { extraHealth, WAVE_TIMING, WAVES, type Wave } from '../src/data/waves';
 import { abilityIn, whyNotCast } from '../src/rules/abilities';
 import { distance } from '../src/rules/geometry';
 import { fits, lanePoint } from '../src/rules/terrain';
@@ -71,6 +71,7 @@ function addMonster(world: World, x: number, y: number, nextPoint = 4): Monster 
     id: world.nextId++,
     type: 'standard',
     strength: 1,
+    hardiness: 1,
     x,
     y,
     health: M.health,
@@ -550,6 +551,17 @@ describe('waves', () => {
       WAVES.slice(from, from + 10).reduce((sum, w) => sum + worth(w), 0),
     );
     expect(sets).toEqual([...sets].sort((a, b) => a - b));
+  });
+
+  it('monsters gain extra health from wave 5 to 15 and keep it', () => {
+    expect([1, 4].map(extraHealth)).toEqual([1, 1]);
+    const climb = [4, 5, 8, 12, 15].map(extraHealth);
+    expect(climb).toEqual([...new Set(climb)].sort((a, b) => a - b));
+    expect(extraHealth(50)).toBe(extraHealth(15));
+    const world = createWorld(1);
+    step(world, [{ type: 'testWave', heroId: 1, wave: 15 }]);
+    const [monster] = world.monsters;
+    expect(monster!.health).toBe(Math.round(MONSTERS[monster!.type].health * WAVES[14]!.strength * extraHealth(15)));
   });
 
   it('use every kind of monster', () => {
@@ -2110,14 +2122,35 @@ describe('on-hit effects and cooldowns', () => {
 
   it('cooldown reduction adds up to a limit', () => {
     const { world, hero } = striking('sageBand', 'hourglass');
-    expect(heroStats(hero).cooldownReduction).toBeCloseTo(0.23);
+    // Together less than the 23% they would add up to.
+    expect(heroStats(hero).cooldownReduction).toBeCloseTo(0.206);
     Object.assign(hero, { mana: 999 });
     hero.abilities[1]!.rank = 1;
     step(world, [{ type: 'cast', heroId: 1, slot: 1, x: 600, y: 350 }]);
     // One tick has already gone by.
-    expect(hero.abilities[1]!.cooldown).toBe(toTicks(ABILITIES.stomp.cooldownSeconds * 0.77) - 1);
+    expect(hero.abilities[1]!.cooldown).toBe(toTicks(ABILITIES.stomp.cooldownSeconds * (1 - heroStats(hero).cooldownReduction)) - 1);
     for (let i = 0; i < 6; i++) hero.items[i] = { id: 'timelessCrown', count: 1 };
-    expect(heroStats(hero).cooldownReduction).toBe(0.6);
+    expect(heroStats(hero).cooldownReduction).toBeGreaterThan(0.49);
+    expect(heroStats(hero).cooldownReduction).toBeLessThanOrEqual(0.5);
+  });
+
+  it('one source of cooldown reduction counts in full', () => {
+    const { hero } = striking('timelessCrown');
+    expect(heroStats(hero).cooldownReduction).toBeCloseTo(0.3);
+  });
+
+  it('a critical hit does double damage, and only a hero with the chance gets one', () => {
+    const { world, hero, target } = striking('keenLens');
+    expect(heroStats(hero).critChance).toBeCloseTo(0.1);
+    for (let i = 0; i < 6; i++) hero.items[i] = { id: 'allSeeingLens', count: 1 }; // 150%, so always.
+    expect(heroStats(hero).critChance).toBe(1);
+    hero.cooldown = 0;
+    const before = target.health;
+    const events = step(world);
+    expect(events.some((e) => e.type === 'critical')).toBe(true);
+    expect(before - target.health).toBe(heroStats(hero).damage * 2);
+    hero.items.fill(null);
+    expect(run(world, 5).some((e) => e.type === 'critical')).toBe(false);
   });
 });
 

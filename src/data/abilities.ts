@@ -536,7 +536,7 @@ export const ABILITIES = {
     castRange: 480,
     single: true,
     chain: { targets: [1, 1, 1, 1], hop: 0 },
-    damage: [110, 185, 260, 335],
+    damage: [140, 235, 330, 425],
   },
   mark: {
     name: "Hunter's mark",
@@ -555,7 +555,7 @@ export const ABILITIES = {
     mana: 0,
     cooldownSeconds: 0,
     levelNeeded: BASIC,
-    passive: [{ moreTargets: 1 }, { moreTargets: 2 }, { moreTargets: 3 }, { moreTargets: 4 }],
+    passive: [{ moreTargets: 1 }, { moreTargets: 2 }, { moreTargets: 2 }, { moreTargets: 3 }],
   },
   bloodmoon: {
     name: 'Blood moon',

@@ -6,23 +6,22 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.17.0**, a balance pass on heroes and items. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, seven kinds of
+- Version **0.18.0**, on `main`: sound, a harder game, critical hits, buff icons, a stats panel and faster play in the dev menu. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, seven kinds of
   monster, fifty waves, two shops and a dev menu.
 - The owner is **testing hero by hero and sending balance and design notes**. Each round of notes becomes one version.
 - Notes received so far cover Berserker, Longshot, Nightblade, Wyrmsworn, Tidebreaker's cleave, Tailwind, Heartseeker
   and Split shot. Windlancer had not been played yet when Tailwind was changed.
 - Play it at <https://artemisfowles.github.io/survival-defence/>. Every push to `main` runs the tests, builds and
   updates that page (`.github/workflows/pages.yml`), so **pushing to `main` releases it**.
-- **Sound is next**, once the owner has played 0.17.0. The rules already report every event it needs (`GameEvent` in `world.ts`).
 - The "art test" page on claude.ai is an extra copy of the same build. GitHub Pages is enough from now on.
 
 ## Open questions for the owner
 
-1. **50 lives or 100?** Twice as many monsters can now leak, and each still costs one life. Asked twice, not answered.
+1. **50 lives or 100?** Twice as many monsters can now leak, and each still costs one life. Asked three times, not answered.
 2. **Shields.** The owner said shields will not keep up late in the game and wanted to talk about it. As a proposal,
    Guard and Challenge now also absorb a share of full health (`shield.ofHealth`). Not yet approved.
 3. **Frame rate** on the owner's laptop with twice the monsters. It must stay at 20 or more. Never measured on a real graphics card.
-4. **Late waves.** Heroes who get past about wave 25 with items often reach 40 barely touched. Should the last twenty waves climb faster?
+4. **Is 0.18.0 hard enough, or too hard?** And do the sounds suit? They were checked by measurement only, never heard.
 5. The game's name and setting. "Survival defence" is a working title.
 
 ## How the owner wants to work
@@ -35,7 +34,7 @@ and what went wrong before. Update it when any of that changes.
 - Notes are often dictated, so names come out wrong: "Worm Swan" is Wyrmsworn, "Dust Hunter" is Duskhunter,
   "Tidebringer" is Tidebreaker. Say which one you took it to mean.
 - Plain language. They direct the design and do not read the code.
-- Push straight to `main`. No pull requests unless asked. Save each version they are to test in `builds/`.
+- Push everything straight to `main`. The owner will say when to make a backup branch. No pull requests unless asked. Save each version they are to test in `builds/`.
 - The repository is public: no personal details in it.
 
 ## Design decisions in force
@@ -48,7 +47,11 @@ rely on spells. Not every hero has to be able to finish the game. Passives show 
 
 **Healing** comes only from abilities and items that say so. A level up refills health and mana, but not fury.
 
-**Balance.** A player who buys nothing should lose at around waves 15 to 20: spells alone are not enough. Items must matter a lot.
+**Balance.** A player who buys nothing should lose by around waves 15 to 20: spells alone are not enough. Items must matter a lot. Heroes who only
+attack should fall behind (`tools/balance.sh attack`), and players should often be forced back until a strong cooldown is ready.
+In 0.18.0 the owner found the game too easy: kills pay 25% less gold, and monsters gain up to 60% extra health from wave 5 to 15 and keep it
+(`EXTRA_HEALTH`). The simulated player then lost at waves 8 to 20 without items, 12 to beyond 40 with them, and mostly at 5 to 12 on attacks alone
+(17 for Wyrmsworn, whose burning is a passive). Duskhunter shoots slower with fewer extra arrows, but Heartseeker is stronger.
 In 0.17.0 Bulwark was given a cheaper, stronger Sweep and stronger attacks (he ran out of mana, not health), Longshot stronger arrows, and Soulbinder
 a weaker Soul burst, Grave pull, Soul feast and Unbound. World splitter, Archmage robe and Timeless crown came down, as they were far ahead of others at their price.
 Berserker's poor showing was the simulated player's fault: played properly he lasts to waves 18 to 23 without items.
@@ -59,6 +62,10 @@ damage, gold and experience. Keep those four in step if the numbers change again
 
 **Armour, not flat blocking.** The owner first suggested blocking, say, 40 from each attack. That makes a hero immune early and does little
 late, so damage is × 100 / (100 + armour), on attacks only. Spells are meant to get past it, but no monster casts any yet.
+
+**Cooldown reduction** never passes 50%, and each source counts for less the more there are (`cooldownReduced()`), buffs included.
+
+**Critical hits** do double damage, on attacks only. The chance comes from two items so far.
 
 **Thorns** come from items, and answer every attack that lands, spitters' included. An evaded attack gives none. Challenge makes
 monsters hit half as hard but 50% faster so that thorns do more.
@@ -77,6 +84,8 @@ sends its id. So far only Heartseeker does. Forked lightning and Storm ride coul
 chat, which are not in the repository, and wants to get closer to them. A version with five times the polygons (`npm run build:high`) did not run on their laptop.
 Quality drops by itself to hold 20 frames a second (`pace.ts`).
 
+**Sound** is made in code (`sound.ts`): effects, rain and wind, and no music. Each is a list of layers. Keep new ones about as loud as their kin.
+
 **Later, not now:** ramps and tunnels, moving the camera with the arrow keys, phones and tablets, an intellect hero who turns intellect into physical damage.
 
 ## Technical rules
@@ -92,7 +101,7 @@ Quality drops by itself to hold 20 frames a second (`pace.ts`).
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 169 tests at 0.17.0
+    npm test                          # 187 tests at 0.18.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"

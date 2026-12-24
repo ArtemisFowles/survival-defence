@@ -46,6 +46,8 @@ export type GameEvent =
   /** A blow struck or an arrow loosed. */
   | { type: 'attack'; attackerId: number; targetId: number }
   | { type: 'hurt'; targetId: number; damage: number }
+  /** A hero's attack that did double damage or more. */
+  | { type: 'critical'; heroId: number; x: number; y: number }
   /** An attack on a hero that missed. */
   | { type: 'evaded'; heroId: number }
   /** `from` is where the hero stood. */
@@ -184,6 +186,8 @@ export interface Monster extends Unit {
   type: MonsterTypeId;
   /** Multiplier on health and damage, from its wave. */
   strength: number;
+  /** A further multiplier on health alone. */
+  hardiness: number;
   /** Which of the level's routes it follows. */
   route: number;
   /** Index of the route point it is walking towards. */

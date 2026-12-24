@@ -117,7 +117,7 @@ export const HEROES = {
     attributes: { strength: 14, agility: 18, intellect: 10 },
     attributesPerLevel: { strength: 2.6, agility: 3.4, intellect: 1.6 },
     health: 90,
-    damage: 0,
+    damage: 5,
     secondsPerAttack: 0.82,
     speed: 200,
     radius: 16,
@@ -205,7 +205,7 @@ export const HEROES = {
     attributesPerLevel: { strength: 1.9, agility: 3.2, intellect: 2 },
     health: 50,
     damage: 0,
-    secondsPerAttack: 1.2,
+    secondsPerAttack: 1.4,
     speed: 188,
     radius: 16,
     attackRange: 220,
@@ -270,6 +270,7 @@ export const HEROES = {
   },
 } satisfies Record<string, HeroType>;
 
+// Gold can be a fraction. It is kept exactly and shown rounded down.
 export const MONSTERS = {
   standard: {
     name: 'Monster',
@@ -281,7 +282,7 @@ export const MONSTERS = {
     attackRange: 10,
     noticeRange: 110,
     giveUpSeconds: 30,
-    gold: 5,
+    gold: 3.75,
     experience: 5,
   },
   fast: {
@@ -294,7 +295,7 @@ export const MONSTERS = {
     attackRange: 10,
     noticeRange: 110,
     giveUpSeconds: 30,
-    gold: 4,
+    gold: 3,
     experience: 4,
   },
   tough: {
@@ -307,7 +308,7 @@ export const MONSTERS = {
     attackRange: 12,
     noticeRange: 110,
     giveUpSeconds: 30,
-    gold: 13,
+    gold: 9.75,
     experience: 13,
   },
   hound: {
@@ -320,7 +321,7 @@ export const MONSTERS = {
     attackRange: 10,
     noticeRange: 140,
     giveUpSeconds: 30,
-    gold: 5,
+    gold: 3.75,
     experience: 5,
   },
   tusker: {
@@ -333,7 +334,7 @@ export const MONSTERS = {
     attackRange: 12,
     noticeRange: 200,
     giveUpSeconds: 30,
-    gold: 10,
+    gold: 7.5,
     experience: 10,
     charge: { speed: 3, damage: 2 },
   },
@@ -347,7 +348,7 @@ export const MONSTERS = {
     attackRange: 150,
     noticeRange: 200,
     giveUpSeconds: 30,
-    gold: 6,
+    gold: 4.5,
     experience: 6,
     spitSpeed: 300,
   },
@@ -361,7 +362,7 @@ export const MONSTERS = {
     attackRange: 16,
     noticeRange: 130,
     giveUpSeconds: 30,
-    gold: 60,
+    gold: 45,
     experience: 50,
     heavy: true,
   },

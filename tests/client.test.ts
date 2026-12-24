@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import { ABILITIES, type Ability, type AbilityId } from '../src/data/abilities';
+import { HEROES, type HeroTypeId } from '../src/data/units';
+import { ALL_SOUNDS, layersOf } from '../src/client/sound';
+import { underWay } from '../src/client/underway';
+import { step } from '../src/rules/step';
+import { createWorld } from '../src/rules/world';
+
+/** A hero with every ability learned and nothing to stop it casting. */
+function ready(type: HeroTypeId) {
+  const world = createWorld(1, undefined, undefined, type);
+  world.nextSpawnIn = Infinity;
+  const hero = world.heroes[0]!;
+  hero.level = 12;
+  hero.abilities.forEach((a) => (a.rank = 1));
+  hero.mana = 100;
+  const cast = (slot: number) => step(world, [{ type: 'cast', heroId: 1, slot, x: hero.x, y: hero.y }]);
+  return { world, hero, cast };
+}
+
+describe('what is at work on a hero', () => {
+  it('is nothing to begin with, and Blood rage once cast, until it runs out', () => {
+    const { world, hero, cast } = ready('berserker');
+    expect(underWay(world, hero)).toEqual([]);
+    cast(2);
+    const [rage] = underWay(world, hero);
+    expect(rage).toMatchObject({ ability: 'bloodrage' });
+    expect(rage!.secondsLeft).toBeCloseTo(7, 0);
+    for (let i = 0; i < 30 * 5; i++) step(world);
+    expect(underWay(world, hero)[0]!.secondsLeft).toBeCloseTo(2, 0);
+    for (let i = 0; i < 30 * 3; i++) step(world);
+    expect(underWay(world, hero)).toEqual([]);
+  });
+
+  // Every ability that gives a buff or a shield, or goes along with its hero.
+  const lasting = (Object.keys(HEROES) as HeroTypeId[]).flatMap((type) =>
+    HEROES[type].abilities.flatMap((id, slot) => {
+      const { buff, shield, pulses }: Ability = ABILITIES[id as AbilityId];
+      return buff || shield || pulses?.follows ? [[id, type, slot] as const] : [];
+    }),
+  );
+  it.each(lasting)('shows %s, from %s', (id, type, slot) => {
+    const { world, hero, cast } = ready(type);
+    hero.mana = 1000;
+    cast(slot);
+    const shown = underWay(world, hero);
+    expect(shown.filter((u) => u.ability === id)).toHaveLength(1);
+    expect(shown[0]!.share).toBeGreaterThan(0.9);
+  });
+
+  it('counts a run of casts', () => {
+    const { world, hero, cast } = ready('frostweaver');
+    hero.mana = 1000;
+    cast(0);
+    cast(1);
+    expect(underWay(world, hero)).toMatchObject([{ ability: 'gathering', count: 2 }]);
+  });
+});
+
+describe('sounds', () => {
+  it('there is one for every ability that is cast', () => {
+    for (const id of Object.keys(ABILITIES) as AbilityId[]) {
+      expect([id, layersOf(id).length > 0]).toEqual([id, !(ABILITIES[id] as Ability).passive]);
+    }
+  });
+
+  it('are made of numbers a browser accepts', () => {
+    expect(new Set(ALL_SOUNDS).size).toBe(ALL_SOUNDS.length);
+    for (const { from, to = from, lasts, loud, after = 0 } of ALL_SOUNDS.flatMap(layersOf)) {
+      expect(Math.min(from, to, lasts, loud)).toBeGreaterThan(0);
+      expect(loud).toBeLessThanOrEqual(1);
+      expect(after + lasts).toBeLessThan(5);
+    }
+  });
+});

@@ -14,6 +14,15 @@ export const WAVE_TIMING = {
   breakSeconds: 20,
 };
 
+/** Extra health, on top of a wave's strength: none before `from`, rising evenly to `most` at `to`, and kept after that. */
+export const EXTRA_HEALTH = { from: 5, to: 15, most: 0.6 };
+
+/** What to multiply the health of a wave's monsters by, besides its strength. Waves count from 1. */
+export function extraHealth(wave: number): number {
+  const { from, to, most } = EXTRA_HEALTH;
+  return 1 + most * Math.min(1, Math.max(0, (wave - from + 1) / (to - from + 1)));
+}
+
 /**
  * Strength climbs by 0.14 a wave up to wave 8, then by 0.38. A hero with no items should
  * be beaten somewhere around waves 15 to 20, however well it is played.

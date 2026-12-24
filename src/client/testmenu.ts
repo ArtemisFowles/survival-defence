@@ -7,16 +7,18 @@ type Send = (command: Command) => void;
 
 const GOLD = [500, 5000, 50000];
 const LEVELS = [1, 5, 20];
+const SPEEDS = [1, 2, 3];
 
 /** A menu for trying out later parts of the game without playing up to them. */
 export class TestMenu {
+  private speed = 1;
   private readonly wave: HTMLInputElement;
   private readonly most: HTMLElement;
   private readonly body: HTMLElement;
   private readonly picture: HTMLElement;
   private readonly who: HTMLElement;
 
-  constructor(root: HTMLElement, heroId: number, send: Send, private readonly renderer: Renderer, chooseHero: () => void) {
+  constructor(root: HTMLElement, heroId: number, send: Send, private readonly renderer: Renderer, chooseHero: () => void, setSpeed: (times: number) => void) {
     const head = make('div', 'head', root);
     this.who = make('span', 'who', head);
     const open = make('button', 'open', head, 'Dev menu');
@@ -36,6 +38,23 @@ export class TestMenu {
     again.addEventListener('click', () => {
       again.blur();
       chooseHero();
+    });
+
+    const pace = make('div', 'line', body);
+    make('span', '', pace, 'Speed');
+    const speeds = SPEEDS.map((times) => {
+      const button = make('button', '', pace, `x${times}`);
+      const choose = () => {
+        this.speed = times;
+        setSpeed(times);
+        speeds.forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+      };
+      button.addEventListener('click', () => {
+        button.blur();
+        choose();
+      });
+      button.setAttribute('aria-pressed', String(times === 1));
+      return button;
     });
 
     const row = (title: string, choices: number[], command: (n: number) => Command) => {
@@ -87,7 +106,7 @@ export class TestMenu {
   }
 
   update(world: World): void {
-    setText(this.who, HEROES[world.heroes[0]!.type].name);
+    setText(this.who, `${HEROES[world.heroes[0]!.type].name}${this.speed > 1 ? `, x${this.speed}` : ''}`);
     if (this.body.hidden) return;
     const { pace, card } = this.renderer;
     const alone = /swiftshader|llvmpipe|basic render|software/i.test(card) ? ' The browser is drawing without a graphics card: turn on hardware acceleration in its settings.' : '';

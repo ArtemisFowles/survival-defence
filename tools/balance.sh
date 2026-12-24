@@ -1,5 +1,6 @@
 #!/bin/sh
-# balance.sh <plain|items> <seeds> <last wave>
+# balance.sh <plain|items|attack> <seeds> <last wave>
+# plain buys nothing. attack buys items but never uses an ability, and should fall behind.
 # Which wave a simple player loses at, with each hero. HEROES="0 2" picks some, by their order in units.ts.
 # Several seeds can go in one call, as in "1 2 3": all the games share one queue, so no processor waits for a slow game.
 # HP=0.8 DMG=1.2 multiply monster health and damage, to try numbers out. Each game stops after 56 seconds ("time"),
