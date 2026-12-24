@@ -266,8 +266,8 @@ export const ABILITIES = {
     castRange: 400,
     dash: 'leap',
     radius: 120,
-    damage: [100, 160, 220],
-    stunSeconds: [0.8, 1, 1.2],
+    damage: [240, 360, 480],
+    stunSeconds: [1.5, 2, 2.5],
     fury: { perMonster: 10, most: 40 },
   },
 
