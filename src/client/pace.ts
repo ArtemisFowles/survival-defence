@@ -1,5 +1,7 @@
-/** Slower than this, in thousandths of a second a frame, and the picture gets simpler. A little inside 20 frames a second, to leave room. */
-export const TOO_SLOW = 42;
+/** Slower than this, in thousandths of a second a frame, and the picture gets simpler. Just under 40 frames a second. */
+export const TOO_SLOW = 26;
+/** Never put up with worse than this, about 24 frames a second, while there is a simpler picture to try. */
+const HOPELESS = 42;
 /** Quicker than this and there is room for a finer picture. */
 const ROOM = 21;
 /** Seconds of room needed before trying it. */
@@ -17,6 +19,9 @@ export class Pace {
   private calm = 0;
   private patience = PATIENCE;
   private climbed = false;
+  /** Where the last step down was from, and how slow it was there. */
+  private before: { step: number; most: number } | null = null;
+  private tooSlow = TOO_SLOW;
 
   constructor(
     readonly steps: number,
@@ -41,10 +46,19 @@ export class Pace {
     this.times = [];
     this.total = 0;
     if (!this.automatic) return false;
-    if (most > TOO_SLOW) {
+    const { before } = this;
+    this.before = null;
+    if (before && most > before.most * 0.9 && most <= HOPELESS) {
+      // Drawing less has not helped, so it is not the drawing: a phone saving its battery holds every page to 30, say.
+      this.tooSlow = HOPELESS;
+      this.patience *= 4;
+      return this.go(before.step);
+    }
+    if (most > this.tooSlow) {
+      this.before = { step: this.step, most };
       if (this.climbed) this.patience *= 4; // It was tried and did not last, so wait longer before the next try.
       this.climbed = false;
-      return this.go(this.step + (most > 200 ? 4 : most > 100 ? 3 : most > 60 ? 2 : 1));
+      return this.go(this.step + (most > 150 ? 4 : most > 90 ? 3 : most > 55 ? 2 : 1));
     }
     this.calm = most < ROOM ? this.calm + 1 : 0;
     if (this.calm < this.patience || this.step === 0) return false;

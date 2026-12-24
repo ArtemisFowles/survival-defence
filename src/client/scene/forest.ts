@@ -7,6 +7,7 @@ import { fewer } from './fewer';
 import { addCopies, type Copy } from './place';
 import { scatter } from './scatter';
 import { boulder, hewn, join, tube } from './shapes';
+import { toonPine } from './toon';
 
 /** Woodland carries on this far past the edges of the map. */
 export const BEYOND = 900;
@@ -137,18 +138,18 @@ export function buildForest(group: Group, level: Level, toPath: (p: Point) => nu
     const copies: Copy[] = turned(trees.filter((p) => Math.floor(p.n * 331) % 3 === kind), 0.72, 1.18, ['#8b9088', '#7b827c', '#979a88', '#70786f'])
       .concat(turned(young.filter((p) => Math.floor(p.n * 331) % 3 === kind), 0.36, 0.58, ['#8d9388', '#80887e']))
       .map((c) => ({ ...c, lean: (scatter(c.x) - 0.5) * 0.09 }));
-    addCopies(group, pineBoughs(kind + 1, tall, wide), leaves, copies, false);
+    addCopies(group, pineBoughs(kind + 1, tall, wide), leaves, copies, false, { toon: toonPine(tall, wide) });
     const trunk = join(tube(1.2, 5.6, tall * 0.94, '#4a3d33', [0, tall * 0.46, 0], [0, 0, 0], 7), ...[0, 1, 2, 3].map((i) => hewn([4, 10, 4], '#43372e', [Math.cos(i * 1.6) * 5, 2, Math.sin(i * 1.6) * 5], [Math.sin(i * 1.6) * -0.7, 0, Math.cos(i * 1.6) * 0.7])));
-    addCopies(group, trunk, wood, copies.map((c) => ({ ...c, shade: '#ffffff' })), false);
+    addCopies(group, trunk, wood, copies.map((c) => ({ ...c, shade: '#ffffff' })), false, { toon: null });
   });
 
   // --- Forest floor ---
   const open = (gap: number, seed: number, clear: number, margin = 420) => spread(gap, seed, margin).filter((p) => toPath(p) > half + clear);
-  addCopies(group, tuft(11, 24, 10, 1.1, 11, 3), leafMaterial('fern'), turned(open(44, 7, 26).filter((p) => p.n > 0.35), 0.5, 1.15, ['#7e8a70', '#69775f', '#8e9478']), false, { thin: true });
+  addCopies(group, tuft(11, 24, 10, 1.1, 11, 3), leafMaterial('fern'), turned(open(44, 7, 26).filter((p) => p.n > 0.35), 0.5, 1.15, ['#7e8a70', '#69775f', '#8e9478']), false, { thin: true, toon: null });
   const blades = leafMaterial('grass');
-  addCopies(group, tuft(5, 17, 20, 0.45, 0, 5), blades, turned(open(22, 2, 14), 0.55, 1.3, ['#7a846a', '#687459', '#8f9070']), false, { thin: true });
+  addCopies(group, tuft(5, 17, 20, 0.45, 0, 5), blades, turned(open(22, 2, 14), 0.55, 1.3, ['#7a846a', '#687459', '#8f9070']), false, { thin: true, toon: null });
   // Weeds along the feet of the walls, inside.
-  addCopies(group, tuft(4, 11, 13, 0.4, 0, 8), blades, turned(spread(8, 9, 0).filter((p) => Math.abs(toPath(p) - half + 9.5) < 8 && p.n > 0.25), 0.5, 1.25, ['#9a9a62', '#7c8553', '#a89560']), false, { thin: true });
+  addCopies(group, tuft(4, 11, 13, 0.4, 0, 8), blades, turned(spread(8, 9, 0).filter((p) => Math.abs(toPath(p) - half + 9.5) < 8 && p.n > 0.25), 0.5, 1.25, ['#9a9a62', '#7c8553', '#a89560']), false, { thin: true, toon: null });
 
   const stone = stoneMaterial(1);
   const rocks = open(150, 5, 48).filter((p) => p.n > 0.25);
@@ -157,7 +158,7 @@ export function buildForest(group: Group, level: Level, toPath: (p: Point) => nu
     addCopies(group, rock(seed), stone, turned(rocks.filter((p) => Math.floor(p.n * 773) % 3 === seed - 1), 0.5, 1.9, ['#ffffff', '#d5dadd', '#e6e2da']), true, { shape: fewer(rock(seed), 7) }),
   );
   const bare = stoneMaterial(0.1, 0.9);
-  addCopies(group, boulder(2, '#4d4d4a', 4, 1), bare, turned(spread(27, 3, 0).filter((p) => toPath(p) < half - 26 && (p.n > 0.6 || toPath(p) > half - 42)), 0.5, 1.7, ['#ffffff', '#c9cdd0', '#b7b0a6']), false);
+  addCopies(group, boulder(2, '#4d4d4a', 4, 1), bare, turned(spread(27, 3, 0).filter((p) => toPath(p) < half - 26 && (p.n > 0.6 || toPath(p) > half - 42)), 0.5, 1.7, ['#ffffff', '#c9cdd0', '#b7b0a6']), false, { toon: null });
   // Fallen masonry, lost in the grass.
   addCopies(group, hewn([30, 3, 22], '#63676b', [0, 0, 0], [0.03, 0, 0.04], 2.4), bare, turned(spread(120, 8, 60).filter((p) => p.n > 0.4 && toPath(p) < half + 90 && toPath(p) > half + 24), 0.7, 1.25, ['#ffffff', '#d4d8da', '#bfc3c4']), true);
 

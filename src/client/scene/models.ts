@@ -1,7 +1,8 @@
-import { Bone, Group, Skeleton, SkinnedMesh, Sphere, Vector3, type BufferGeometry, type Matrix4, type MeshStandardMaterial, type Object3D } from 'three';
+import { Bone, Color, Group, Skeleton, SkinnedMesh, Sphere, Vector3, type BufferGeometry, type Matrix4, type MeshStandardMaterial, type Object3D, type ShaderMaterial } from 'three';
 import { FINER } from './detail';
 import { fewer } from './fewer';
 import { figureMaterial } from './materials';
+import { toonFigure } from './toon';
 import * as horde from './horde';
 import { recoloured, type Dress } from './dress';
 import * as monsters from './monsters';
@@ -75,11 +76,11 @@ const MAKERS = {
 export type ModelId = keyof typeof MAKERS;
 export const MODEL_IDS = Object.keys(MAKERS) as ModelId[];
 
-/** Fine is for the few on screen that matter most, plain for crowds, and coarse for slower computers. */
-export type Detail = 'fine' | 'plain' | 'coarse';
+/** Fine is for the few on screen that matter most, plain for crowds, and the rest for slower computers. */
+export type Detail = 'fine' | 'plain' | 'coarse' | 'rough';
 /** About how far apart the points of a figure's skin are, on the map. */
-const CELL: Record<Exclude<Detail, 'coarse'>, number> = { fine: 0.62, plain: 1.15 };
-const COARSE = 2.6;
+const CELL: Record<'fine' | 'plain', number> = { fine: 0.62, plain: 1.15 };
+const FEWER = { coarse: 2.6, rough: 5.6 };
 
 interface Skin {
   geometry: BufferGeometry;
@@ -100,9 +101,9 @@ function modelOf(id: ModelId): Model {
 export function prepare(id: ModelId, detail: Detail): Skin {
   const key = `${id} ${detail}`;
   let skin = skins.get(key);
-  if (!skin && detail === 'coarse') {
+  if (!skin && (detail === 'coarse' || detail === 'rough')) {
     const { geometry, inverses } = prepare(id, 'plain');
-    skin = { geometry: fewer(geometry, COARSE / Math.min(1, modelOf(id).scale)), inverses };
+    skin = { geometry: fewer(geometry, FEWER[detail] / Math.min(1, modelOf(id).scale)), inverses };
     skins.set(key, skin);
   }
   if (!skin) {
@@ -123,12 +124,18 @@ interface Hung<M, J extends string> {
 export type Puppet = {
   id: ModelId;
   root: Group;
-  /** Its own, so that it can flash or be tinted. */
-  material: MeshStandardMaterial;
+  /** From the figure as made to each of its joints. */
+  inverses: Matrix4[];
+  /** The name of its colours. */
+  dress: string;
+  /** Added to its colour, so that it can flash or be tinted. */
+  tint: Color;
   /** Of the model, and of how large this one of its kind is. */
   scale: number;
   height: number;
-  setDetail(detail: Detail): void;
+  setDetail(detail: Detail, toon: boolean): void;
+  /** For one drawn with its crowd: what it looks like at a level of detail. */
+  shape(detail: Detail): Shape;
   dispose(): void;
 } & (Hung<Upright, UprightJoint> | Hung<Beast, BeastJoint> | Hung<Spider, SpiderJoint>);
 
@@ -142,11 +149,27 @@ function dressed(id: ModelId, detail: Detail, dress?: Dress): Skin {
   return skin;
 }
 
-export function makePuppet(id: ModelId, detail: Detail = 'fine', dress?: Dress): Puppet {
+/** What a figure of a crowd is drawn as, and a plainer one to throw its shadow. */
+export interface Shape {
+  body: BufferGeometry;
+  shade: BufferGeometry;
+}
+const shapes = new Map<string, Shape>();
+
+/** Gets a figure in some colours ready before it is first seen. */
+export function shapeOf(id: ModelId, detail: Detail, dress?: Dress): Shape {
+  const key = `${id} ${detail} ${dress?.name}`;
+  const shape = shapes.get(key) ?? { body: dressed(id, detail, dress).geometry, shade: prepare(id, 'rough').geometry };
+  shapes.set(key, shape);
+  return shape;
+}
+
+/** `alone` is for one drawn by itself. The rest have only joints, and are drawn by their crowd. */
+export function makePuppet(id: ModelId, { detail = 'fine', dress, alone = true, toon = false }: { detail?: Detail; dress?: Dress; alone?: boolean; toon?: boolean } = {}): Puppet {
   const model = modelOf(id);
   const scale = model.scale * (dress?.size ?? 1);
   const { geometry, inverses } = dressed(id, detail, dress);
-  const material = figureMaterial();
+  const tint = new Color(0, 0, 0);
   const root = new Group();
   const joints: Record<string, Bone> = {};
   const places: Joints<string> = model.body === 'upright' ? uprightJoints(model.build) : model.body === 'beast' ? BEAST : SPIDER;
@@ -156,23 +179,42 @@ export function makePuppet(id: ModelId, detail: Detail = 'fine', dress?: Dress):
     (parent ? joints[parent]! : root).add(joint);
     joints[name] = joint;
   }
-  const skeleton = new Skeleton(Object.values(joints), inverses);
-  const mesh = new SkinnedMesh(geometry, material);
-  mesh.bind(skeleton, root.matrix.clone());
-  mesh.castShadow = mesh.receiveShadow = true;
-  // Large enough for any pose, as working it out from the pose is slow.
-  mesh.boundingSphere = new Sphere(new Vector3(0, model.tall * 0.5, 0), model.tall * 1.1);
-  root.add(mesh);
+  let skeleton: Skeleton | null = null;
+  let mesh: SkinnedMesh | null = null;
+  const looks: { real?: MeshStandardMaterial; toon?: ShaderMaterial } = {};
+  const lookFor = (cartoon: boolean) => {
+    if (cartoon) {
+      looks.toon ??= toonFigure();
+      looks.toon.uniforms.tint!.value = tint;
+      return looks.toon;
+    }
+    looks.real ??= figureMaterial();
+    looks.real.emissive = tint;
+    return looks.real;
+  };
+  if (alone) {
+    skeleton = new Skeleton(Object.values(joints), inverses);
+    mesh = new SkinnedMesh(geometry, lookFor(toon));
+    mesh.bind(skeleton, root.matrix.clone());
+    mesh.castShadow = mesh.receiveShadow = true;
+    // Large enough for any pose, as working it out from the pose is slow.
+    mesh.boundingSphere = new Sphere(new Vector3(0, model.tall * 0.5, 0), model.tall * 1.1);
+    root.add(mesh);
+  }
   root.scale.setScalar(scale);
   return {
-    id, root, joints, material, model, scale, height: model.tall * scale,
-    setDetail(to) {
+    id, root, joints, inverses, tint, model, scale, height: model.tall * scale, dress: dress?.name ?? '',
+    setDetail(to, cartoon) {
+      if (!mesh) return;
       mesh.geometry = dressed(id, to, dress).geometry;
+      mesh.material = lookFor(cartoon);
     },
+    shape: (to) => shapeOf(id, to, dress),
     dispose() {
       root.removeFromParent();
-      skeleton.dispose();
-      material.dispose();
+      skeleton?.dispose();
+      looks.real?.dispose();
+      looks.toon?.dispose();
     },
   } as Puppet;
 }

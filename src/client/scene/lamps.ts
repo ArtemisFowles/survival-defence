@@ -1,6 +1,7 @@
 import { AdditiveBlending, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, PointLight, ShaderMaterial } from 'three';
 import type { Point } from '../../data/level';
 import { distance } from '../../rules/geometry';
+import { FLASHES, lit, REACH } from './field';
 import { clock } from './materials';
 import { scatter } from './scatter';
 
@@ -18,10 +19,7 @@ interface Flash extends Lamp {
   life: number;
 }
 
-/** How far a light carries. */
-const REACH = 175;
 const FLASH_REACH = 300;
-const FLASHES = 2;
 
 /**
  * There are far more lamps than a graphics card can light at once, so a few real
@@ -63,9 +61,16 @@ export class Lamps {
   limit(count: number): void {
     this.count = Math.min(count, this.lights.length);
     this.lights.forEach((light, i) => (light.visible = i < this.count));
+    // With none at work, everything looks its light up instead (field.ts).
+    for (const light of this.flashLights) light.visible = count > 0;
   }
 
   update(centre: Point, seconds: number, dt: number): void {
+    if (this.count > 0) this.shineNearest(centre, seconds);
+    this.shineFlashes(dt);
+  }
+
+  private shineNearest(centre: Point, seconds: number): void {
     const near = this.lamps.map((lamp, i) => ({ lamp, i, away: distance(lamp, centre) })).sort((a, b) => a.away - b.away);
     // The one that just misses out sets how far the others have faded.
     const edge = near[this.count]?.away ?? Infinity;
@@ -77,12 +82,17 @@ export class Lamps {
       const flicker = lamp.fire ? 0.86 + Math.sin(seconds * 11 + i * 5) * 0.07 + Math.sin(seconds * 23.7 + i * 2) * 0.07 : 1;
       this.shine(light, lamp, lamp.power * fade * flicker);
     });
+  }
+
+  private shineFlashes(dt: number): void {
     for (const f of this.flashes) f.age += dt;
     this.flashes = this.flashes.filter((f) => f.age < f.life);
     this.flashLights.forEach((light, k) => {
       const flash = this.flashes[k];
       if (flash) this.shine(light, flash, flash.power * (1 - flash.age / flash.life) ** 2);
       else light.intensity = 0;
+      lit.flashAt.value[k]!.copy(light.position);
+      lit.flashColour.value[k]!.copy(light.color).multiplyScalar(light.intensity);
     });
   }
 

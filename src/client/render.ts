@@ -55,14 +55,18 @@ import { underWay } from './underway';
 import { AIM, archery, ARROW_LONG, REST } from './scene/archery';
 import { Effects, HALO_LINE, type Spot } from './scene/effects';
 import { buildGround, type Ground } from './scene/ground';
+import { Crowd } from './scene/crowd';
+import { MOON } from './scene/field';
+import { floorMaterial, paintFloor, type Style } from './scene/floor';
 import { Lamps } from './scene/lamps';
+import { replaced, toonScenery } from './scene/toon';
 import { Pace } from './pace';
 import { canvasFor, FilmPass, ShadePass } from './scene/lens';
 import { clock, lighten } from './scene/materials';
 import { Mirror, UNMIRRORED } from './scene/mirror';
 import { drawLess } from './scene/place';
-import { dressOf, type Dress } from './scene/dress';
-import { makePuppet, prepare, type Detail, type Fighting, type ModelId, type Puppet, type Upright } from './scene/models';
+import { DRESSES, dressOf, type Dress } from './scene/dress';
+import { makePuppet, MODEL_IDS, prepare, shapeOf, type Detail, type Fighting, type ModelId, type Puppet, type Upright } from './scene/models';
 import { GESTURE_SECONDS, pose, type Gesture, type Motion } from './scene/poses';
 import { tangle } from './scene/roots';
 import { scatter } from './scene/scatter';
@@ -103,8 +107,8 @@ const LENS = 34;
 const TILT = 45;
 /** How much light comes from the sky all round. Metal gets more of it, in its own shader. */
 const DIM = 0.4;
-/** Where the moon stands: low, and off to one side, so that every edge catches it. */
-const MOON = [-800, 610, 370] as const;
+
+const MOONLIGHT = { colour: '#b9cdec', power: 4.6 };
 
 /** The abilities that are cast. Passives are never seen by themselves. */
 type Cast = { [K in AbilityId]: (typeof ABILITIES)[K] extends { passive: unknown } ? never : K }[AbilityId];
@@ -195,32 +199,38 @@ interface Quality {
   every: number;
   /** The full shapes, or simpler ones with far fewer faces. */
   shapes: 'full' | 'simple';
-  /** Whether surfaces are worked out in full. */
-  surfaces: 'full' | 'light';
-  lamps: number;
+  /** Worked out in full for every dot, or with the ground and all lamplight done when the game loads, or drawn flat like a cartoon. */
+  style: 'live' | 'painted' | 'toon';
   /** Share of the grass and ferns. */
   growth: number;
+  /** Sheets of mist, and whether it rains. */
+  mist: number;
+  rain: boolean;
 }
 
-/** From the finest to the quickest. Each takes about two thirds of the time of the one before. */
+const TOON = { samples: 0, mirror: false, shade: false, bloom: false, shadows: 0, every: 1, shapes: 'simple', style: 'toon', growth: 0, mist: 0, rain: false } as const;
+/** From the finest to the quickest. */
 const QUALITY: Quality[] = [
-  { sharpness: 1.5, samples: 2, mirror: true, shade: true, bloom: true, shadows: 3072, every: 1, shapes: 'full', surfaces: 'full', lamps: 8, growth: 1 },
-  { sharpness: 1.1, samples: 2, mirror: true, shade: true, bloom: true, shadows: 3072, every: 1, shapes: 'full', surfaces: 'full', lamps: 8, growth: 1 },
-  { sharpness: 1, samples: 2, mirror: false, shade: true, bloom: true, shadows: 2048, every: 1, shapes: 'simple', surfaces: 'full', lamps: 8, growth: 0.7 },
-  { sharpness: 0.85, samples: 0, mirror: false, shade: false, bloom: true, shadows: 2048, every: 2, shapes: 'simple', surfaces: 'light', lamps: 4, growth: 0.6 },
-  { sharpness: 0.72, samples: 0, mirror: false, shade: false, bloom: false, shadows: 1536, every: 2, shapes: 'simple', surfaces: 'light', lamps: 4, growth: 0.4 },
-  { sharpness: 0.58, samples: 0, mirror: false, shade: false, bloom: false, shadows: 1024, every: 3, shapes: 'simple', surfaces: 'light', lamps: 3, growth: 0.2 },
-  { sharpness: 0.45, samples: 0, mirror: false, shade: false, bloom: false, shadows: 0, every: 1, shapes: 'simple', surfaces: 'light', lamps: 3, growth: 0 },
-  { sharpness: 0.33, samples: 0, mirror: false, shade: false, bloom: false, shadows: 0, every: 1, shapes: 'simple', surfaces: 'light', lamps: 2, growth: 0 },
+  { sharpness: 1.5, samples: 2, mirror: true, shade: true, bloom: true, shadows: 3072, every: 1, shapes: 'full', style: 'live', growth: 1, mist: 3, rain: true },
+  { sharpness: 1.25, samples: 2, mirror: false, shade: true, bloom: true, shadows: 2048, every: 1, shapes: 'full', style: 'painted', growth: 1, mist: 2, rain: true },
+  { sharpness: 1, samples: 2, mirror: false, shade: false, bloom: true, shadows: 2048, every: 2, shapes: 'simple', style: 'painted', growth: 0.7, mist: 1, rain: true },
+  { sharpness: 0.85, samples: 0, mirror: false, shade: false, bloom: true, shadows: 1536, every: 2, shapes: 'simple', style: 'painted', growth: 0.4, mist: 1, rain: true },
+  { sharpness: 0.7, samples: 0, mirror: false, shade: false, bloom: false, shadows: 1024, every: 3, shapes: 'simple', style: 'painted', growth: 0.2, mist: 0, rain: false },
+  // Better a clear drawing than a blurred photograph.
+  { ...TOON, sharpness: 1 },
+  { ...TOON, sharpness: 0.7 },
 ];
+/** Phones and tablets, which have far more dots than they can fill, are always drawn. */
+const QUALITY_TOUCH: Quality[] = [2, 1.5, 1.15, 0.85, 0.65].map((sharpness) => ({ ...TOON, sharpness }));
 /** Where to begin on a computer not seen before. */
 const FIRST_STEP = 2;
-const REMEMBERED = 'survival-defence picture';
 
-function lastStep(): number {
+const rememberedAs = (touch: boolean) => `survival-defence picture ${touch ? 'touch' : 'desktop'} 2`;
+
+function lastStep(steps: Quality[], touch: boolean): number {
   try {
-    const step = Number(localStorage.getItem(REMEMBERED) ?? FIRST_STEP);
-    return QUALITY[step] ? step : FIRST_STEP;
+    const step = Number(localStorage.getItem(rememberedAs(touch)) ?? FIRST_STEP);
+    return steps[step] ? step : FIRST_STEP;
   } catch {
     return FIRST_STEP; // Storage can be turned off.
   }
@@ -251,7 +261,9 @@ interface Figure extends Omit<Motion, 'time'> {
   facing: number;
   at: Point;
   sinceStruck: number;
-  shadow: Mesh;
+  /** Drawn together with its kind, with these under it. Not so for heroes. */
+  crowd?: { grounded: boolean; seen: boolean; ring: Color; ringSize: number };
+  shadow?: Mesh;
   ring?: Mesh<BufferGeometry, MeshBasicMaterial>;
   bubble?: Mesh;
   /** What shows that it burns all around it. */
@@ -354,6 +366,9 @@ const ZONE_LOOKS: Partial<
 
 const bright = (color: string) => new MeshBasicMaterial({ color: new Color(color).multiplyScalar(2.2) });
 
+/** Dots drawn for each dot of a letter. */
+const LETTERING = 1.5;
+
 /** What each ranged fighter sends flying. Anything not here shoots arrows. */
 const GLOWING: Partial<Record<ModelId, { shape: BufferGeometry; look: MeshBasicMaterial; trail: MeshBasicMaterial }>> = {
   stormcaller: { shape: ball(5, '#ffffff'), look: bright('#c9f3ff'), trail: see('#6fd4ff', 0.6) },
@@ -369,7 +384,7 @@ export class Renderer {
   private readonly pen: CanvasRenderingContext2D;
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(LENS, 1, 100, 5000);
-  private readonly sun = new DirectionalLight('#b9cdec', 4.6);
+  private readonly sun = new DirectionalLight(MOONLIGHT.colour, MOONLIGHT.power);
   private readonly lamps = new Lamps(8);
   private readonly effects = new Effects(this.lamps);
   private readonly rain = new Rain();
@@ -381,7 +396,8 @@ export class Renderer {
   private readonly signs = runes(6);
   private readonly underfoot = new MeshBasicMaterial({ color: '#000000', map: contact(), transparent: true, opacity: 0.95, depthWrite: false });
   private readonly caster = new Raycaster();
-  private ground: (Ground & { level: Level }) | null = null;
+  private ground: (Ground & { level: Level; live: Material; toon?: Group; floors: Partial<Record<Style, Material>>; painted?: Style }) | null = null;
+  private readonly crowd = new Crowd(SHEET, see('#ffffff', 1, this.halo), this.underfoot);
 
   /** Positions one tick ago, so movement can be drawn smoothly between ticks. */
   private previous = new Map<number, Point>();
@@ -407,7 +423,8 @@ export class Renderer {
   private seconds = 0;
 
   /** Chooses how finely to draw. */
-  readonly pace = new Pace(QUALITY.length, lastStep());
+  readonly pace: Pace;
+  private readonly steps: Quality[];
   /** What draws the picture, as the browser tells it. */
   readonly card: string;
   private lastDrawn = 0;
@@ -417,9 +434,13 @@ export class Renderer {
     private readonly canvas: HTMLCanvasElement,
     /** Lies over the 3D view, for bars and words. */
     private readonly overlay: HTMLCanvasElement,
+    /** On a phone or tablet. */
+    private readonly touch = false,
   ) {
+    this.steps = touch ? QUALITY_TOUCH : QUALITY;
+    this.pace = new Pace(this.steps.length, lastStep(this.steps, touch));
     this.pen = overlay.getContext('2d')!;
-    this.gl = new WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' });
+    this.gl = new WebGLRenderer({ canvas, antialias: touch, alpha: true, powerPreference: 'high-performance' });
     const context = this.gl.getContext();
     const names = context.getExtension('WEBGL_debug_renderer_info');
     this.card = String(context.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : context.RENDERER));
@@ -434,18 +455,24 @@ export class Renderer {
     this.gl.toneMappingExposure = 1.5;
     scene.environment = nightSky(this.gl);
     scene.environmentIntensity = DIM;
-    scene.add(new HemisphereLight('#6f8096', '#1d2229', 0.55), sun, sun.target, this.effects.group, this.lamps.group, this.rain.lines);
+    scene.add(new HemisphereLight('#6f8096', '#1d2229', 0.55), sun, sun.target, this.effects.group, this.lamps.group, this.rain.lines, this.crowd.group);
     // More than one sample smooths edges, which drawing to a texture would otherwise lose.
     this.composer = new EffectComposer(this.gl, canvasFor());
     this.composer.addPass(new RenderPass(scene, this.camera));
     this.composer.addPass(this.shade);
-    this.composer.addPass(this.bloom);
+    // Glow is soft, so half as many dots will do.
+    const { bloom } = this;
+    const full = bloom.setSize.bind(bloom);
+    bloom.setSize = (w, h) => full(Math.ceil(w / 2), Math.ceil(h / 2));
+    this.composer.addPass(bloom);
     this.composer.addPass(new FilmPass());
     sun.shadow.autoUpdate = false;
     Object.assign(sun.shadow.camera, { left: -680, right: 680, top: 680, bottom: -680, near: 100, far: 2100 });
     sun.shadow.normalBias = 1.5;
     for (const mesh of Object.values(this.aim)) scene.add(mesh);
-    this.helper = this.makeFigure('helper', { x: 0, y: 0 }, Math.PI / 2);
+    // Anything written before its letters had loaded is written again.
+    document.fonts?.addEventListener('loadingdone', () => this.lettering.clear());
+    this.helper = this.makeFigure('helper', { x: 0, y: 0 }, Math.PI / 2, { alone: true });
     scene.add(this.helper.puppet.root);
     this.setQuality();
   }
@@ -510,6 +537,7 @@ export class Renderer {
     for (const { mesh } of this.arrows.values()) this.scene.remove(mesh);
     for (const { group } of this.zones.values()) this.scene.remove(group);
     for (const map of [this.previous, this.facing, this.figures, this.arrows, this.zones]) map.clear();
+    for (const { stars } of this.figures.values()) stars?.removeFromParent();
     this.fallen = [];
     this.words = [];
     this.effects.clear();
@@ -849,6 +877,7 @@ export class Renderer {
     figure.sinceDeath = 0;
     figure.gesture = null;
     figure.whirling = false;
+    if (figure.crowd) figure.crowd.grounded = false;
     for (const extra of [figure.shadow, figure.ring, figure.bubble, figure.stars]) extra?.removeFromParent();
     if (figure.bow) figure.bow.arrow.visible = false;
     this.fallen.push({ figure, lies });
@@ -880,8 +909,10 @@ export class Renderer {
     const mine = world.heroes.find((h) => h.id === this.me) ?? world.heroes[0]!;
     this.pointCamera(this.drawnAt(mine, alpha));
 
+    this.crowd.begin(this.camera);
     this.drawUnits(world, alpha, dt, hoveredId, aim?.targetId);
     this.drawFallen(dt);
+    this.gather();
     this.moveFigure(this.helper, world.level.helperSpot, dt, Math.PI / 2 + Math.sin(this.seconds * 0.5) * 0.3);
     this.helper.puppet.root.position.y = 11;
     this.drawArrows(world, alpha);
@@ -892,24 +923,66 @@ export class Renderer {
     this.lamps.update(hero, this.seconds, dt);
     this.rain.follow(hero);
     clock.value = this.seconds;
-    const { mirror, every } = this.quality;
+    const { mirror, every, style } = this.quality;
     if (this.frames++ % every === 0) this.sun.shadow.needsUpdate = true;
-    this.mirror.draw(this.gl, this.scene, this.camera, mirror);
-    this.composer.render();
+    if (style === 'toon') {
+      this.gl.setRenderTarget(null);
+      this.gl.render(this.scene, this.camera);
+    } else {
+      this.mirror.draw(this.gl, this.scene, this.camera, mirror);
+      this.composer.render();
+    }
     this.drawOverlay(world, alpha, dt, aim?.targetId);
     this.watchSpeed();
   }
 
   private setGround(level: Level): void {
     if (this.ground) this.scene.remove(this.ground.group);
-    this.ground = { ...buildGround(level), level };
-    this.scene.add(this.ground.group);
-    drawLess(this.ground.group, this.quality.shapes === 'simple', this.quality.growth);
+    const ground = buildGround(level);
+    this.ground = { ...ground, level, live: ground.land.material as Material, floors: {} };
+    this.scene.add(ground.group);
+    this.dressGround();
     this.lamps.set(this.ground.lamps);
   }
 
+  /** Gives the ground and scenery the look of the present quality, painting what has to be painted first. */
+  private dressGround(): void {
+    const { ground } = this;
+    if (!ground) return;
+    const { style, shapes, growth, mist } = this.quality;
+    const toon = style === 'toon';
+    drawLess(ground.group, shapes === 'simple', growth);
+    if (toon) ground.toon ??= toonScenery(ground.group, ground.toPaint.field);
+    if (ground.toon) {
+      if (toon) this.scene.add(ground.toon);
+      else ground.toon.removeFromParent();
+      ground.group.traverse((thing) => {
+        if (thing === ground.land || !replaced(thing)) return;
+        thing.userData.layers ??= thing.layers.mask;
+        thing.layers.mask = toon ? 0 : (thing.userData.layers as number);
+      });
+    }
+    ground.haze.forEach((sheet, i) => (sheet.visible = i < mist));
+    ground.marks.visible = !toon;
+    if (style === 'live') {
+      ground.land.material = ground.live;
+      return;
+    }
+    const want: Style = toon ? 'toon' : 'real';
+    if (ground.painted !== want) {
+      const wide = Math.min(this.gl.capabilities.maxTextureSize, toon && this.touch ? 2048 : 4096);
+      paintFloor(this.gl, this.scene.environment, DIM, MOONLIGHT, MOON, ground.toPaint, want, wide);
+      ground.painted = want;
+    }
+    ground.land.material = ground.floors[want] ??= floorMaterial(want);
+  }
+
+  /** The size of the canvas on the page, asked for once a frame, as asking is slow. */
+  private page = { w: 1, h: 1 };
+
   private fitToWindow(): void {
     const { clientWidth: w, clientHeight: h } = this.canvas;
+    this.page = { w, h };
     const ratio = Math.min(this.quality.sharpness, window.devicePixelRatio || 1);
     const size = this.gl.getSize(new Vector2());
     if (size.x !== w || size.y !== h || this.gl.getPixelRatio() !== ratio) {
@@ -920,7 +993,7 @@ export class Renderer {
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
     }
-    const sharp = Math.min(window.devicePixelRatio || 1, this.quality.sharpness < 0.8 ? 1 : 2);
+    const sharp = Math.min(window.devicePixelRatio || 1, this.quality.sharpness < 0.8 ? 1 : this.touch ? 1.5 : 2);
     const { overlay } = this;
     if (overlay.width !== Math.round(w * sharp) || overlay.height !== Math.round(h * sharp)) {
       overlay.width = Math.round(w * sharp);
@@ -942,14 +1015,14 @@ export class Renderer {
 
   /** Screen pixels to one map pixel, at the hero's distance. */
   private get zoom(): number {
-    const { clientWidth: w, clientHeight: h } = this.canvas;
+    const { w, h } = this.page;
     return Math.max(w / VIEW.width, h / VIEW.height) / this.wide;
   }
 
   /** Behind and above the hero, looking down at it. */
   private pointCamera({ x, y }: Point): void {
     const { camera, sun } = this;
-    const away = this.canvas.clientHeight / this.zoom / (2 * Math.tan((LENS * Math.PI) / 360));
+    const away = this.page.h / this.zoom / (2 * Math.tan((LENS * Math.PI) / 360));
     const tilt = (TILT * Math.PI) / 180;
     // Aims a little below the hero, to keep it clear of the bars along the bottom.
     const south = y + 36;
@@ -965,19 +1038,24 @@ export class Renderer {
   private detailOf(id: ModelId): Detail {
     // Heroes are few and watched closely. Everything else comes in crowds.
     const close = id in HEROES || id === 'helper' || id === 'dragon' || id === 'overlord';
+    if (this.quality.style === 'toon') return close ? 'coarse' : 'rough';
     return this.quality.shapes === 'simple' ? (close ? 'plain' : 'coarse') : close ? 'fine' : 'plain';
   }
 
-  private makeFigure(id: ModelId, at: Point, facing: number, dress?: Dress): Figure {
-    const puppet = makePuppet(id, this.detailOf(id), dress);
-    const shadow = new Mesh(SHEET, this.underfoot);
-    shadow.position.y = 0.9 / puppet.scale;
-    const wide = { upright: [23, 23], beast: [40, 23], spider: [38, 34] }[puppet.model.body];
-    shadow.scale.set(wide[0]!, 1, wide[1]!);
-    puppet.root.add(shadow);
+  private makeFigure(id: ModelId, at: Point, facing: number, { dress, alone = false }: { dress?: Dress; alone?: boolean } = {}): Figure {
+    const puppet = makePuppet(id, { detail: this.detailOf(id), dress, alone, toon: this.quality.style === 'toon' });
+    let shadow: Mesh | undefined;
+    if (alone) {
+      shadow = new Mesh(SHEET, this.underfoot);
+      shadow.position.y = 0.9 / puppet.scale;
+      const [long, wide] = FOOTPRINTS[puppet.model.body];
+      shadow.scale.set(long, 1, wide);
+      puppet.root.add(shadow);
+    }
     const figure: Figure = {
       puppet,
       shadow,
+      ...(!alone && { crowd: { grounded: true, seen: true, ring: new Color(0, 0, 0), ringSize: 0 } }),
       facing,
       at: { ...at },
       stride: scatter(at.x + at.y) * 6,
@@ -1013,7 +1091,7 @@ export class Renderer {
     puppet.dispose();
   }
 
-  private figureFor(unit: Unit, model: ModelId, facing: number, dress?: Dress): Figure {
+  private figureFor(unit: Unit, model: ModelId, facing: number, look: { dress?: Dress; alone?: boolean }): Figure {
     let figure = this.figures.get(unit.id);
     if (figure && figure.puppet.id !== model) {
       // Has turned into something else, or back again.
@@ -1024,18 +1102,18 @@ export class Renderer {
       figure = undefined;
     }
     if (!figure) {
-      figure = this.makeFigure(model, unit, this.facing.get(unit.id) ?? facing, dress);
+      figure = this.makeFigure(model, unit, this.facing.get(unit.id) ?? facing, look);
       this.figures.set(unit.id, figure);
-      this.scene.add(figure.puppet.root);
+      if (look.alone) this.scene.add(figure.puppet.root);
     }
     return figure;
   }
 
   private drawUnits(world: World, alpha: number, dt: number, hoveredId: number | null, targetId?: number): void {
     const present = new Set<number>();
-    const show = (unit: Unit, model: ModelId, facing: number, dress?: Dress): Figure => {
+    const show = (unit: Unit, model: ModelId, facing: number, look: { dress?: Dress; alone?: boolean } = {}): Figure => {
       present.add(unit.id);
-      const figure = this.figureFor(unit, model, facing, dress);
+      const figure = this.figureFor(unit, model, facing, look);
       this.getReady(figure, unit, alpha, dt, figure.bow !== undefined && world.monsters.some((m) => distance(m, unit) < HEROES.longshot.attackRange * 1.25));
       this.moveFigure(figure, this.drawnAt(unit, alpha), dt, this.facing.get(unit.id) ?? facing);
       return figure;
@@ -1043,7 +1121,7 @@ export class Renderer {
     for (const hero of world.heroes) {
       if (hero.respawnIn > 0) continue;
       const form = formOf(hero.buffs);
-      const figure = show(hero, (form?.form.model as ModelId | undefined) ?? hero.type, Math.PI / 2);
+      const figure = show(hero, (form?.form.model as ModelId | undefined) ?? hero.type, Math.PI / 2, { alone: true });
       this.ringUnder(figure, hero.id === this.me ? COLOURS.mine : COLOURS.mate, HEROES[hero.type].radius + (form ? 30 : 12), 1);
       figure.whirling = hero.holding !== null;
       this.tint(figure, hero.buffs.map((b) => UNDER[b.ability]).find((colour) => colour) ?? null);
@@ -1056,7 +1134,7 @@ export class Renderer {
         figure.airborne = true;
       } else if (figure.airborne) {
         figure.airborne = false;
-        figure.shadow.position.y = 0.9 / figure.puppet.scale;
+        if (figure.shadow) figure.shadow.position.y = 0.9 / figure.puppet.scale;
         if (figure.ring) figure.ring.position.y = 1.6 / figure.puppet.scale;
       }
       if (hero.shield > 0 && !figure.bubble) {
@@ -1073,7 +1151,7 @@ export class Renderer {
       figure.puppet.root.position.y = -Math.max(0, 1 - guard.leavesIn / 15) * figure.puppet.height;
     }
     for (const monster of world.monsters) {
-      const figure = show(monster, monster.type, Math.PI / 2, dressOf(monster));
+      const figure = show(monster, monster.type, Math.PI / 2, { dress: dressOf(monster) });
       const chasing = monster.mood.type === 'chase';
       const hovered = monster.id === hoveredId;
       const { radius } = MONSTERS[monster.type];
@@ -1084,6 +1162,7 @@ export class Renderer {
     }
     for (const [id, figure] of this.figures) {
       if (present.has(id)) continue;
+      figure.stars?.removeFromParent();
       this.discard(figure.puppet);
       this.figures.delete(id);
     }
@@ -1150,7 +1229,9 @@ export class Renderer {
     }
     puppet.root.position.set(at.x, 0, at.y);
     puppet.root.rotation.y = -figure.facing;
-    pose(puppet, { ...figure, time: this.seconds });
+    // Nobody sees how the ones off screen are standing.
+    if (figure.crowd && !(figure.crowd.seen = this.crowd.sees(at, puppet.height))) return;
+    pose(puppet, figure, this.seconds);
     if (figure.bow) this.bendBow(figure, figure.bow);
   }
 
@@ -1181,6 +1262,12 @@ export class Renderer {
   }
 
   private ringUnder(figure: Figure, colour: string, radius: number, opacity: number): void {
+    const shine = colour === COLOURS.foe ? 0.5 : colour === COLOURS.chasing ? 0.85 : 1.5;
+    if (figure.crowd) {
+      figure.crowd.ring.set(colour).multiplyScalar((shine * opacity) / GLOW);
+      figure.crowd.ringSize = radius / HALO_LINE;
+      return;
+    }
     if (!figure.ring) {
       figure.ring = new Mesh(SHEET, see(colour, opacity, this.halo));
       this.scene.add(figure.ring);
@@ -1190,14 +1277,15 @@ export class Renderer {
       figure.ring.scale.set(size, 1, size);
     }
     figure.ring.visible = opacity > 0;
-    figure.ring.material.color.set(colour).multiplyScalar(colour === COLOURS.foe ? 0.5 : colour === COLOURS.chasing ? 0.85 : 1.5);
+    figure.ring.material.color.set(colour).multiplyScalar(shine);
     figure.ring.material.opacity = opacity;
   }
 
   private tint(figure: Figure, colour: string | null): void {
-    const { emissive } = figure.puppet.material;
-    if (figure.sinceStruck < 0.08) emissive.set('#2e1712');
-    else emissive.set(colour ?? '#000000');
+    const { tint } = figure.puppet;
+    if (figure.sinceStruck < 0.08) tint.set('#2e1712');
+    else if (colour) tint.set(colour);
+    else tint.setRGB(0, 0, 0);
   }
 
   /** Stars going round the head of a stunned monster. */
@@ -1210,12 +1298,27 @@ export class Renderer {
         star.position.set(Math.cos(angle) * 17, 0, Math.sin(angle) * 17);
         figure.stars.add(star);
       }
-      figure.stars.position.set(8, figure.puppet.model.tall, 0);
-      figure.puppet.root.add(figure.stars);
+      this.scene.add(figure.stars);
     }
     if (!figure.stars) return;
     figure.stars.visible = monster.stunnedFor > 0;
+    figure.stars.position.set(figure.at.x, figure.puppet.height, figure.at.y);
     figure.stars.rotation.y = this.seconds * 5;
+  }
+
+  /** Hands everyone who comes in numbers over to be drawn together. */
+  private gather(): void {
+    const { crowd } = this;
+    const all = [...this.figures.values(), ...this.fallen.map((f) => f.figure)];
+    for (const { puppet, crowd: way, at, facing } of all) {
+      if (!way?.seen) continue;
+      crowd.add(puppet, puppet.shape(this.detailOf(puppet.id)));
+      if (!way.grounded) continue;
+      const [long, wide] = FOOTPRINTS[puppet.model.body];
+      crowd.shadow(at, long * puppet.scale, wide * puppet.scale, -facing);
+      if (way.ringSize > 0) crowd.ring(at, way.ringSize, way.ring);
+    }
+    crowd.end(this.quality.style === 'toon');
   }
 
   private drawFallen(dt: number): void {
@@ -1471,7 +1574,7 @@ export class Renderer {
 
   private onScreen(p: Point, height: number): Point {
     const spot = new Vector3(p.x, height, p.y).project(this.camera);
-    const { clientWidth: w, clientHeight: h } = this.canvas;
+    const { w, h } = this.page;
     return { x: ((spot.x + 1) / 2) * w, y: ((1 - spot.y) / 2) * h };
   }
 
@@ -1563,16 +1666,40 @@ export class Renderer {
     });
   }
 
+  /** Words already drawn once, as soft shadows are slow to draw. */
+  private readonly lettering = new Map<string, HTMLCanvasElement>();
+
   private write(text: string, x: number, y: number, size: number, colour: string, opacity: number): void {
+    if (text === '' || opacity <= 0) return;
     const { pen } = this;
-    pen.save();
+    const key = `${size} ${colour} ${text}`;
+    const picture = this.lettering.get(key) ?? this.letter(text, size, colour);
+    // The last used stay longest.
+    this.lettering.delete(key);
+    this.lettering.set(key, picture);
+    if (this.lettering.size > 400) this.lettering.delete(this.lettering.keys().next().value!);
+    const [w, h] = [picture.width / LETTERING, picture.height / LETTERING];
     pen.globalAlpha = opacity;
-    pen.font = `600 ${size * 1.12}px Cinzel, serif`;
+    pen.drawImage(picture, x - w / 2, y - h * 0.65, w, h);
+    pen.globalAlpha = 1;
+  }
+
+  private letter(text: string, size: number, colour: string): HTMLCanvasElement {
+    const picture = document.createElement('canvas');
+    const pen = picture.getContext('2d')!;
+    const font = `600 ${size * 1.12}px Cinzel, serif`;
+    pen.font = font;
+    const [w, h] = [pen.measureText(text).width + size, size * 2.2];
+    picture.width = Math.ceil(w * LETTERING);
+    picture.height = Math.ceil(h * LETTERING);
+    pen.scale(LETTERING, LETTERING);
+    const [x, y] = [w / 2, h * 0.65];
+    pen.font = font;
     pen.textAlign = 'center';
     // Engraved letters with a soft shadow, not outlined ones.
     pen.shadowColor = '#000';
-    pen.shadowBlur = size * 0.32;
-    pen.shadowOffsetY = size * 0.06;
+    pen.shadowBlur = size * 0.32 * LETTERING;
+    pen.shadowOffsetY = size * 0.06 * LETTERING;
     pen.fillStyle = '#0a0705';
     pen.fillText(text, x, y);
     pen.fillText(text, x, y + 1);
@@ -1583,7 +1710,7 @@ export class Renderer {
     face.addColorStop(1, colour);
     pen.fillStyle = face;
     pen.fillText(text, x, y);
-    pen.restore();
+    return picture;
   }
 
   /** A slim bar in a dark metal frame. Monsters on the hunt carry a claw mark beside theirs. */
@@ -1592,20 +1719,15 @@ export class Renderer {
     const [left, wide, tall] = [x - halfWidth, halfWidth * 2, 4.5];
     pen.fillStyle = '#000000a0';
     pen.fillRect(left - 2, y - 1.5, wide + 4, tall + 4);
-    const frame = pen.createLinearGradient(0, y - 1.5, 0, y + tall + 1.5);
-    frame.addColorStop(0, '#6b604f');
-    frame.addColorStop(0.5, '#2a251e');
-    frame.addColorStop(1, '#3f382d');
-    pen.fillStyle = frame;
+    pen.fillStyle = '#4a4236';
     pen.fillRect(left - 1.5, y - 1.5, wide + 3, tall + 3);
     pen.fillStyle = '#120e0b';
     pen.fillRect(left - 0.5, y - 0.5, wide + 1, tall + 1);
-    const fill = pen.createLinearGradient(0, y, 0, y + tall);
-    fill.addColorStop(0, light);
-    fill.addColorStop(0.4, main);
-    fill.addColorStop(1, deep);
-    pen.fillStyle = fill;
-    pen.fillRect(left, y, wide * fraction, tall);
+    // Three plain strips, as a smooth blend this small cannot be told from them.
+    [light, main, deep].forEach((shade, i) => {
+      pen.fillStyle = shade;
+      pen.fillRect(left, y + (i * tall) / 3, wide * fraction, tall / 3);
+    });
     if (fraction < 1) {
       pen.fillStyle = `${light}90`;
       pen.fillRect(left + wide * fraction - 1, y, 1, tall);
@@ -1631,7 +1753,7 @@ export class Renderer {
 
   /** Gives up sharpness, then reflections, then glow, then shadows, on a computer that cannot keep up. */
   private get quality(): Quality {
-    return QUALITY[this.pace.step]!;
+    return this.steps[this.pace.step]!;
   }
 
   private watchSpeed(): void {
@@ -1648,7 +1770,7 @@ export class Renderer {
   }
 
   private setQuality(): void {
-    const { samples, shade, bloom, shadows, shapes, surfaces, lamps, growth } = this.quality;
+    const { samples, shade, bloom, shadows, style, rain } = this.quality;
     this.shade.enabled = shade;
     this.bloom.enabled = bloom;
     for (const target of [this.composer.renderTarget1, this.composer.renderTarget2]) {
@@ -1664,22 +1786,60 @@ export class Renderer {
       sun.shadow.map = null;
     }
     this.frames = 0;
-    this.lamps.limit(lamps);
-    lighten(surfaces === 'light');
-    if (this.ground) drawLess(this.ground.group, shapes === 'simple', growth);
-    for (const { puppet } of [this.helper, ...this.figures.values(), ...this.fallen.map((f) => f.figure)]) puppet.setDetail(this.detailOf(puppet.id));
+    this.lamps.limit(style === 'live' ? 8 : 0);
+    lighten(style !== 'live');
+    this.rain.lines.visible = rain;
+    this.effects.simple = style === 'toon';
+    this.dressGround();
+    for (const { puppet } of [this.helper, ...this.figures.values(), ...this.fallen.map((f) => f.figure)]) puppet.setDetail(this.detailOf(puppet.id), style === 'toon');
     try {
-      localStorage.setItem(REMEMBERED, String(this.pace.step));
+      localStorage.setItem(rememberedAs(this.touch), String(this.pace.step));
     } catch {
       // Then it is worked out again next time.
     }
   }
 
-  /** Gets a figure's shapes ready, both the one to be used now and the one for if that changes. */
+  /** Gets a figure's shapes ready, in all its colours, both the one to be used now and the ones for if that changes. */
   prepare(id: ModelId): void {
-    if (this.detailOf(id) === 'fine') prepare(id, 'fine');
-    prepare(id, 'plain');
-    prepare(id, 'coarse');
+    const now = this.detailOf(id);
+    if (now === 'fine') prepare(id, 'fine');
+    for (const detail of ['plain', 'coarse', 'rough'] as const) prepare(id, detail);
+    if (!(id in MONSTERS)) return;
+    for (const dress of DRESSES) shapeOf(id, now, dress);
+  }
+
+  /**
+   * Draws one of everything behind the choice screen: each monster, ability and effect. The graphics card
+   * needs a moment for whatever it has not met before, and this way that moment is not in the middle of a fight.
+   */
+  rehearse(world: World): void {
+    const was = this.pace.automatic;
+    this.pace.automatic = false;
+    const hero = world.heroes[0]!;
+    const to = { x: hero.x + 90, y: hero.y };
+    for (const [i, id] of MODEL_IDS.filter((id) => !(id in HEROES)).entries()) {
+      const figure = this.makeFigure(id, { x: hero.x + (i % 6) * 40 - 100, y: hero.y - 60 + Math.floor(i / 6) * 40 }, 0);
+      this.fallen.push({ figure, lies: 0 });
+      figure.sinceDeath = 0;
+    }
+    const zones: Zone[] = [];
+    (Object.keys(LOOKS) as AbilityId[]).forEach((ability, i) => {
+      this.showCast(hero.id, ability, to, hero);
+      const { pulses, radius = 60, line, ball: orb } = ABILITIES[ability] as Ability;
+      if (!pulses && !orb) return;
+      zones.push({ id: -1 - i, ability, heroId: hero.id, ...to, radius, pulsesLeft: 3, ticksBetween: 20, nextPulseIn: 5, ...(line && { strip: { to, width: line.width } }) } as unknown as Zone);
+    });
+    this.effects.stain('blood', to, 20);
+    this.effects.blast(to, 40);
+    this.effects.mark(to, COLOURS.good);
+    this.effects.slash(to, 0, 50, 30);
+    // An arrow and something glowing, on their way.
+    const shot = { id: -200, x: hero.x + 30, y: hero.y + 30, targetId: hero.id, damage: 0, speed: 0 };
+    const staged: World = { ...world, zones, arrows: [{ ...shot, heroId: 0 }], spits: [{ ...shot, id: -201, monsterId: 0 }] };
+    this.draw(staged, 0, 0.02, null, null);
+    this.draw(staged, 0, 0.3, null, null);
+    this.reset();
+    this.pace.automatic = was;
   }
 
   /** Draws a hero on the choice screen. */
@@ -1694,7 +1854,7 @@ export class Renderer {
     light.position.set(90, 110, 120);
     const back = new DirectionalLight('#7fb0ff', 3);
     back.position.set(-120, 90, -90);
-    const figure = this.makeFigure(type, { x: 0, y: 0 }, 0);
+    const figure = this.makeFigure(type, { x: 0, y: 0 }, 0, { alone: true });
     const archer = figure.bow !== undefined;
     Object.assign(figure, { stride: 0, aiming: archer ? 1 : 0 });
     this.moveFigure(figure, { x: 0, y: 0 }, 0, 0);
@@ -1751,6 +1911,9 @@ function borderOf(long: number, width: number): BufferGeometry {
   BORDERS.set(key, shape);
   return shape;
 }
+
+/** How long and wide the soft dark under each kind of body is. */
+const FOOTPRINTS = { upright: [23, 23], beast: [40, 23], spider: [38, 34] } as const;
 
 const pick = ({ x, y }: Point): Point => ({ x, y });
 

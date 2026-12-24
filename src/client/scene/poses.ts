@@ -54,8 +54,10 @@ function swing({ sinceAttack, windUp }: Motion): { raised: number; through: numb
 }
 
 /** Bends every joint of a figure to suit a moment. */
-export function pose(puppet: Puppet, m: Motion): void {
-  for (const joint of Object.values(puppet.joints)) joint.rotation.set(0, 0, 0);
+export function pose(puppet: Puppet, motion: Omit<Motion, 'time'>, time: number): void {
+  const m = motion as Motion;
+  m.time = time;
+  for (const name in puppet.joints) (puppet.joints as Record<string, Object3D>)[name]!.rotation.set(0, 0, 0);
   // Naming both halves lets the compiler match the joints to the body.
   const { model } = puppet;
   if (model.body === 'upright') poseUpright(puppet.joints as Record<UprightJoint, Object3D>, model, m);

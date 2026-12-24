@@ -10,13 +10,13 @@ function play(pace: Pace, seconds: number, cost: (step: number) => number): void
   }
 }
 
-describe('keeping up at least 20 frames a second', () => {
+describe('keeping the picture smooth', () => {
   it('finds a step that is quick enough within a few seconds, however slow the computer', () => {
-    for (const slowness of [1, 2, 4, 8]) {
+    for (const slowness of [0.5, 1, 2, 4]) {
       const cost = (step: number) => 40 * slowness * 0.65 ** step;
       const pace = new Pace(8, 2);
       play(pace, 12, cost);
-      expect(1000 / Math.max(16.7, cost(pace.step))).toBeGreaterThan(20);
+      expect(1000 / Math.max(16.7, cost(pace.step))).toBeGreaterThan(38);
     }
   });
 
@@ -45,8 +45,14 @@ describe('keeping up at least 20 frames a second', () => {
 
   it('takes no notice of a hitch, or of the window being hidden', () => {
     const pace = new Pace(8, 3);
-    for (let i = 0; i < 600; i++) pace.frame(i % 40 === 0 ? 180 : i === 300 ? 60000 : 30);
+    for (let i = 0; i < 600; i++) pace.frame(i % 40 === 0 ? 180 : i === 300 ? 60000 : 24);
     expect(pace.step).toBe(3);
+  });
+
+  it('does not make the picture worse when that is no help, as on a phone that holds pages to 30 frames', () => {
+    const pace = new Pace(8, 2);
+    play(pace, 60, () => 33.3);
+    expect(pace.step).toBe(2);
   });
 
   it('leaves a step chosen by hand alone', () => {

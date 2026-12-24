@@ -24,7 +24,7 @@ export interface Dress {
 }
 
 /** One for each set of ten waves. */
-const DRESSES: Dress[] = [
+export const DRESSES: Dress[] = [
   { name: '', size: 1 },
   { name: 'Frozen', size: 1.08, wash: { colour: '#6ea6cf', much: 0.8, glow: '#7fd4ff', light: 1.35 } },
   { name: 'Blighted', size: 0.93, wash: { colour: '#79a03c', much: 0.78, glow: '#c6ff3a', light: 1.15 } },

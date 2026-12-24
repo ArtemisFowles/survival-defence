@@ -26,6 +26,12 @@ const EVERY = 130;
 /** Pixels of pinching for one notch of zoom. */
 const PINCH = 40;
 
+/** `?touch` in the address tries it out on a computer. */
+const FORCED = new URLSearchParams(location.search).has('touch');
+const COARSE = matchMedia('(pointer: coarse)');
+/** Whether this device is mainly worked with fingers. */
+export const byFinger = () => FORCED || COARSE.matches;
+
 export class Touch {
   on = false;
   /** The ability whose button is held down. */
@@ -33,9 +39,6 @@ export class Touch {
   private readonly fingers = new Map<number, Mouse>();
   private lead: { id: number; from: Mouse; since: number; last: number; following: boolean; onThing: boolean } | null = null;
   private button: number | null = null;
-  /** `?touch` in the address tries it out on a computer. */
-  private readonly forced = new URLSearchParams(location.search).has('touch');
-  private readonly coarse = matchMedia('(pointer: coarse)');
   private readonly upright = matchMedia('(orientation: portrait)');
 
   constructor(
@@ -44,7 +47,7 @@ export class Touch {
   ) {
     const options = { capture: true };
     window.addEventListener('pointerdown', (e) => this.notice(e.pointerType), options);
-    this.coarse.addEventListener('change', () => this.set(this.forced || this.coarse.matches));
+    COARSE.addEventListener('change', () => this.set(byFinger()));
     canvas.addEventListener('pointerdown', (e) => this.on && this.down(e));
     window.addEventListener('pointermove', (e) => this.move(e));
     for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, (e) => this.up(e.pointerId));
@@ -73,7 +76,7 @@ export class Touch {
 
   /** Call once everything that wants to know is ready. */
   start(): void {
-    this.set(this.forced || this.coarse.matches);
+    this.set(byFinger());
   }
 
   /** Held upright, when only a request to turn the phone is shown. */
@@ -82,9 +85,9 @@ export class Touch {
   }
 
   private notice(type: string): void {
-    if (this.forced) return;
+    if (FORCED) return;
     if (type === 'mouse') this.set(false);
-    else if (type === 'touch' && this.coarse.matches) this.set(true);
+    else if (type === 'touch' && COARSE.matches) this.set(true);
   }
 
   private set(on: boolean): void {

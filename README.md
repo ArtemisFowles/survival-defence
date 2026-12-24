@@ -58,6 +58,8 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 
 ### On a phone or tablet
 
+Phones and tablets show a simpler, cartoon look, which runs far more smoothly. The rules are the same.
+
 Hold it sideways. The game notices by itself that it is played with fingers (`?touch` after the address tries it on a computer).
 
 | Touch | Action |
@@ -177,7 +179,7 @@ walled and units block each other.
   `step(world, commands)` advances one tick. Uses only the seeded random
   numbers in `random.ts`. `terrain.ts` has the walls, `movement.ts` the walking,
   `combat.ts` the fighting, `abilities.ts` the casting, `items.ts` the shop, `helper.ts` the helper and `summons.ts` those it or a hero calls.
-- `tools/`: a simulated player for balance, a check for stuck crowds, and stills. See [`CLAUDE.md`](CLAUDE.md), which also has the design decisions.
+- `tools/`: a simulated player for balance, a check for stuck crowds, stills, and a measure of how long a frame takes (`bench.cjs`). See [`CLAUDE.md`](CLAUDE.md), which also has the design decisions.
 - `src/net/`: playing together. `session.ts` is the host's side and a guest's, `peers.ts` finds the other browsers.
 - `src/client/`: drawing, mouse, keyboard and touch (`touch.ts`, with `autoaim.ts` choosing where abilities go). Reads the world and sends
   commands; never changes the world directly. `render.ts` draws each frame in 3D
@@ -189,7 +191,9 @@ walled and units block each other.
   `poses.ts` moves them (walking, swinging, shooting, falling), `ground.ts` lays out the land and its places,
   `walls.ts` and `forest.ts` build on it, `lamps.ts` and `weather.ts` have the fires, mist and rain, `textures.ts` and
   `materials.ts` make every surface in code (there are no picture files), and `effects.ts` has the sparks, flashes and stains.
-  `QUALITY` in `render.ts` lists the steps taken when a computer can't keep up. The lettering is Cinzel and Alegreya Sans,
+  `crowd.ts` draws all monsters of a kind in one go, `field.ts` works out the lamplight and `floor.ts` paints the ground, both once at loading,
+  and `toon.ts` is the cartoon look of phones and slow computers.
+  `QUALITY` in `render.ts` lists the steps taken when a computer can't keep up, and `pace.ts` chooses among them. The lettering is Cinzel and Alegreya Sans,
   both under the SIL Open Font Licence.
   `sound.ts` makes every sound in code, from tones and filtered noise. `underway.ts` lists what is at work on a hero.
 - `tests/`: tests for the rules, the sounds, that list and the aiming.

@@ -1,4 +1,6 @@
-import { Color, DoubleSide, MeshStandardMaterial, Vector2, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
+import { Color, DoubleSide, MeshBasicMaterial, MeshStandardMaterial, Vector2, type Texture, type Vector4, type WebGLProgramParametersWithUniforms } from 'three';
+import { crowdShader } from './crowd';
+import { LAMPLIGHT, lit } from './field';
 import { reflection } from './mirror';
 import { bough, fern, grass, patches, paving, rock, soil, timber } from './textures';
 
@@ -7,10 +9,11 @@ import { bough, fern, grass, patches, paving, rock, soil, timber } from './textu
 
 type Shader = WebGLProgramParametersWithUniforms;
 
+
 let light = false;
 const dressed = new Set<MeshStandardMaterial>();
 
-/** On slower computers surfaces do with fewer layers, and only a rough idea of the sky. */
+/** Without the finest picture surfaces do with fewer layers and a rough idea of the sky, and look lamplight up. */
 export function lighten(on: boolean): void {
   if (light === on) return;
   light = on;
@@ -31,15 +34,23 @@ const LIGHTER_SKY = `
     vec3 sky = getIBLIrradiance(geometryNormal);
     irradiance += sky;
     radiance += sky / PI;
+    irradiance += vLamp;
   #else
     #include <lights_fragment_maps>
   #endif`;
 
 const swap = (code: string, part: string, by: string) => code.replace(`#include <${part}>`, by);
 
+const LAMP_VERTEX = `varying vec3 vLamp;\nuniform float clock;\n${LAMPLIGHT}`;
+const LAMP_HERE = '#ifdef LIGHT\nvLamp = lampLight(vWorldAt, vWorldUp);\n#else\nvLamp = vec3(0.0);\n#endif';
+
+/** Draws nothing. For plain shapes that only throw shadows. */
+export const SHADOW_ONLY = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+
 /** Passes each point's place and direction in the world on to the fragment shader. */
 function addWorld(shader: Shader): void {
-  shader.vertexShader = swap(shader.vertexShader, 'common', '#include <common>\nvarying vec3 vWorldAt;\nvarying vec3 vWorldUp;');
+  shader.vertexShader = swap(shader.vertexShader, 'common', `#include <common>\nvarying vec3 vWorldAt;\nvarying vec3 vWorldUp;\n${LAMP_VERTEX}`);
+  Object.assign(shader.uniforms, lit, { clock });
   shader.vertexShader = swap(
     shader.vertexShader,
     'begin_vertex',
@@ -51,9 +62,10 @@ function addWorld(shader: Shader): void {
       worldUp = mat3(instanceMatrix) * worldUp;
     #endif
     vWorldAt = (modelMatrix * worldAt).xyz;
-    vWorldUp = normalize(mat3(modelMatrix) * worldUp);`,
+    vWorldUp = normalize(mat3(modelMatrix) * worldUp);
+    ${LAMP_HERE}`,
   );
-  shader.fragmentShader = swap(shader.fragmentShader, 'common', '#include <common>\nvarying vec3 vWorldAt;\nvarying vec3 vWorldUp;');
+  shader.fragmentShader = swap(shader.fragmentShader, 'common', '#include <common>\nvarying vec3 vWorldAt;\nvarying vec3 vWorldUp;\nvarying vec3 vLamp;');
   shader.fragmentShader = swap(shader.fragmentShader, 'lights_fragment_maps', LIGHTER_SKY);
 }
 
@@ -140,9 +152,22 @@ export function figureMaterial(): MeshStandardMaterial {
   return dress(material);
 }
 
+/** The same for a crowd, which keeps its joints in a picture and its tints with them. */
+export function crowdMaterial(joints: { value: Texture }): MeshStandardMaterial {
+  const material = figureMaterial();
+  material.onBeforeCompile = (shader) => {
+    crowdShader(shader);
+    figureShader(shader);
+    shader.uniforms.joints = joints;
+    shader.vertexShader = shader.vertexShader.replace('varying vec4 vFeel;', 'varying vec4 vFeel;\nvarying vec3 vTint;').replace('vFeel = feel;', 'vFeel = feel;\nvTint = crowdTint;');
+    shader.fragmentShader = shader.fragmentShader.replace('varying vec4 vFeel;', 'varying vec4 vFeel;\nvarying vec3 vTint;').replace('totalEmissiveRadiance += vColor.rgb * vFeel.w;', 'totalEmissiveRadiance += vColor.rgb * vFeel.w + vTint;');
+  };
+  return material;
+}
+
 // One function for all, so they share one compiled shader.
 function figureShader(shader: Shader): void {
-  Object.assign(shader.uniforms, { patchMap: noise });
+  Object.assign(shader.uniforms, { patchMap: noise, clock }, lit);
   let code = shader.vertexShader;
   code = swap(
     code,
@@ -152,7 +177,8 @@ function figureShader(shader: Shader): void {
     attribute float grain;
     varying vec4 vFeel;
     varying float vGrain;
-    varying vec3 vOwn, vWorldAt, vWorldUp;`,
+    varying vec3 vOwn, vWorldAt, vWorldUp;
+    ${LAMP_VERTEX}`,
   );
   code = swap(
     code,
@@ -162,7 +188,8 @@ function figureShader(shader: Shader): void {
     vGrain = grain;
     vOwn = position;
     vWorldAt = (modelMatrix * vec4(transformed, 1.0)).xyz;
-    vWorldUp = normalize(mat3(modelMatrix) * objectNormal);`,
+    vWorldUp = normalize(mat3(modelMatrix) * objectNormal);
+    ${LAMP_HERE}`,
   );
   shader.vertexShader = code;
   code = shader.fragmentShader;
@@ -173,7 +200,7 @@ function figureShader(shader: Shader): void {
     uniform sampler2D patchMap;
     varying vec4 vFeel;
     varying float vGrain;
-    varying vec3 vOwn, vWorldAt, vWorldUp;
+    varying vec3 vOwn, vWorldAt, vWorldUp, vLamp;
     vec4 cloud(vec3 p, float size) {
       vec3 q = p / size;
       return texture2D(patchMap, q.xy + q.z * vec2(0.71, 0.37));
@@ -196,6 +223,7 @@ function figureShader(shader: Shader): void {
     float feelTone, feelRough, feelMetal;
     vec3 feelStain;
     /** How far the surface stands out, for detail too small for its shape. */
+    #ifndef LIGHT
     float heightAt(vec3 p) {
       int g = int(vGrain + 0.5);
       if (g == 8) {
@@ -213,11 +241,16 @@ function figureShader(shader: Shader): void {
       if (g == 4) return mid.r * 1.2 + small.g * 0.45;
       return small.g * 0.3;
     }
+    #endif
     void feelSurface(vec3 p, float bend) {
       int g = int(vGrain + 0.5);
       vec4 broad = cloud(p, 34.0), mid = cloud(p, 13.0), small = cloud(p, 5.0);
       float ridge = smoothstep(0.012, 0.09, bend), nook = smoothstep(-0.01, -0.12, bend);
       feelTone = 1.0; feelRough = vFeel.y; feelMetal = vFeel.x; feelStain = vec3(1.0);
+      #ifdef LIGHT
+      feelTone = 0.6 + mid.g * 0.55 + small.r * 0.2 + ridge * 0.6 - nook * 0.35;
+      feelRough += (small.b - 0.5) * 0.3 - ridge * 0.1;
+      #else
       if (g == 3) {
         // Steel: beaten, scratched, bright where it is rubbed and foul in the corners.
         float marks = scratches(vec2(p.x + p.z, p.y));
@@ -260,6 +293,7 @@ function figureShader(shader: Shader): void {
         feelTone = 0.66 + small.r * 0.4 + mid.g * 0.3 + ridge * 0.25 - nook * 0.35;
         feelRough += (small.b - 0.5) * 0.3;
       }
+      #endif
     }`,
   );
   code = swap(
@@ -283,14 +317,16 @@ function figureShader(shader: Shader): void {
   code = swap(
     code,
     'normal_fragment_maps',
-    `{
+    `#ifndef LIGHT
+    {
       vec3 dpx = dFdx(vViewPosition), dpy = dFdy(vViewPosition);
       vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx);
       float det = dot(dpx, r1);
       float here = heightAt(vOwn);
       vec3 slope = sign(det) * ((heightAt(vOwn + dFdx(vOwn)) - here) * r1 + (heightAt(vOwn + dFdy(vOwn)) - here) * r2);
       normal = normalize(abs(det) * normal + slope * 0.85);
-    }`,
+    }
+    #endif`,
   );
   code = swap(
     code,
@@ -301,6 +337,7 @@ function figureShader(shader: Shader): void {
     float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.5);
     totalEmissiveRadiance += (vec3(0.05, 0.065, 0.085) + diffuseColor.rgb * 0.45) * rim * smoothstep(-0.3, 0.7, vWorldUp.y) * vFeel.z;`,
   );
+  code = swap(code, 'lights_fragment_maps', '#ifdef LIGHT\nirradiance += vLamp;\n#endif\n#include <lights_fragment_maps>');
   code = swap(code, 'aomap_fragment', 'reflectedLight.indirectDiffuse *= vFeel.z;\nreflectedLight.indirectSpecular *= vFeel.z * vFeel.z * mix(1.0, 2.5, feelMetal);');
   shader.fragmentShader = code;
 }
@@ -310,9 +347,10 @@ export const iron = () => new MeshStandardMaterial({ color: '#33363b', roughness
 
 /**
  * The ground: paving on the paths, forest floor elsewhere, mud and water between.
+ * Given `painting`, it is laid out flat to be drawn into a picture: the part of the map from that corner and of that size.
  * `ways` holds how far inside a path each place is in red, and how shaded in green.
  */
-export function landMaterial(ways: Texture, origin: Vector2, extent: Vector2): MeshStandardMaterial {
+export function landMaterial(ways: Texture, origin: Vector2, extent: Vector2, painting?: { value: Vector4 }): MeshStandardMaterial {
   const [stone, earth] = [paving(), soil()];
   const material = new MeshStandardMaterial({ color: new Color('#ffffff'), roughness: 1, envMapIntensity: 0.9 });
   patchy();
@@ -453,8 +491,14 @@ export function landMaterial(ways: Texture, origin: Vector2, extent: Vector2): M
       #include <opaque_fragment>`,
     );
     code = swap(code, 'normal_fragment_maps', 'normal = normalize((viewMatrix * vec4(landUp, 0.0)).xyz);');
+    if (painting) {
+      shader.uniforms.place = painting;
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 place;');
+      shader.vertexShader = shader.vertexShader.replace(/}\s*$/, 'vWorldAt = vec3(place.xy + uv * place.zw, 0.0).xzy;\nvWorldUp = vec3(0.0, 1.0, 0.0);\nvViewPosition = -(viewMatrix * vec4(vWorldAt, 1.0)).xyz;\ngl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);\n}');
+    }
     code = swap(code, 'aomap_fragment', 'reflectedLight.indirectDiffuse *= landShade;\nreflectedLight.indirectSpecular *= landShade;\nreflectedLight.directSpecular *= 1.0 + 2.6 * landSheen;');
     shader.fragmentShader = code;
   };
-  return dress(material);
+  if (painting) material.customProgramCacheKey = () => 'painting';
+  return painting ? material : dress(material);
 }

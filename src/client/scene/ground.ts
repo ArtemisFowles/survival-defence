@@ -11,6 +11,7 @@ import {
   PlaneGeometry,
   Vector2,
   type BufferGeometry,
+  type Object3D,
   type Material,
   type Texture,
 } from 'three';
@@ -19,6 +20,8 @@ import { distance, pointAlong, progressAlong } from '../../rules/geometry';
 import { goalOf } from '../../rules/world';
 import { fine } from './detail';
 import { BEYOND, buildForest } from './forest';
+import { LightField } from './field';
+import type { Land } from './floor';
 import type { Lamp } from './lamps';
 import { landMaterial, stoneMaterial, timberMaterial } from './materials';
 import { UNMIRRORED } from './mirror';
@@ -38,6 +41,13 @@ export interface Ground {
   /** Where the stalls stand, which is outside the walls. */
   stalls: (Point & { stock: Stock })[];
   lamps: Lamp[];
+  /** The ground itself, as worked out in full, and what is needed to paint a picture of it. */
+  land: Mesh;
+  toPaint: Land;
+  /** Sheets of mist, lowest first. */
+  haze: Object3D[];
+  /** Soft dark under what stands about. */
+  marks: Object3D;
   /** `active` are the routes whose spawns should be alight. */
   update(seconds: number, active: readonly number[]): void;
 }
@@ -243,10 +253,16 @@ export function buildGround(level: Level): Ground {
   circle(spot, 48, '#9a58f0', 7, 10.6, 0.75);
   lamps.push({ ...spot, height: 46, colour: '#a060ff', power: 1.3 });
 
+  const light = new LightField(level, (p) => Math.abs(toPath(p) - half - WALL / 2) < WALL / 2, lamps);
+
   return {
     group,
     stalls,
     lamps,
+    land,
+    toPaint: { ways, origin, extent, size, middle, lamps, field: light },
+    haze: haze.children,
+    marks,
     update(seconds, active) {
       spawns.forEach(({ portal, pool }, i) => {
         const on = active.includes(i);

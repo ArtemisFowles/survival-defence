@@ -28,7 +28,7 @@ import { PurseWatcher, SoundPlayer } from './sound';
 import { SoundControl } from './soundcontrol';
 import { TestMenu } from './testmenu';
 import { autoAim, autoHelp } from './autoaim';
-import { Touch } from './touch';
+import { byFinger, Touch } from './touch';
 
 /** Put in by the build. */
 declare const VERSION: string;
@@ -89,7 +89,7 @@ const itemBar = new ItemBar(element('items'), ITEM_SLOTS, me, send);
 
 function startRenderer(): Renderer {
   try {
-    return new Renderer(canvas, element('overlay') as HTMLCanvasElement);
+    return new Renderer(canvas, element('overlay') as HTMLCanvasElement, byFinger());
   } catch (error) {
     ui.choose.textContent =
       'This game needs 3D graphics (WebGL), which this browser has turned off or does not have. Try another browser, or turn on hardware acceleration in its settings.';
@@ -290,6 +290,8 @@ for (const id of MODEL_IDS) {
   );
   gettingReady.push({ hero: owner, run: () => renderer.prepare(id) });
 }
+// Everything is drawn once now, so that nothing has to be got ready in the middle of a fight.
+gettingReady.push({ run: () => renderer.rehearse(world) });
 jobs = gettingReady.length;
 showReady();
 setTimeout(getReady, 60);
@@ -592,8 +594,16 @@ startHeartbeat(() => {
   if (session && document.hidden) advance(performance.now());
 });
 
+/** Between two updates of the words and small map, in thousandths of a second. */
+const WRITE_EVERY = 60;
+let lastWritten = 0;
+
 function draw(dt: number): void {
   renderer.draw(world, alpha(), dt, input.hovered, aimPreview());
+  // Words and the small map need not change with every frame.
+  const now = performance.now();
+  if (now - lastWritten < WRITE_EVERY) return;
+  lastWritten = now;
   minimap.draw(world, renderer.view(), me);
   updateText();
 }

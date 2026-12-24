@@ -153,8 +153,11 @@ class Bits {
   }
 
   update(dt: number): void {
+    // Only as many as are flying need drawing.
+    let last = -1;
     this.bits.forEach((bit, i) => {
       if (!bit) return;
+      last = i;
       bit.age += dt;
       if (bit.age < 0) return;
       bit.move.y -= 260 * dt;
@@ -172,7 +175,9 @@ class Bits {
       this.mesh.setMatrixAt(i, this.place.compose(bit.at, this.turn, this.scale));
       if (bit.age >= bit.life) this.bits[i] = null;
     });
-    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.count = last + 1;
+    this.mesh.visible = last >= 0;
+    if (last >= 0) this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
 const WHITE = new Color('#ffffff');
@@ -190,6 +195,8 @@ export class Effects {
   private readonly pictures: Record<keyof typeof STAINS, Texture> = { blood: blood(), crater: crater() };
   private readonly embers = new Bits(SPARK, new MeshBasicMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending }), 420, true);
   private readonly debris = new Bits(SPARK, new MeshStandardMaterial({ roughness: 0.6 }), 260, false);
+  /** Fewer marks left behind, and those plainer. */
+  simple = false;
   private stains = 0;
   private seed = 0;
 
@@ -221,9 +228,10 @@ export class Effects {
     });
   }
 
-  private remove({ mesh, materials }: Effect): void {
+  private remove({ mesh }: Effect): void {
+    // Its materials are not disposed of: the last one to go would take its shader with it,
+    // which would then be built again, with a hitch, for the next effect like it. They hold nothing else.
     this.group.remove(mesh);
-    for (const material of materials) material.dispose();
   }
 
   private add(at: Point, life: number, delay = 0) {
@@ -337,11 +345,12 @@ export class Effects {
 
   /** Blood or broken ground that stays for a few seconds. */
   stain(kind: keyof typeof STAINS, at: Point, size: number, life = 7): void {
-    if (this.stains >= 40) return;
+    if (this.stains >= (this.simple ? 12 : 40)) return;
     this.stains++;
     const { colour, opacity, roughness } = STAINS[kind];
     const mesh = new Group();
-    const material = new MeshStandardMaterial({ map: this.pictures[kind], color: colour, roughness, transparent: true, depthWrite: false });
+    const look = { map: this.pictures[kind], color: colour, transparent: true, depthWrite: false };
+    const material = this.simple ? new MeshBasicMaterial(look) : new MeshStandardMaterial({ ...look, roughness });
     const part = new Mesh(SHEET, material);
     part.scale.set(size, 1, size);
     part.rotation.y = scatter(at.x + at.y) * 6;

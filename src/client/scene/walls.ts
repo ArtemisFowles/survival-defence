@@ -1,7 +1,7 @@
-import { MeshBasicMaterial, type BufferGeometry, type Group } from 'three';
+import type { BufferGeometry, Group } from 'three';
 import type { Level, Point } from '../../data/level';
 import { distance, pointAlong } from '../../rules/geometry';
-import { iron, stoneMaterial, timberMaterial } from './materials';
+import { iron, SHADOW_ONLY, stoneMaterial, timberMaterial } from './materials';
 import { addCopies, type Copy } from './place';
 import { scatter } from './scatter';
 import { box, brick, cone, hewn, hoop, join, simply, tube, type Triple } from './shapes';
@@ -75,17 +75,35 @@ function capstones(seed: number, from = -1, to = 1): BufferGeometry[] {
 }
 
 // Plain shapes that cast the shadows of the walls, as nobody can tell and it is far less work.
-const SHADOW_ONLY = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 const standing = (parts: [from: number, to: number, height: number][]) =>
   join(...parts.map(([from, to, height]) => box([to - from, height, WALL - 2], '#ffffff', [(from + to) / 2, height / 2, 0])));
 
 /** In the order of the kinds of segment. */
-const SHADOWS = [
-  standing([[-33, 33, 46]]),
-  standing([[-33, 0, 46], [0, 16, 41], [16, 33, 30]]),
-  standing([[-33, -20, 43], [-20, -8, 31], [-8, 10, 17], [10, 22, 30], [22, 33, 43]]),
-  standing([[-33, 33, 19]]),
+const OUTLINES: [from: number, to: number, height: number][][] = [
+  [[-33, 33, 46]],
+  [[-33, 0, 46], [0, 16, 41], [16, 33, 30]],
+  [[-33, -20, 43], [-20, -8, 31], [-8, 10, 17], [10, 22, 30], [22, 33, 43]],
+  [[-33, 33, 19]],
 ];
+const SHADOWS = OUTLINES.map(standing);
+
+/** Clean blocks for the drawn look: the same outlines, a stone standing out here and there, and slabs on top. */
+const drawn = (parts: [from: number, to: number, height: number][], seed: number) =>
+  join(
+    ...parts.flatMap(([from, to, height], k) => {
+      const wide = to - from;
+      const [middle, count] = [(from + to) / 2, Math.max(1, Math.round(wide / 9))];
+      return [
+        box([wide, height - 4, WALL - 2], '#686c72', [middle, (height - 4) / 2, 0]),
+        box([wide - 0.8, 6, WALL + 3], '#8b9096', [middle, height - 1, 0]),
+        ...Array.from({ length: count * 2 }, (_, i) => {
+          const n = seed * 50 + k * 13 + i;
+          const y = 5 + scatter(n + 0.4) * Math.max(0, height - 16);
+          return box([7 + scatter(n) * 4, 5, 2], scatter(n + 0.7) > 0.5 ? '#7d8288' : '#565b63', [from + 5 + scatter(n + 0.2) * Math.max(0, wide - 10), y, (i % 2 ? 1 : -1) * (WALL / 2 - 0.8)]);
+        }),
+      ];
+    }),
+  );
 
 const plank = (size: Triple, n: number, at: Triple, turn: Triple = [0, 0, 0]) => hewn(size, shade(WOOD, n), at, turn, 0.6);
 
@@ -271,12 +289,12 @@ export function buildWalls(group: Group, level: Level, stretches: { a: Point; b:
   const simpler = simply(segments);
   segments().forEach((segment, kind) => {
     const copies = parts.filter((p) => p.kind === kind);
-    addCopies(group, segment.stone, stone, copies, false, { shape: simpler[kind]!.stone });
-    addCopies(group, SHADOWS[kind]!, SHADOW_ONLY, copies, true);
+    addCopies(group, segment.stone, stone, copies, false, { shape: simpler[kind]!.stone, toon: drawn(OUTLINES[kind]!, kind) });
+    addCopies(group, SHADOWS[kind]!, SHADOW_ONLY, copies, true, { toon: null });
     if (segment.wood) addCopies(group, segment.wood, wood, copies, true, { shape: simpler[kind]!.wood });
   });
-  addCopies(group, pillar(), stone, pillars.map((p) => ({ ...p, turn: Math.floor(scatter(p.x + p.y) * 4) * (Math.PI / 2) })), false, { shape: simply(pillar) });
-  addCopies(group, join(box([27, PILLAR_HEIGHT, 27], '#ffffff', [0, PILLAR_HEIGHT / 2, 0]), box([32, 6, 32], '#ffffff', [0, PILLAR_HEIGHT - 1, 0])), SHADOW_ONLY, pillars, true);
+  addCopies(group, pillar(), stone, pillars.map((p) => ({ ...p, turn: Math.floor(scatter(p.x + p.y) * 4) * (Math.PI / 2) })), false, { shape: simply(pillar), toon: join(box([26, PILLAR_HEIGHT - 2, 26], '#747980', [0, PILLAR_HEIGHT / 2, 0]), box([34, 6, 34], '#5c6168', [0, 3, 0]), box([33, 6, 33], '#979ca2', [0, PILLAR_HEIGHT, 0]), ...[-1, 1].flatMap((s) => [0, 1, 2].flatMap((i) => [box([9, 6, 2], i % 2 ? '#898e95' : '#5f646c', [s * 6, 14 + i * 13, 13]), box([2, 6, 9], i % 2 ? '#5f646c' : '#898e95', [s * 13, 14 + i * 13, s * 5])]))) });
+  addCopies(group, join(box([27, PILLAR_HEIGHT, 27], '#ffffff', [0, PILLAR_HEIGHT / 2, 0]), box([32, 6, 32], '#ffffff', [0, PILLAR_HEIGHT - 1, 0])), SHADOW_ONLY, pillars, true, { toon: null });
 
   // Fires where walls meet, well spread out, and never right beside the stall.
   const fires: Point[] = [];
@@ -289,9 +307,11 @@ export function buildWalls(group: Group, level: Level, stretches: { a: Point; b:
     return best[0]!;
   };
   fires.splice(0, fires.length, ...fires.map(inward));
-  addCopies(group, brazier(), iron(), fires, true);
+  addCopies(group, brazier(), iron(), fires, true, {
+    toon: join(tube(8.6, 5, 13, '#8f7a5a', [0, 32, 0], [0, 0, 0], 7), ...[0, 1, 2].map((i) => box([1.8, 28, 1.8], '#77705f', [Math.cos(i * 2.1) * 5.5, 13, Math.sin(i * 2.1) * 5.5]))),
+  });
   const kerb = () => join(...['#80837f', '#717470', '#898b85'].map((colour, i) => hewn([6.9, 5, 5.4], colour, [(i - 1) * 7.4, 0.9, 0], [0, (i - 1) * 0.03, 0], 0.55)));
-  addCopies(group, kerb(), bare, kerbs, false, { shape: simply(kerb) });
+  addCopies(group, kerb(), bare, kerbs, false, { shape: simply(kerb), toon: box([21, 5, 5.4], '#8a8e94', [0, 0.9, 0]) });
 
   const spikes: Copy[] = [];
   for (const { x, y, turn = 0, kind } of parts) {
@@ -301,7 +321,10 @@ export function buildWalls(group: Group, level: Level, stretches: { a: Point; b:
     const away = [-1, 1].map((s) => ({ x: x + Math.sin(turn) * 38 * s, y: y + Math.cos(turn) * 38 * s })).find((p) => toPath(p) > reach + 30);
     if (away) spikes.push({ ...away, turn: turn + (n - 0.93) * 3 });
   }
-  addCopies(group, barricade(), wood, spikes, true, { shape: simply(barricade) });
+  addCopies(group, barricade(), wood, spikes, true, {
+    shape: simply(barricade),
+    toon: join(box([86, 6, 6], '#6b4f36', [0, 17, 0]), ...[-3, -2, -1, 0, 1, 2, 3].map((i) => cone(3.6, 68, i % 2 ? '#8a6847' : '#765638', [i * 11.5, 24, 0], [i % 2 ? 0.72 : -0.72, 0, 0], 4))),
+  });
   const standing: Copy[] = [
     ...spikes.map((p) => ({ ...p, size: 34, long: 1.5 })),
     ...fires.map((p) => ({ ...p, size: 17 })),

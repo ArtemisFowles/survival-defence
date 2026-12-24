@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.21.0**, on `main`: stage 1 of 3 for phones and tablets (see below), waiting for the owner to try it on their phone. 0.20.0 has waves of one kind of monster each and a boss every tenth. 0.19.0 brought co-op for up to four. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, nine kinds of
+- Version **0.22.0**, on `main`: made to run at least twice as smoothly on everything, with a cartoon look on phones (see Speed below), waiting for the owner to try it on
+  phone and computer. 0.21.0 was stage 1 of 3 for phones and tablets. 0.20.0 has waves of one kind of monster each and a boss every tenth. 0.19.0 brought co-op for up to four. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, nine kinds of
   monster, two bosses, fifty waves, two shops and a dev menu.
 - The owner is **testing hero by hero and sending balance and design notes**. Each round of notes becomes one version.
 - Notes received so far cover Berserker, Longshot, Nightblade, Wyrmsworn, Tidebreaker's cleave, Tailwind, Heartseeker
@@ -20,7 +21,7 @@ and what went wrong before. Update it when any of that changes.
 1. **50 lives or 100?** Twice as many monsters can now leak, and each still costs one life. Asked five times, not answered. Co-op adds 25 a player.
 2. **Shields.** The owner said shields will not keep up late in the game and wanted to talk about it. As a proposal,
    Guard and Challenge now also absorb a share of full health (`shield.ofHealth`). Not yet approved.
-3. **How the game runs on the owner's phone**, and which phone it is. Asked, not answered. And the frame rate on the owner's laptop with twice the monsters. It must stay at 20 or more. Never measured on a real graphics card.
+3. **How the game runs on the owner's phone**, and which phone it is. Asked, not answered. And the frame rate on the owner's laptop with twice the monsters. The aim is now 40 or more. Never measured on a real graphics card.
 4. **Is the game hard enough, or too hard?** And do the sounds suit? They were checked by measurement only, never heard.
 5. **Co-op numbers**: how many monsters and lives, equal shares of gold for all, and how much waves overlap (`TOGETHER`). All chosen by us, tested only by a simulated team.
 6. **Does connecting work between real homes?** The public introducer could not be reached from where this was built. It was tested with a local one.
@@ -90,7 +91,7 @@ the rules, the network and the desktop game are the same, as touch only sends th
    Aiming asks the rules who would be hit from each place in range and takes the most, a boss counting as six. Leaps go where the hero is heading, and into the
    crowd only when it stands still. Blink then goes away from monsters. With nobody in range nothing is spent. The helper's spells go near the hero first.
 2. *Comfortable*, not started: a shop made for phones, descriptions by holding a button (there are none on touch now), the hero choice screen, dragging to aim.
-3. *Polished*, not started: speed, stopping when the player switches apps, keeping the screen awake, a simpler picture to begin with, full screen, co-op between phone and computer.
+3. *Polished*, not started (speed was done in 0.22.0): stopping when the player switches apps, keeping the screen awake, full screen, co-op between phone and computer.
 
 **Armour, not flat blocking.** The owner first suggested blocking, say, 40 from each attack. That makes a hero immune early and does little
 late, so damage is × 100 / (100 + armour), on attacks only. Spells are meant to get past it, but no monster casts any yet.
@@ -114,7 +115,17 @@ sends its id. So far only Heartseeker does. Forked lightning and Storm ride coul
 
 **Look.** Dim, moonlit slate-blue with warm firelight and rain, wet masonry, seen from 45 degrees. The owner gave concept images in
 chat, which are not in the repository, and wants to get closer to them. A version with five times the polygons (`npm run build:high`) did not run on their laptop.
-Quality drops by itself to hold 20 frames a second (`pace.ts`).
+Quality drops by itself to hold about 40 frames a second (`pace.ts`). If a simpler picture is no quicker, as on a phone that holds pages to 30, it goes back up.
+
+**Speed** (0.22.0). The owner asked for twice as smooth with fewer resources, allows 30 seconds of loading for it, and welcomes a cartoon look on phones.
+Steps 0 to 4 on a computer are the moonlit look, 5 and 6 the cartoon as a last resort. Touch screens always get the cartoon, at five sharpnesses.
+- Rain was under 2% of the cost, so it stayed on computers down to step 3. Cartoon and step 4 have none. The cost was monsters drawn one by one (nearly half), shadows and lamps.
+- Monsters are drawn a kind at a time (`crowd.ts`). Heroes and the helper are still drawn alone. Below step 0 the ground and lamplight are worked out once, and nothing uses point lights.
+- `tools/bench.cjs`, 60 monsters at 683×384, drawn without a graphics card, in thousandths of a second a frame, before and after: the usual step 2, 1371 and 628. The simplest, 165 and 33.
+  A phone's usual step now takes 49. Script time 10 to 13 before, 3 to 5 now. Only the comparison means anything.
+- `rehearse()` draws one of everything behind the loading screen, as a shader first met in a fight is a hitch. A new kind of effect should be drawn there too.
+  Effects' materials are left undisposed on purpose, as disposing of the last one throws its shader away.
+- Scenery needs a `toon` shape (`place.ts`) if the ordinary one is heavy, or `null` to leave it out of the cartoon.
 
 **Sound** is made in code (`sound.ts`): effects, rain and wind, and no music. Each is a list of layers. Keep new ones about as loud as their kin.
 
@@ -135,13 +146,14 @@ Quality drops by itself to hold 20 frames a second (`pace.ts`).
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 226 tests at 0.21.0
+    npm test                          # 227 tests at 0.22.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"
     HEROES="0,6 0,2,6,10" tools/balance.sh plain 1 28  # teams of two and of four. Fours need SECONDS_EACH=165
     PLAYERS=4 tools/crowd.sh 1 1 12   # the same as below with overlapping waves
     tools/crowd.sh 2 1 25             # waves with nobody fighting: must end with "left 0"
+    node tools/bench.cjs 4,2          # time a frame takes at those picture steps. Needs `npx vite --port 5199`. TOUCH=1 for phones
 
 To try co-op without the public service, run the `peer` package from npm on some port (outside the project), build with
 `VITE_INTRODUCER=127.0.0.1:<port>`, and open the file in several browsers.

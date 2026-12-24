@@ -6,6 +6,15 @@ import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
 
 const vertexShader = 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
+/** Stephen Hill's fit of the film curve used in cinema. */
+export const FILM = `
+        vec3 film(vec3 c) {
+          c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c;
+          c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
+          return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c, 0.0, 1.0);
+        }
+`;
+
 /** A picture with room for bright light, smooth edges, and how far away everything is. */
 export const canvasFor = () =>
   new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 2, depthTexture: new DepthTexture(1, 1, UnsignedIntType) });
@@ -128,12 +137,7 @@ export class FilmPass extends Pass {
         uniform sampler2D picture;
         uniform vec2 size;
         uniform float time;
-        // Stephen Hill's fit of the film curve used in cinema.
-        vec3 film(vec3 c) {
-          c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c;
-          c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
-          return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c, 0.0, 1.0);
-        }
+        ${FILM}
         float bright(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
         void main() {
           vec2 d = 1.0 / size;
