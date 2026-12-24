@@ -14,7 +14,7 @@ export const ATTRIBUTE_IDS = Object.keys(ATTRIBUTES) as AttributeId[];
 export const PER_POINT = {
   strength: { health: 10 },
   agility: { attackSpeed: 0.01 },
-  intellect: { mana: 8, manaPerSecond: 0.05 },
+  intellect: { mana: 8, manaPerSecond: 0.015 },
 };
 
 /**
@@ -24,5 +24,5 @@ export const PER_POINT = {
 export const PER_PRIMARY_POINT: Record<AttributeId, { damage: number; abilityPower: number; manaPerSecond: number }> = {
   strength: { damage: 1, abilityPower: 0.01, manaPerSecond: 0 },
   agility: { damage: 1, abilityPower: 0.01, manaPerSecond: 0 },
-  intellect: { damage: 0.4, abilityPower: 0.015, manaPerSecond: 0.1 },
+  intellect: { damage: 0.4, abilityPower: 0.015, manaPerSecond: 0.02 },
 };

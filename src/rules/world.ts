@@ -1,3 +1,4 @@
+import type { Attributes } from '../data/attributes';
 import type { AbilityId } from '../data/abilities';
 import type { SummonId } from '../data/summons';
 import { HELPER } from '../data/helper';
@@ -160,6 +161,8 @@ export interface Hero extends Unit {
   abilities: AbilityState[];
   gold: number;
   items: (HeldItem | null)[];
+  /** Added by the tomes it has read. */
+  tomes: Attributes;
   /** The item whose on-hit effect the player wants, as only one works at a time. */
   chosenOnHit: ItemId | null;
   helper: Helper;
@@ -227,6 +230,9 @@ export interface Arrow extends Point {
   heroId: number;
   targetId: number;
   damage: number;
+  speed: number;
+  /** Loosed in another form. */
+  form?: AbilityId;
   /** One of the others of a split shot, which only do damage. */
   extra?: true;
 }
@@ -366,6 +372,7 @@ function newHero(id: number, type: HeroTypeId, at: Point): Hero {
     abilities: HEROES[type].abilities.map(() => ({ rank: 0, cooldown: 0 })),
     gold: 0,
     items: noItems(),
+    tomes: { strength: 0, agility: 0, intellect: 0 },
     chosenOnHit: null,
     helper: { mana: HELPER.mana, cooldowns: HELPER.spells.map(() => 0) },
     deaths: 0,

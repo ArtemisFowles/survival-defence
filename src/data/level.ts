@@ -5,11 +5,20 @@ export interface Point {
 
 export type Stock = 'basic' | 'grand';
 
+/** The kinds of goods in the basic shop, each with a stall of its own. */
+export type Wares = 'potions' | 'basic' | 'combined' | 'tomes';
+
+export interface Stall extends Point {
+  wares: Wares;
+}
+
 /** Heroes can trade within `range` of it. */
 export interface Shop extends Point {
   range: number;
   /** Which items it sells. */
   stock: Stock;
+  /** By looks only: all of it can be bought anywhere in range. Without any, one stall stands at the end of the shop's path. */
+  stalls?: Stall[];
 }
 
 export interface Level {
@@ -58,8 +67,10 @@ const CORRIDOR = 720;
 const BRANCH = UPPER + (CORRIDOR + PATH_WIDTH) / 2;
 const GRAND = MIDDLE / 2;
 const FORK = UPPER + CORRIDOR + PATH_WIDTH;
-/** Far enough below the fork for walls and a strip of forest between the two. */
-const GOAL = FORK + PATH_WIDTH + 90;
+/** Between the lower corridor and the ground round the goal: wide enough for the walls and a row of stalls. */
+const STRIP = 130;
+const GOAL = FORK + PATH_WIDTH + STRIP;
+const STALLS = { x: MIDDLE - 100, y: (FORK + GOAL) / 2 };
 const BOTTOM = GOAL + PATH_WIDTH + 370;
 
 function route(from: number, round: number): Point[] {
@@ -103,7 +114,13 @@ export const LEVEL: Level = {
   padRadius: 46,
   helperSpot: { x: MIDDLE + PATH_WIDTH / 2 + 100, y: GOAL + PATH_WIDTH / 2 + 100 },
   shops: [
-    { x: MIDDLE - 280, y: GOAL, range: 260, stock: 'basic' },
+    {
+      ...STALLS,
+      // All the ground round the goal, and the corridor above as far as the teleport.
+      range: 420,
+      stock: 'basic',
+      stalls: (['potions', 'basic', 'combined', 'tomes'] as const).map((wares, i) => ({ x: STALLS.x + (i - 1.5) * 134, y: STALLS.y, wares })),
+    },
     { x: GRAND, y: BRANCH, range: 260, stock: 'grand' },
   ],
   pathWidth: PATH_WIDTH,

@@ -40,18 +40,18 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ABILITIES, BURN, CLEAVE_REACH, type Ability, type AbilityId } from '../data/abilities';
+import { ABILITIES, CLEAVE_REACH, type Ability, type AbilityId } from '../data/abilities';
 import { HELPER } from '../data/helper';
 import { SUMMONS } from '../data/summons';
-import type { Level, Point, Stock } from '../data/level';
-import { HEROES, MONSTERS, type HeroTypeId } from '../data/units';
+import type { Level, Point, Stock, Wares } from '../data/level';
+import { HEROES, MONSTERS, monsterType, type MonsterTypeId, type HeroTypeId } from '../data/units';
 import { DASH_TICKS } from '../rules/abilities';
 import { distance } from '../rules/geometry';
 import { formOf, guardStats, heroStats, monsterStats } from '../rules/stats';
 import { routeOfWave } from '../rules/step';
 import { goalOf, TICKS_PER_SECOND, type GameEvent, type Hero, type Monster, type Unit, type World, type Zone } from '../rules/world';
 import { abilityIcon } from './abilityicons';
-import { underWay } from './underway';
+import { troubles, underWay, type Trouble, type UnderWay } from './underway';
 import { AIM, archery, ARROW_LONG, REST } from './scene/archery';
 import { Effects, HALO_LINE, type Spot } from './scene/effects';
 import { buildGround, type Ground } from './scene/ground';
@@ -366,6 +366,9 @@ const ZONE_LOOKS: Partial<
 
 const bright = (color: string) => new MeshBasicMaterial({ color: new Color(color).multiplyScalar(2.2) });
 
+/** Over the stalls of the basic shop. */
+const SIGNS: Record<Wares, string> = { potions: 'Potions', basic: 'Basic items', combined: 'Combined', tomes: 'Tomes' };
+
 /** Dots drawn for each dot of a letter. */
 const LETTERING = 1.5;
 
@@ -375,6 +378,7 @@ const GLOWING: Partial<Record<ModelId, { shape: BufferGeometry; look: MeshBasicM
   wildkeeper: { shape: ball(4.6, '#ffffff'), look: bright('#d3ff8f'), trail: see('#8fdc4a', 0.55) },
   frostweaver: { shape: cone(3, 15, '#ffffff', [-4, 0, 0], [0, 0, -Math.PI / 2], 5), look: bright('#a6dcff'), trail: see('#9fdcf5', 0.5) },
   soulbinder: { shape: ball(4.8, '#ffffff'), look: bright('#8dffc6'), trail: see('#46c48c', 0.6) },
+  dragon: { shape: ball(9, '#ffffff'), look: bright('#ff8a3a'), trail: see('#ff5a1c', 0.7) },
   spitter: { shape: ball(5, '#ffffff'), look: bright('#b8f04a'), trail: see('#7fb52c', 0.5) },
 };
 
@@ -513,9 +517,9 @@ export class Renderer {
   }
 
   /** The shop whose stall is under the mouse. */
-  shopAt(mouse: Mouse): Stock | null {
+  shopAt(mouse: Mouse): { stock: Stock; wares?: Wares } | null {
     const ray = this.rayAt(mouse);
-    return this.ground?.stalls.find((stall) => missBy(ray, stall, 80) < 55)?.stock ?? null;
+    return this.ground?.stalls.find((stall) => missBy(ray, stall, 80) < 55) ?? null;
   }
 
   /** The four corners of the ground now on screen, in order round the edge. */
@@ -1037,7 +1041,7 @@ export class Renderer {
 
   private detailOf(id: ModelId): Detail {
     // Heroes are few and watched closely. Everything else comes in crowds.
-    const close = id in HEROES || id === 'helper' || id === 'dragon' || id === 'overlord';
+    const close = id in HEROES || id === 'helper' || (id in MONSTERS && !!monsterType(id as MonsterTypeId).boss);
     if (this.quality.style === 'toon') return close ? 'coarse' : 'rough';
     return this.quality.shapes === 'simple' ? (close ? 'plain' : 'coarse') : close ? 'fine' : 'plain';
   }
@@ -1125,7 +1129,8 @@ export class Renderer {
       this.ringUnder(figure, hero.id === this.me ? COLOURS.mine : COLOURS.mate, HEROES[hero.type].radius + (form ? 30 : 12), 1);
       figure.whirling = hero.holding !== null;
       this.tint(figure, hero.buffs.map((b) => UNDER[b.ability]).find((colour) => colour) ?? null);
-      this.showBurning(figure, heroStats(hero).burn > 0);
+      const { burn, burnRadius } = heroStats(hero);
+      this.showBurning(figure, burn > 0, burnRadius);
       if (hero.dash?.landing) {
         const gone = 1 - (hero.dash.ticksLeft - alpha) / DASH_TICKS;
         const up = Math.sin(Math.min(1, Math.max(0, gone)) * Math.PI) * 80;
@@ -1169,11 +1174,11 @@ export class Renderer {
   }
 
   /** Heat round a hero whose very presence burns. */
-  private showBurning(figure: Figure, burning: boolean): void {
+  private showBurning(figure: Figure, burning: boolean, radius: number): void {
     if (!burning && !figure.heat) return;
     if (!figure.heat) {
       const heat = new Group();
-      const reach = (BURN.radius + 18) / figure.puppet.scale;
+      const reach = (radius + 18) / figure.puppet.scale;
       const glow = new Mesh(DISC, see('#ff4a14', 0.07));
       const edge = new Mesh(SHEET, see('#ff5a1c', 0.3, this.signs));
       glow.scale.set(reach, 1, reach);
@@ -1191,7 +1196,7 @@ export class Renderer {
     (glow.material as MeshBasicMaterial).opacity = 0.07 + Math.sin(this.seconds * 5) * 0.025;
     if (this.seconds < figure.heat.nextEmber) return;
     figure.heat.nextEmber = this.seconds + 0.09;
-    this.effects.burst(this.somewhereIn(figure.at, BURN.radius, 7), '#ffb35c', 2, 34, 0, 3);
+    this.effects.burst(this.somewhereIn(figure.at, radius, 7), '#ffb35c', 2, 34, 0, 3);
   }
 
   /** Raises a weapon as the next attack comes near, and lowers it again if none comes. */
@@ -1338,7 +1343,7 @@ export class Renderer {
   /** Everything in flight, from both sides. */
   private drawArrows(world: World, alpha: number): void {
     const flying = [
-      ...world.arrows.map((a) => ({ ...a, by: world.heroes.find((h) => h.id === a.heroId)?.type })),
+      ...world.arrows.map((a) => ({ ...a, by: ((a.form && (ABILITIES[a.form] as Ability).form?.model) ?? world.heroes.find((h) => h.id === a.heroId)?.type) as ModelId | undefined })),
       ...world.spits.map((s) => ({ ...s, by: 'spitter' as const })),
     ];
     const targets = [...world.monsters, ...world.heroes, ...world.guards];
@@ -1593,6 +1598,14 @@ export class Renderer {
       const stats = monsterStats(m);
       if (m.health < stats.health) bar(m, stats.radius, m.health / stats.health, 'foe', m.mood.type === 'chase');
     }
+    this.small = [];
+    const seen = new Map<string, number>();
+    for (const m of world.monsters) {
+      if (!(m.stunnedFor || m.rootedFor || m.vulnerableFor || m.hamperedFor || m.slowedFor)) continue;
+      const over = this.onScreen(this.drawnAt(m, alpha), (this.figures.get(m.id)?.puppet.height ?? 60) + 14);
+      if (over.x > -40 && over.y > -40 && over.x < this.page.w + 40 && over.y < this.page.h + 80) this.drawTroubles(m, over, seen);
+    }
+    this.longest = seen;
     const target = world.monsters.find((m) => m.id === targetId);
     if (target) {
       // An arrow over its head, so that it can be told apart in a crowd.
@@ -1628,42 +1641,79 @@ export class Renderer {
     }
     for (const stall of this.ground!.stalls) {
       const sign = this.onScreen(stall, 118);
-      this.write(stall.stock === 'grand' ? 'Grand shop' : 'Shop', sign.x, sign.y, 18, COLOURS.text, 1);
+      this.write(stall.wares ? SIGNS[stall.wares] : 'Grand shop', sign.x, sign.y, stall.wares ? 15 : 18, COLOURS.text, 1);
     }
   }
 
   /** A row of small pictures over a hero's bar, one for each thing at work on it, darkening as its time runs out. */
   private drawUnderWay(world: World, hero: Hero, over: Point): void {
     const all = underWay(world, hero);
-    const { pen } = this;
     const [size, apart] = [26, 32];
     const y = over.y - size - 20;
-    all.forEach(({ ability, secondsLeft, share, count }, i) => {
+    all.forEach((what, i) => {
+      const { ability, secondsLeft, share, count } = what;
       const x = over.x + (i - (all.length - 1) / 2) * apart - size / 2;
-      let picture = this.pictures.get(ability);
-      if (!picture) this.pictures.set(ability, (picture = abilityIcon(ability)));
-      pen.save();
-      pen.fillStyle = '#0a0705';
-      pen.fillRect(x - 2, y - 2, size + 4, size + 4);
-      pen.drawImage(picture, x, y, size, size);
-      pen.beginPath();
-      pen.rect(x, y, size, size);
-      pen.clip();
-      // The part already gone, sweeping round like the hand of a clock.
-      const top = -Math.PI / 2;
-      pen.beginPath();
-      pen.moveTo(x + size / 2, y + size / 2);
-      pen.arc(x + size / 2, y + size / 2, size, top, top + (1 - share) * Math.PI * 2);
-      pen.closePath();
-      pen.fillStyle = '#000000a8';
-      pen.fill();
-      pen.restore();
-      pen.strokeStyle = secondsLeft < 2 ? COLOURS.bad : COLOURS.gold;
-      pen.lineWidth = 1.5;
-      pen.strokeRect(x - 1, y - 1, size + 2, size + 2);
+      this.drawSmall(ability, x, y, size, share, secondsLeft < 2 ? COLOURS.bad : COLOURS.gold);
       this.write(secondsLeft < 2 ? secondsLeft.toFixed(1) : String(Math.ceil(secondsLeft)), x + size / 2, y + size + 13, 13, COLOURS.text, 1);
       if (count) this.write(`x${count}`, x + size / 2, y - 4, 12, COLOURS.gold, 1);
+      this.small.push({ x, y, size, buff: what });
     });
+  }
+
+  /** The same over a monster, smaller, with the seconds on the picture as there may be a crowd. */
+  private drawTroubles(monster: Monster, over: Point, seen: Map<string, number>): void {
+    const all = troubles(monster);
+    const size = monsterType(monster.type).boss ? 24 : 17;
+    all.forEach((what, i) => {
+      const { ability, name, secondsLeft } = what;
+      // How long it was to begin with, which the rules do not keep.
+      const key = `${monster.id} ${name}`;
+      const whole = Math.max(secondsLeft, this.longest.get(key) ?? 0);
+      seen.set(key, whole);
+      const x = over.x + (i - (all.length - 1) / 2) * (size + 3) - size / 2;
+      const y = over.y - size - 5;
+      this.drawSmall(ability, x, y, size, secondsLeft / whole, COLOURS.foe);
+      this.write(String(Math.ceil(secondsLeft)), x + size / 2, y + size * 0.72, size * 0.6, COLOURS.text, 1);
+      this.small.push({ x, y, size, trouble: what });
+    });
+  }
+
+  /** How long each trouble of each monster lasts in all, as far as has been seen. */
+  private longest = new Map<string, number>();
+  /** Where the small pictures over heads now are, to tell which the mouse is on. */
+  private small: { x: number; y: number; size: number; buff?: UnderWay; trouble?: Trouble }[] = [];
+
+  /** What the small picture under the mouse stands for. */
+  smallAt(mouse: Mouse): { buff?: UnderWay; trouble?: Trouble } | null {
+    const box = this.canvas.getBoundingClientRect();
+    const [x, y] = [mouse.clientX - box.left, mouse.clientY - box.top];
+    const over = (from: number, size: number, at: number) => at >= from - 2 && at <= from + size + 2;
+    return this.small.filter((s) => over(s.x, s.size, x) && over(s.y, s.size, y)).at(-1) ?? null;
+  }
+
+  private drawSmall(ability: AbilityId, x: number, y: number, size: number, share: number, edge: string): void {
+    const { pen } = this;
+    let picture = this.pictures.get(ability);
+    if (!picture) this.pictures.set(ability, (picture = abilityIcon(ability)));
+    pen.save();
+    pen.fillStyle = '#0a0705';
+    pen.fillRect(x - 2, y - 2, size + 4, size + 4);
+    pen.drawImage(picture, x, y, size, size);
+    pen.beginPath();
+    pen.rect(x, y, size, size);
+    pen.clip();
+    // The part already gone, sweeping round like the hand of a clock.
+    const top = -Math.PI / 2;
+    pen.beginPath();
+    pen.moveTo(x + size / 2, y + size / 2);
+    pen.arc(x + size / 2, y + size / 2, size, top, top + (1 - share) * Math.PI * 2);
+    pen.closePath();
+    pen.fillStyle = '#000000a8';
+    pen.fill();
+    pen.restore();
+    pen.strokeStyle = edge;
+    pen.lineWidth = 1.5;
+    pen.strokeRect(x - 1, y - 1, size + 2, size + 2);
   }
 
   /** Words already drawn once, as soft shadows are slow to draw. */

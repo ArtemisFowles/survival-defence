@@ -6,9 +6,9 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.22.0**, on `main`: made to run at least twice as smoothly on everything, with a cartoon look on phones (see Speed below), waiting for the owner to try it on
-  phone and computer. 0.21.0 was stage 1 of 3 for phones and tablets. 0.20.0 has waves of one kind of monster each and a boss every tenth. 0.19.0 brought co-op for up to four. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, nine kinds of
-  monster, two bosses, fifty waves, two shops and a dev menu.
+- Version **0.23.0**, on `main`: a row of stalls, tomes, cleave items, mana that matters, pictures of what is at work on monsters, a boss of its own for every tenth
+  wave, and a dragon that spits fire. Waiting for the owner to try it. 0.22.0 made it run twice as smoothly, with a cartoon look on phones. 0.21.0 was stage 1 of 3 for phones and tablets. 0.20.0 has waves of one kind of monster each and a boss every tenth. 0.19.0 brought co-op for up to four. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, nine kinds of
+  monster, five bosses, fifty waves, two shops and a dev menu.
 - The owner is **testing hero by hero and sending balance and design notes**. Each round of notes becomes one version.
 - Notes received so far cover Berserker, Longshot, Nightblade, Wyrmsworn, Tidebreaker's cleave, Tailwind, Heartseeker
   and Split shot. Windlancer had not been played yet when Tailwind was changed.
@@ -26,7 +26,8 @@ and what went wrong before. Update it when any of that changes.
 5. **Co-op numbers**: how many monsters and lives, equal shares of gold for all, and how much waves overlap (`TOGETHER`). All chosen by us, tested only by a simulated team.
 6. **Does connecting work between real homes?** The public introducer could not be reached from where this was built. It was tested with a local one.
 7. **Bosses**: is 25 lives for a boss that gets through, and the whole game for the last, right? And do they fall about halfway for a real player?
-8. The game's name and setting. "Survival defence" is a working title.
+8. **Should close fighters have some armour of their own?** None has. Asked with 0.23.0.
+9. The game's name and setting. "Survival defence" is a working title.
 
 ## How the owner wants to work
 
@@ -78,7 +79,9 @@ When heroes all survive, set `HP=1.6 DMG=1.6` on the balance run to tell them ap
 resized (`dress.ts`), by looks only: the size used by the rules never changes. The first set has 8 to 32 a wave, by how tough the kind is. Later sets have up to 1.6 times as many;
 the rest of the growth is in strength (`tougher()`) and pay (`rewardOf()`), to spare the frame rate. **Special abilities for monsters are wanted later, not yet.**
 
-**Bosses.** The owner wants one to fall "at least halfway down the maze", taken to mean by about halfway. The simulated player goes to meet it, and `balance.sh` prints for each boss how far along
+**Bosses** each have a model (`bosses.ts`) but share one set of numbers (`BOSS` in `units.ts`), scaled by wave. They stop and fight heroes, which the owner likes: keep it.
+*Later* some waves might go straight for the exit and ignore heroes. After a boss comes a pause of 160 seconds (`BOSS_BREAK`), about its whole walk, cut to 20 once it is dead.
+The owner wants one to fall "at least halfway down the maze", taken to mean by about halfway. The simulated player goes to meet it, and `balance.sh` prints for each boss how far along
 its way it fell, the seconds taken and the hero deaths. With items wave 10's falls at about 50% for most heroes, 75 to 95% for Bulwark, Stormcaller, Frostweaver and Soulbinder.
 Wave 20's falls at about 90%, by heroes who are about to lose anyway; with monsters at half strength all fall at about 50%. The last one has beaten every simulated player so far.
 With several players a boss stays alone and has more health instead (`bossHealth`). Stuns and roots hold it half as long.
@@ -93,8 +96,26 @@ the rules, the network and the desktop game are the same, as touch only sends th
 2. *Comfortable*, not started: a shop made for phones, descriptions by holding a button (there are none on touch now), the hero choice screen, dragging to aim.
 3. *Polished*, not started (speed was done in 0.22.0): stopping when the player switches apps, keeping the screen awake, full screen, co-op between phone and computer.
 
+**Shops** (0.23.0). The four stalls between the corridor and the goal are looks only: one trading place with a range of 420, reaching both sides. Each opens the list at its own goods.
+
+**Tomes** take no slot, so cost about 64 gold a point against 21 to 26 for items. Buying nothing else is worse than items (lost at waves 13 to 17).
+
+**Mana** (0.23.0). The owner wants it to matter, for casters above all: potions first, then items that return it. Intellect gave 0.05 a second a point (0.15 for casters) and now gives
+0.015 (0.035). Costs are unchanged. Moon dew and Moon well are new, and Deep robe and Sage band give 2 rather than 1. Without items, the simulated casters are below a quarter
+of their mana 5 to 20% of the time, with them about 1%. Fighters run near empty 5 to 11% of the time even with potions.
+
+**Monster damage** (0.23.0). The boar was found too strong and the rest too weak: boar 7 to 6, spiders and bosses unchanged, all others up by about a quarter.
+With all of 0.23.0, heroes with items lose at waves 17 to 27 on seed 1, the same span as before.
+
+**Noticing.** A hero in the middle half of the path's width must be noticed; right at the edge monsters may run past. So all notice from 200 (`NOTICES`).
+
+**Dragon form** attacks from afar and burns twice as far out, as asked. Skill points wait until it ends.
+
+**Cleave items** are for close fighters only, the best one counts, and it adds to the hero's own. They do not take the place of an on-hit effect.
+
 **Armour, not flat blocking.** The owner first suggested blocking, say, 40 from each attack. That makes a hero immune early and does little
-late, so damage is × 100 / (100 + armour), on attacks only. Spells are meant to get past it, but no monster casts any yet.
+late, so damage is × 100 / (100 + armour), on attacks only. The owner felt almost immune as Wyrmsworn after buying Ring mail. Measured, that was Challenge (half damage and a shield),
+Burning scales, and small hits being rounded down, not armour. Damage to heroes is no longer rounded. Spells are meant to get past it, but no monster casts any yet.
 
 **Cooldown reduction** never passes 50%, and each source counts for less the more there are (`cooldownReduced()`), buffs included.
 
@@ -146,10 +167,11 @@ Steps 0 to 4 on a computer are the moonlit look, 5 and 6 the cartoon as a last r
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 227 tests at 0.22.0
+    npm test                          # 237 tests at 0.23.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"
+    tools/balance.sh tomes 1 28       # buying nothing but tomes. `low` is time below a quarter of full mana, `drunk` mana potions
     HEROES="0,6 0,2,6,10" tools/balance.sh plain 1 28  # teams of two and of four. Fours need SECONDS_EACH=165
     PLAYERS=4 tools/crowd.sh 1 1 12   # the same as below with overlapping waves
     tools/crowd.sh 2 1 25             # waves with nobody fighting: must end with "left 0"
@@ -170,6 +192,7 @@ For a new version: raise it in `package.json` and `package-lock.json` (two place
 - **Pointing dead centre at a monster picked its neighbour**: the distance squared came out just below zero, and its root was not a number.
 - **Units stuck for ever at a corner** the straight line only just clipped. They now slide past.
 - **A button does nothing while another finger is on the map**: browsers send no click then. `touch.ts` presses it when the finger comes down (`AT_ONCE`).
+- **A test that waits for something with `while` hung the whole run**. Give it a limit.
 - GitHub Pages must have its source set to **GitHub Actions**. Set to a branch, it shows the unbuilt page: bare text and no game.
 - Effect colours have to be dark, as the glow brightens them; thick beams turn white. No `\n` in single-quoted shader strings.
 - Pictures taken from a machine with no graphics card are slow, and say nothing about frame rate.

@@ -3,6 +3,7 @@ import { FINER } from './detail';
 import { fewer } from './fewer';
 import { figureMaterial } from './materials';
 import { toonFigure } from './toon';
+import * as bosses from './bosses';
 import * as horde from './horde';
 import { recoloured, type Dress } from './dress';
 import * as monsters from './monsters';
@@ -67,6 +68,9 @@ const MAKERS = {
   wraith: horde.wraith,
   beetle: horde.beetle,
   overlord: horde.overlord,
+  frostgiant: bosses.frostgiant,
+  broodmother: bosses.broodmother,
+  reaper: bosses.reaper,
   tough: monsters.tough,
   golem: monsters.golem,
   hound: monsters.hound,

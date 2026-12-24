@@ -1,5 +1,6 @@
+import { ATTRIBUTE_IDS } from '../data/attributes';
 import { ITEMS, type Item, type ItemId, type ItemStats, type OnHit } from '../data/items';
-import type { Stock } from '../data/level';
+import type { Stock, Wares } from '../data/level';
 import { activeOnHit, fullPrice, itemOf, partsOf, priceFor, sellPrice, shopNear, stockOf, whyNotBuy } from '../rules/items';
 import type { Command, Hero, World } from '../rules/world';
 import { itemIcon } from './icons';
@@ -19,6 +20,7 @@ const DESCRIBE: { [K in keyof Required<ItemStats>]: (n: number) => string } = {
   manaPerSecond: (n) => `+${n} mana a second`,
   lifeSteal: (n) => `${Math.round(n * 100)}% of attack damage heals you`,
   critChance: (n) => `${percent(n)} chance of a critical hit, for double damage`,
+  cleave: (n) => `attacks up close also do ${Math.round(n * 100)}% to monsters beside the target (only one such item works at a time)`,
   abilityPower: (n) => `${percent(n)} ability damage`,
   armour: (n) => `+${n} armour`,
   thorns: (n) => `deals ${n} damage back to whoever attacks you`,
@@ -26,7 +28,8 @@ const DESCRIBE: { [K in keyof Required<ItemStats>]: (n: number) => string } = {
 };
 
 export function describeItem(id: ItemId): string {
-  const { stats = {}, potion }: Item = itemOf(id);
+  const { stats = {}, potion, tome }: Item = itemOf(id);
+  if (tome) return `${ATTRIBUTE_IDS.flatMap((a) => (tome[a] ? [DESCRIBE[a](tome[a])] : [])).join(', ')} for good`;
   if (potion) return potion.health ? `Restores ${potion.health} health` : `Restores ${potion.mana} mana`;
   return (Object.keys(DESCRIBE) as (keyof ItemStats)[])
     .flatMap((stat) => (stats[stat] === undefined ? [] : [DESCRIBE[stat](stats[stat])]))
@@ -46,7 +49,7 @@ export function describeOnHit({ leech, slow, lightning, vulnerable }: OnHit = {}
 }
 
 const SHOPS: Record<Stock, { tab: string; where: string }> = {
-  basic: { tab: 'Shop', where: 'Beside the goal.' },
+  basic: { tab: 'Shop', where: 'The row of stalls between the goal and the corridor above. All of it can be bought anywhere near them, on either side.' },
   grand: { tab: 'Grand shop', where: 'At the end of the path that leaves the long corridor to the left. Far stronger, at twelve times the price.' },
 };
 
@@ -88,13 +91,15 @@ export class ShopPanel {
   }
 
   private fill(list: HTMLElement, all: ItemId[], heroId: number, send: Send): void {
-    const groups: [string, ItemId[]][] = [
-      ['Potions', all.filter((id) => itemOf(id).potion)],
-      ['Basic items', all.filter((id) => !itemOf(id).potion && partsOf(id).length === 0)],
-      ['Combined items', all.filter((id) => partsOf(id).length > 0)],
+    const groups: [string, Wares, ItemId[]][] = [
+      ['Potions', 'potions', all.filter((id) => itemOf(id).potion)],
+      ['Basic items', 'basic', all.filter((id) => !itemOf(id).potion && !itemOf(id).tome && partsOf(id).length === 0)],
+      ['Combined items', 'combined', all.filter((id) => partsOf(id).length > 0)],
+      ['Tomes: take no slot, and last for good', 'tomes', all.filter((id) => itemOf(id).tome)],
     ];
-    for (const [title, ids] of groups) {
-      make('h3', '', list, title);
+    for (const [title, wares, ids] of groups) {
+      if (ids.length === 0) continue;
+      make('h3', '', list, title).dataset.wares = wares;
       const grid = make('div', 'goods', list);
       for (const id of ids) {
         const button = make('button', 'good', grid);
@@ -123,10 +128,12 @@ export class ShopPanel {
     return !this.root.hidden;
   }
 
-  /** Opens at the shop the hero is standing by, if it is by one. */
-  toggle(open = !this.open, near: Stock | null = null): void {
+  /** Opens at the shop the hero is standing by, if it is by one, and at some of its goods if a stall was chosen. */
+  toggle(open = !this.open, near: Stock | null = null, wares?: Wares): void {
     this.root.hidden = !open;
-    if (open && near) this.show(near);
+    if (!open || !near) return;
+    this.show(near);
+    if (wares) this.pages.get(near)!.page.querySelector(`[data-wares=${wares}]`)?.scrollIntoView({ block: 'start' });
   }
 
   update(world: World, hero: Hero): void {

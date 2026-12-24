@@ -6,7 +6,7 @@ import { createWorld, goalOf } from '../src/rules/world';
 import { step } from '../src/rules/step';
 import { abilityIn, whyNotCast, whyNotLearn } from '../src/rules/abilities';
 import { whyNotHelp } from '../src/rules/helper';
-import { buy, priceFor, whyNotBuy, sell } from '../src/rules/items';
+import { buy, priceFor, whyNotBuy, sell, useItem } from '../src/rules/items';
 import { heroStats } from '../src/rules/stats';
 // A simple player that plays whole games. Used through balance.sh.
 const [part, mode, seed, last='50'] = process.argv.slice(2);
@@ -22,8 +22,11 @@ function shopFor(w:any,h:any,type:string){
   const k=TANK.includes(type)?'tank':({strength:'str',agility:'agi',intellect:'int'} as any)[(HEROES as any)[type].primary];
   const {x,y}=h; const at=(i:number)=>Object.assign(h,{x:w.level.shops[i].x,y:w.level.shops[i].y});
   h.basic??=0;h.grand??=0;
-  if(h.basic<3){at(0);const id=BASIC[k][h.basic]; if(!whyNotBuy(w,h,id)){buy(w,h,id);h.basic++;}}
+  if(mode==='tomes'){}
+  else if(h.basic<3){at(0);const id=BASIC[k][h.basic]; if(!whyNotBuy(w,h,id)){buy(w,h,id);h.basic++;}}
   else if(h.grand<PLAN[k].length){const id=PLAN[k][h.grand]; if(h.gold>=priceFor(h,id)){ at(1); if(h.items.indexOf(null)<0&&!(ITEMS as any)[id].parts){const s=h.items.findIndex((i:any)=>i&&(ITEMS as any)[i.id].stock!=='grand'); if(s>=0) sell(w,h,s);} if(!whyNotBuy(w,h,id)){buy(w,h,id);h.grand++;}}}
+  /* Tomes with whatever is left, or from the start with mode tomes. */
+  if(mode==='tomes'||(h.basic>=3&&h.grand>=PLAN[k].length)){at(0);const n=(HEROES as any)[type].primary;const id:any=(h.gold>=1600?'greatTomeOf':'tomeOf')+n[0].toUpperCase()+n.slice(1);if(!whyNotBuy(w,h,id))buy(w,h,id);}
   Object.assign(h,{x,y});
 }
 function play(types:any[]){
@@ -36,6 +39,9 @@ function play(types:any[]){
     if(h.respawnIn===0){
       const st=heroStats(h); const live=w.monsters.filter(m=>m.health>0);
       if(mode!=='plain'&&t%60===0) shopFor(w,h,type);
+      /* A mana potion when nearly dry, as a stopgap, at most every 12 seconds. */
+      if(mode==='items'&&t%360===0&&!st.fury&&h.mana<st.mana*0.2){const {x,y}=h;const big=h.gold>=420&&st.mana>700;const id:any=big?'greatManaPotion':'manaPotion';const at=w.level.shops[big?1:0]!;Object.assign(h,{x:at.x,y:at.y});if(!whyNotBuy(w,h,id)){buy(w,h,id);const s=h.items.findIndex((i:any)=>i?.id===id);useItem(h,s);h.drunk=(h.drunk??0)+1;}Object.assign(h,{x,y});}
+      h.seconds=(h.seconds??0)+1;if(st.mana&&h.mana<st.mana*0.25&&!st.fury)h.dry=(h.dry??0)+1;
       if(t%6===0){
         if(h.health<st.health*0.5&&!whyNotHelp(h,0)) cmds.push({type:'helperCast',heroId:h.id,slot:0,x:0,y:0});
         const near=live.filter(m=>d(m,h)<440).sort((a,b)=>d(a,h)-d(b,h));
@@ -68,6 +74,6 @@ function play(types:any[]){
     if(now){boss=boss?.id===now.id?boss:{id:now.id,wave:now.wave,from:t,deaths:w.heroes.reduce((n,h)=>n+h.deaths,0)};const r=w.level.routes[now.route]!;const whole=r.slice(1).reduce((n,p,i)=>n+d(p,r[i]),0);let to=d(now,r[now.nextPoint]);for(let i=now.nextPoint;i<r.length-1;i++)to+=d(r[i],r[i+1]);boss.at=1-to/whole;}
     else if(boss){bosses.push(`${boss.wave}:${Math.round(boss.at*100)}%/${Math.round((t-boss.from)/30)}s/${w.heroes.reduce((n,h)=>n+h.deaths,0)-boss.deaths}d`);boss=null;}
   }
-  const h=h1;console.log(types.join('+').padEnd(12),mode,'s'+seed,w.status==='lost'?'LOST':Date.now()-t0>=LIMIT?'time':w.status==='won'?'WON':'stop','wave',String(w.wave).padStart(2),'lives',String(w.lives).padStart(2),'lvl',h.level,'deaths',h.deaths,'gold',h.gold,'items',h.items.filter(Boolean).length,'lives@5s',at10.slice(1).join(','),'bosses',bosses.join(' ')||(boss?`${boss.wave}: alive at ${Math.round(boss.at*100)}%`:'none'));
+  const h=h1;console.log(types.join('+').padEnd(12),mode,'s'+seed,w.status==='lost'?'LOST':Date.now()-t0>=LIMIT?'time':w.status==='won'?'WON':'stop','wave',String(w.wave).padStart(2),'lives',String(w.lives).padStart(2),'lvl',h.level,'deaths',h.deaths,'gold',Math.round(h.gold),'low',Math.round(100*((h as any).dry??0)/((h as any).seconds||1))+'%','drunk',(h as any).drunk??0,'items',h.items.filter(Boolean).length,'lives@5s',at10.slice(1).join(','),'bosses',bosses.join(' ')||(boss?`${boss.wave}: alive at ${Math.round(boss.at*100)}%`:'none'));
 }
 play(part!.split(',').map((n)=>Object.keys(HEROES)[+n]));

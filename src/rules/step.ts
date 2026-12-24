@@ -157,6 +157,10 @@ function goIdle(hero: Hero): void {
 // --- Waves ---
 
 function runWaves(world: World, events: GameEvent[]): void {
+  // The long wait after a boss is for fighting it, so it ends soon after the boss does.
+  if (world.waves[world.wave - 1]?.breakSeconds && world.spawning.length === 0 && world.monsters.length === 0) {
+    world.nextWaveIn = Math.min(world.nextWaveIn, toTicks(WAVE_TIMING.breakSeconds));
+  }
   if (world.wave < world.waves.length && --world.nextWaveIn <= 0) startWave(world, events);
   for (const coming of world.spawning) {
     if (--coming.nextIn > 0) continue;

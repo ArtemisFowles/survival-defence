@@ -1,5 +1,5 @@
 import { PER_POINT, PER_PRIMARY_POINT, type AttributeId } from '../data/attributes';
-import { ABILITIES, FLOW, MOST_FRENZY, type Ability, type AbilityStats, type Form } from '../data/abilities';
+import { ABILITIES, BURN, FLOW, MOST_FRENZY, type Ability, type AbilityStats, type Form } from '../data/abilities';
 import { SUMMONS, type Summon } from '../data/summons';
 import { ITEMS, MOST_COOLDOWN_REDUCTION, type Item, type ItemStats } from '../data/items';
 import { HEROES, MONSTERS, type HeroType, type MonsterType } from '../data/units';
@@ -10,7 +10,10 @@ const TRAITS = ['cleave', 'moreTargets', 'burn', 'evasion', 'abilityLeech', 'man
 export type HeroStats = HeroType &
   Required<
     Pick<AbilityStats, 'healthPerSecond' | 'lifeSteal' | 'abilityPower' | 'armour' | 'thorns' | 'cooldownReduction' | 'critChance' | 'toughness' | (typeof TRAITS)[number]>
-  >;
+  > & {
+    /** How far out from its body `burn` reaches. */
+    burnRadius: number;
+  };
 
 /** What a hero has turned into for now, if anything, and at which rank. */
 export function formOf(buffs: Hero['buffs']): { form: Form; rank: number } | null {
@@ -38,12 +41,13 @@ export function heroStats({
   type,
   level,
   items,
+  tomes,
   buffs = [],
   abilities = [],
   streak,
   flow,
   holding,
-}: Pick<Hero, 'type' | 'level' | 'items'> & Partial<Pick<Hero, 'buffs' | 'abilities' | 'streak' | 'flow' | 'holding'>>): HeroStats {
+}: Pick<Hero, 'type' | 'level' | 'items'> & { tomes?: Hero['tomes'] | undefined } & Partial<Pick<Hero,  'buffs' | 'abilities' | 'streak' | 'flow' | 'holding'>>): HeroStats {
   const base: HeroType = HEROES[type];
   const fromItems = (stat: keyof ItemStats) =>
     items.reduce((sum, held) => {
@@ -63,7 +67,7 @@ export function heroStats({
     [...learned, ...underWay].reduce((sum, stats) => sum + (stats[stat] ?? 0), 0);
   const added = (stat: keyof ItemStats) => fromItems(stat) + fromAbilities(stat);
   const attribute = (id: AttributeId) =>
-    base.attributes[id] + base.attributesPerLevel[id] * (level - 1) + added(id);
+    base.attributes[id] + base.attributesPerLevel[id] * (level - 1) + added(id) + (tomes?.[id] ?? 0);
   const attributes = {
     strength: attribute('strength'),
     agility: attribute('agility'),
@@ -81,14 +85,20 @@ export function heroStats({
     added('abilityPower') +
     fromAbilities('flow') * Math.min(FLOW.most, flow?.casts ?? 0);
   const traits = Object.fromEntries(TRAITS.map((id) => [id, fromAbilities(id)])) as Record<(typeof TRAITS)[number], number>;
+  // Items that cleave do not add up: the best one works, on top of what the hero can do by itself.
+  const { form } = formOf(buffs) ?? {};
+  const arrowSpeed = form?.arrowSpeed ?? base.arrowSpeed;
+  if (!base.arrowSpeed) traits.cleave += Math.max(0, ...items.map((held) => (held && (ITEMS[held.id] as Item).stats?.cleave) ?? 0));
   const reach = 1 + fromAbilities('reach');
   const held: Ability | null = holding ? ABILITIES[base.abilities[holding.slot]!] : null;
   return {
     ...base,
     ...traits,
     attributes,
-    attackRange: (formOf(buffs)?.form.attackRange ?? base.attackRange) * reach,
-    noticeRange: base.noticeRange * reach,
+    ...(arrowSpeed && { arrowSpeed }),
+    burnRadius: BURN.radius * (form?.burnReach ?? 1),
+    attackRange: (form?.attackRange ?? base.attackRange) * reach,
+    noticeRange: (form?.noticeRange ?? base.noticeRange) * reach,
     // Whole numbers, as attributes can have halves.
     health: Math.round(base.health + strength.health * attributes.strength + added('health')),
     // Nothing adds to fury.

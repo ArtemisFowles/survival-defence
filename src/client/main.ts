@@ -19,7 +19,7 @@ import { padUnder, reachable, step } from '../rules/step';
 import { HelperBar } from './helperbar';
 import { Input, type Caster } from './input';
 import { Minimap } from './minimap';
-import { AbilityBar, AttributePanel, buildHeroChoice, setText } from './panel';
+import { AbilityBar, AttributePanel, buildHeroChoice, describeUnderWay, setText } from './panel';
 import { Renderer, type AimPreview } from './render';
 import { titleOf } from './scene/dress';
 import { MODEL_IDS } from './scene/models';
@@ -44,6 +44,10 @@ const ASK_AGAIN = 12;
 const element = (id: string) => document.getElementById(id)!;
 const canvas = element('game') as HTMLCanvasElement;
 const ui = {
+  explain: element('explain'),
+  explainName: element('explain').querySelector('b')!,
+  explainText: element('explain').querySelector('p')!,
+  explainTime: element('explain').querySelector('small')!,
   lives: element('lives'),
   wave: element('wave'),
   next: element('next'),
@@ -126,9 +130,9 @@ const touch = new Touch(canvas, {
       togglePause();
       return true;
     }
-    const stock = renderer.shopAt(at);
-    if (stock && !choosing && shopNear(world, myHero())?.stock === stock) {
-      toggleShop();
+    const stall = renderer.shopAt(at);
+    if (stall && !choosing && shopNear(world, myHero())?.stock === stall.stock) {
+      if (world.status === 'playing') shop.toggle(true, stall.stock, stall.wares);
       return true;
     }
     const targetId = renderer.monsterAt(world, at, alpha(), FINGERTIP);
@@ -210,8 +214,8 @@ const input = new Input(canvas, {
     return false;
   },
   click(mouse) {
-    const stock = renderer.shopAt(mouse);
-    if (stock && !choosing && world.status === 'playing') shop.toggle(true, stock);
+    const stall = renderer.shopAt(mouse);
+    if (stall && !choosing && world.status === 'playing') shop.toggle(true, stall.stock, stall.wares);
   },
   monsterFor,
   missed: () => showHint('Point at a monster'),
@@ -600,12 +604,27 @@ let lastWritten = 0;
 
 function draw(dt: number): void {
   renderer.draw(world, alpha(), dt, input.hovered, aimPreview());
+  explain();
   // Words and the small map need not change with every frame.
   const now = performance.now();
   if (now - lastWritten < WRITE_EVERY) return;
   lastWritten = now;
   minimap.draw(world, renderer.view(), me);
   updateText();
+}
+
+/** Says what the small picture over a hero or monster under the mouse is doing. */
+function explain(): void {
+  const mouse = choosing ? null : input.spot;
+  const small = mouse && renderer.smallAt(mouse);
+  ui.explain.hidden = !small;
+  if (!small) return;
+  const { buff, trouble } = small;
+  setText(ui.explainName, trouble?.name ?? ABILITIES[buff!.ability].name);
+  setText(ui.explainText, trouble?.text ?? describeUnderWay(myHero(), buff!).map((line) => `${line}.`.replace('..', '.')).join('\n'));
+  setText(ui.explainTime, `${(trouble ?? buff!).secondsLeft.toFixed(1)} seconds left`);
+  ui.explain.style.left = `${Math.min(mouse!.clientX + 14, window.innerWidth - ui.explain.offsetWidth - 8)}px`;
+  ui.explain.style.top = `${Math.max(8, mouse!.clientY - ui.explain.offsetHeight - 10)}px`;
 }
 
 function updateText(): void {
@@ -618,7 +637,7 @@ function updateText(): void {
   setText(ui.kills, String(world.kills));
   setText(ui.gold, String(Math.floor(hero.gold)));
   setText(ui.time, clock());
-  const shield = hero.shield > 0 ? ` + ${hero.shield} shield` : '';
+  const shield = hero.shield > 0 ? ` + ${Math.ceil(hero.shield)} shield` : '';
   setText(ui.healthText, `HP ${Math.ceil(hero.health)} / ${health}${shield}`);
   setText(ui.manaText, `${fury ? 'Fury' : 'MP'} ${Math.floor(hero.mana)} / ${mana}`);
   ui.manaFill.classList.toggle('fury', fury !== undefined);

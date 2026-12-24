@@ -80,11 +80,11 @@ Hold it sideways. The game notices by itself that it is played with fingers (`?t
 | --- | --- |
 | Strength | 10 health |
 | Agility | 1% attack speed |
-| Intellect | 8 mana, and 0.05 mana a second |
+| Intellect | 8 mana, and 0.015 mana a second |
 
 Each hero has one primary attribute, which adds more. For strength and agility that is 1 damage and
 1% stronger abilities a point. Intellect is for casting: 0.4 damage, 1.5% stronger abilities and another
-0.1 mana a second. All three grow with every level, by amounts set for each hero, and items can add more.
+0.02 mana a second. All three grow with every level, by amounts set for each hero, and items can add more.
 
 ### Heroes
 
@@ -104,7 +104,7 @@ Each hero has one primary attribute, which adds more. For strength and agility t
 | Soulbinder | Intellect | Afar | Soul burst | Grave pull | *Soul feast* | Unbound |
 
 Those in italics are **passives**: always at work once learned, with nothing to press. The usual pattern
-for a hero is high damage on Q, something useful on E, a passive on F and the ultimate on R. In Dragon form,
+for a hero is high damage on Q, something useful on E, a passive on F and the ultimate on R. In Dragon form Wyrmsworn attacks from a distance, burns twice as far out, cannot spend skill points, and
 Q and E become Fire breath and Wing beat for as long as it lasts.
 
 Berserker uses **fury** in place of mana. It starts at none, and comes from blows struck and from monsters caught by
@@ -121,11 +121,11 @@ or the minimap. While the hero is dead, the ability keys belong to the helper.
 
 Fifty waves, 50 lives, one life lost per monster that gets through. Each wave is a crowd of **one kind** of monster: nine kinds in turn,
 then **a boss alone on every tenth wave**. The same ten come five times over, each time in new colours, a little larger or smaller,
-more of them and tougher: as they are, then Frozen, Blighted, Shadow and Burning. The line at the top says what comes next.
+more of them and tougher: as they are, then Frozen, Blighted, Shadow and Burning. Every boss is a creature of its own. The line at the top says what comes next.
 A boss that gets through costs 25 lives, and the dragon of wave 50 ends the game. A new wave
-starts 20 seconds (40 after a boss) after the last monster of the one before has appeared,
-whether or not it has been dealt with. Odd waves come from the left and go round
-the right of the loop; even waves come from the right and go round the left. Kills give gold, to spend at the shop beside the goal or, for
+starts 20 seconds after the last monster of the one before has appeared,
+whether or not it has been dealt with. A boss gets 160 seconds, or 20 from when it falls if that is sooner. Odd waves come from the left and go round
+the right of the loop; even waves come from the right and go round the left. Kills give gold, to spend at the row of stalls just above the goal, which can be reached from the corridor on their other side too, or, for
 about ten times the strength at twelve times the price, at the grand shop down the path left of the long corridor, and
 experience. A new level adds to all three attributes, refills both bars and gives
 a skill point. Otherwise only abilities and items that say so will heal. Time away after
@@ -133,18 +133,25 @@ death grows by a second with each level.
 
 Monsters gain extra health from wave 5 to 15, and grow stronger faster from wave 9 on. Attacks alone are not enough. Without buying items a hero is meant to lose at around wave 15 to 20.
 
+**Mana** comes back slowly by itself. Potions will do for a start, and after that items such as the Moon dew, Sage band and Deep robe
+are what keeps spells coming.
+
+**Tomes** add to an attribute for good and take no slot, for about three times what the same would cost as an item.
+
 Some items have an **on-hit effect**: healing from the damage, slowing, a chance of chain
 lightning, or a chance to make a monster take more damage from everything. Only one works at a
 time, whatever a hero carries: the first, unless the player picks another. Items that shorten
 cooldowns count for less the more there are, and never pass 50%. Healing from the damage counts for every monster an attack reaches, such as those
 beside the target of a wide swing. The other effects touch only the target.
 
-A **critical hit** does double damage. Only attacks can be critical, and the chance comes from the Keen lens and All-seeing lens.
+A **critical hit** does double damage. Only attacks can be critical, and the chance comes from the Keen lens and All-seeing lens,
+and the axe and scythe made from them. Those two also **cleave**: part of each blow goes on to monsters beside the target. That is for heroes who fight up close,
+only the best one carried works, and it adds to what the hero can do already.
 
-Small pictures over the hero's health bar show what is at work on it and for how many more seconds.
+Small pictures over a hero's or monster's health bar show what is at work on it and for how many more seconds. Point at one to read what it does.
 
 **Armour** softens attacks: with 100 of it they do half damage, with 200 a third. **Thorns** hurt whoever lands an attack on the hero.
-Both come from items.
+Both come from items: no hero has any to start with. The numbers under C say how much of a hero's toughness was bought.
 
 The **Dev menu**, top right, has the hero's name beside it. It goes back to the choice of heroes, gives gold and levels, starts any wave and runs the game at two or three times its speed, for trying out the later game.
 
@@ -167,6 +174,9 @@ walled and units block each other.
 | 8. Troll | Slower, harder to kill and hits hard |
 | 9. Golem | Huge and slow, and few. Cannot be dragged |
 | 10. Overlord | A boss. Cannot be dragged, and stuns and roots hold it for half as long |
+| 20. Frost giant | A boss, stronger |
+| 30. Brood mother | A boss, stronger still |
+| 40. Reaper | A boss, stronger again |
 | 50. Elder dragon | The last boss |
 
 ## Where things are

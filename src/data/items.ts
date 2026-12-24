@@ -20,6 +20,8 @@ export interface ItemStats extends Partial<Attributes> {
   cooldownReduction?: number;
   /** 0.1 means one attack in ten does `CRITICAL_DAMAGE` times as much. */
   critChance?: number;
+  /** 0.25 means monsters beside the target take 25% of each blow. For close fighters only, and only the best such item counts. */
+  cleave?: number;
   /** 0.2 means abilities deal 20% more damage. */
   abilityPower?: number;
   /** Softens attacks. Each point lets the hero stand 1% more of them: with 100, they do half damage. */
@@ -51,6 +53,8 @@ export interface Item {
   onHit?: OnHit;
   /** Drunk when used. Several share one slot. */
   potion?: { health?: number; mana?: number };
+  /** Read as soon as it is bought: adds to the hero for good, and takes no slot. */
+  tome?: Partial<Attributes>;
 }
 
 export const ITEM_SLOTS = 6;
@@ -74,6 +78,7 @@ export const ITEMS = {
   hunterBand: { name: 'Hunter band', gold: 150, stats: { agility: 7 } },
   glassCharm: { name: 'Glass charm', gold: 150, stats: { intellect: 8 } },
   warmMoss: { name: 'Warm moss', gold: 160, stats: { healthPerSecond: 1.5 } },
+  moonDew: { name: 'Moon dew', gold: 150, stats: { manaPerSecond: 1.5 } },
   ringMail: { name: 'Ring mail', gold: 150, stats: { armour: 20 } },
   hourglass: { name: 'Hourglass', gold: 160, stats: { cooldownReduction: 0.08 } },
 
@@ -102,7 +107,7 @@ export const ITEMS = {
     name: 'Deep robe',
     gold: 160,
     parts: ['glassCharm', 'thickHide'],
-    stats: { intellect: 16, health: 110, manaPerSecond: 1, abilityPower: 0.2 },
+    stats: { intellect: 16, health: 110, manaPerSecond: 2, abilityPower: 0.2 },
   },
   galeStriders: {
     name: 'Gale striders',
@@ -153,7 +158,7 @@ export const ITEMS = {
     name: 'Sage band',
     gold: 150,
     parts: ['hourglass', 'glassCharm'],
-    stats: { intellect: 14, manaPerSecond: 1, cooldownReduction: 0.15 },
+    stats: { intellect: 14, manaPerSecond: 2, cooldownReduction: 0.15 },
   },
 
   towerShield: {
@@ -169,6 +174,23 @@ export const ITEMS = {
     stats: { strength: 9, armour: 30, thorns: 12 },
   },
 
+  reapingAxe: {
+    name: 'Reaping axe',
+    gold: 150,
+    parts: ['ironBlade', 'keenLens'],
+    stats: { damage: 14, critChance: 0.1, cleave: 0.25 },
+  },
+
+  // --- Tomes: gold still counts for something once every slot is full ---
+  // A point costs about 21 gold in a basic item, 26 in a grand one, and 64 here, so that slots are filled first.
+  tomeOfStrength: { name: 'Tome of strength', gold: 320, tome: { strength: 5 } },
+  tomeOfAgility: { name: 'Tome of agility', gold: 320, tome: { agility: 5 } },
+  tomeOfIntellect: { name: 'Tome of intellect', gold: 320, tome: { intellect: 5 } },
+  // The same price a point, to save pressing the button so often.
+  greatTomeOfStrength: { name: 'Great tome of strength', gold: 1600, tome: { strength: 25 } },
+  greatTomeOfAgility: { name: 'Great tome of agility', gold: 1600, tome: { agility: 25 } },
+  greatTomeOfIntellect: { name: 'Great tome of intellect', gold: 1600, tome: { intellect: 25 } },
+
   // --- The grand shop: about ten times as strong as the basic shop, for twelve times the gold ---
   // Speed, armour, leech, slows and cooldowns cannot sensibly be ten times as strong, so
   // items with those have more of something else.
@@ -183,6 +205,7 @@ export const ITEMS = {
   falconBand: { name: 'Falcon band', stock: 'grand', gold: 1800, stats: { agility: 70 } },
   starCharm: { name: 'Star charm', stock: 'grand', gold: 1800, stats: { intellect: 80 } },
   worldMoss: { name: 'World moss', stock: 'grand', gold: 1920, stats: { healthPerSecond: 15 } },
+  moonWell: { name: 'Moon well', stock: 'grand', gold: 1800, stats: { manaPerSecond: 12 } },
   dragonMail: { name: 'Dragon mail', stock: 'grand', gold: 1800, stats: { armour: 70, health: 250 } },
   greatHourglass: { name: 'Great hourglass', stock: 'grand', gold: 1920, stats: { intellect: 45, cooldownReduction: 0.2 } },
 
@@ -289,6 +312,13 @@ export const ITEMS = {
     gold: 1800,
     parts: ['dragonMail', 'colossusBelt'],
     stats: { strength: 100, armour: 120, thorns: 120 },
+  },
+  greatScythe: {
+    name: 'Great scythe',
+    stock: 'grand',
+    gold: 1800,
+    parts: ['warforgedBlade', 'allSeeingLens'],
+    stats: { damage: 130, agility: 40, critChance: 0.25, cleave: 0.4 },
   },
 } satisfies Record<string, Item>;
 

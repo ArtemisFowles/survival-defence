@@ -1,4 +1,4 @@
-import { CLEAVE_REACH, EXTRA_ARROW } from '../data/abilities';
+import { ABILITIES, CLEAVE_REACH, EXTRA_ARROW, type Ability } from '../data/abilities';
 import { experienceForNextLevel } from '../data/levelling';
 import { MONSTERS, monsterType, type UnitStats } from '../data/units';
 import { CRITICAL_DAMAGE, type OnHit } from '../data/items';
@@ -60,10 +60,12 @@ export function heroFights(world: World, hero: Hero, target: Monster, events: Ga
   const damage = Math.round(stats.damage * far * (critical ? CRITICAL_DAMAGE : 1));
   if (stats.arrowSpeed) {
     const { x, y } = hero;
-    world.arrows.push({ id: world.nextId++, heroId: hero.id, targetId: target.id, x, y, damage });
+    const changed = hero.buffs.find((b) => (ABILITIES[b.ability] as Ability).form)?.ability;
+    const shot = { heroId: hero.id, x, y, speed: stats.arrowSpeed, ...(changed && { form: changed }) };
+    world.arrows.push({ ...shot, id: world.nextId++, targetId: target.id, damage });
     for (const other of othersInReach(world, hero, stats, target).slice(0, stats.moreTargets)) {
       const share = Math.round(damage * EXTRA_ARROW);
-      world.arrows.push({ id: world.nextId++, heroId: hero.id, targetId: other.id, x, y, damage: share, extra: true });
+      world.arrows.push({ ...shot, id: world.nextId++, targetId: other.id, damage: share, extra: true });
     }
   } else {
     landHit(world, hero, target, damage, events);
@@ -149,7 +151,7 @@ export function updateArrows(world: World, events: GameEvent[]): void {
     const target = world.monsters.find((m) => m.id === arrow.targetId && m.health > 0);
     const hero = world.heroes.find((h) => h.id === arrow.heroId);
     if (!target || !hero) return false;
-    const flight = (heroStats(hero).arrowSpeed ?? 0) / TICKS_PER_SECOND;
+    const flight = arrow.speed / TICKS_PER_SECOND;
     const left = distance(arrow, target);
     if (left <= flight) {
       if (arrow.extra) alsoHit(world, hero, target, arrow.damage, events);
@@ -274,11 +276,12 @@ export function provoke(monster: Monster, by: Hero | Guard, evenIfBusy = false):
 }
 
 function hurtHero(world: World, hero: Hero, damage: number, events: GameEvent[]): void {
-  damage = Math.round(damage * (1 - heroStats(hero).toughness));
+  // Not rounded: early attacks do 4, and rounding what is left of 1.45 down to 1 would make armour far too good.
+  damage *= 1 - heroStats(hero).toughness;
   const absorbed = Math.min(hero.shield, damage);
   hero.shield -= absorbed;
   hero.health = Math.max(0, hero.health - (damage - absorbed));
-  events.push({ type: 'hurt', targetId: hero.id, damage: damage - absorbed });
+  events.push({ type: 'hurt', targetId: hero.id, damage: Math.round(damage - absorbed) });
   if (hero.health > 0) return;
   const { heroRespawnSeconds, heroRespawnSecondsPerLevel } = world.level;
   hero.respawnIn = toTicks(heroRespawnSeconds + heroRespawnSecondsPerLevel * (hero.level - 1));

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ABILITIES, type Ability, type AbilityId } from '../src/data/abilities';
 import { HEROES, type HeroTypeId } from '../src/data/units';
 import { ALL_SOUNDS, layersOf } from '../src/client/sound';
-import { underWay } from '../src/client/underway';
+import { troubles, underWay } from '../src/client/underway';
 import { step } from '../src/rules/step';
 import { createWorld } from '../src/rules/world';
 
@@ -54,6 +54,23 @@ describe('what is at work on a hero', () => {
     cast(0);
     cast(1);
     expect(underWay(world, hero)).toMatchObject([{ ability: 'gathering', count: 2 }]);
+  });
+});
+
+describe('what is at work on a monster', () => {
+  it('tells that Challenge makes it hit half as hard but half as often again, for seven seconds', () => {
+    const { world, hero, cast } = ready('wyrmsworn');
+    world.nextWaveIn = 1;
+    step(world);
+    const monster = world.monsters[0]!;
+    expect(troubles(monster)).toEqual([]);
+    Object.assign(monster, { x: hero.x + 60, y: hero.y });
+    cast(1);
+    const [challenged] = troubles(monster);
+    expect(challenged).toMatchObject({ name: 'Challenged', text: 'Does 50% less damage, but attacks 50% faster.' });
+    expect(challenged!.secondsLeft).toBeCloseTo(7, 0);
+    Object.assign(monster, { slowedFor: 30, slowedTo: 0.6 });
+    expect(troubles(monster).map((t) => t.text)).toContain('Moves 40% slower.');
   });
 });
 

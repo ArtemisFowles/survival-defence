@@ -79,6 +79,11 @@ export class Input {
     window.addEventListener('blur', () => this.held.clear());
   }
 
+  /** Where the mouse is on the page, if it is over the game. */
+  get spot(): { clientX: number; clientY: number } | null {
+    return this.mouse;
+  }
+
   /** The monster under the mouse. */
   get hovered(): number | null {
     return this.mouse && this.hooks.monsterAt(this.mouse);

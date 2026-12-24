@@ -3,6 +3,7 @@ import { ITEMS } from '../data/items';
 import { HEROES, type HeroTypeId } from '../data/units';
 import type { Point } from '../data/level';
 import type { GameEvent, World } from '../rules/world';
+import { formOf } from '../rules/stats';
 
 // Every sound is made here from tones and filtered noise. There are no sound files.
 // A sound is a few layers played together, so new ones need only data.
@@ -291,7 +292,7 @@ export class SoundPlayer {
       switch (e.type) {
         case 'attack': {
           const hero = world.heroes.find((h) => h.id === e.attackerId);
-          if (hero) at(weaponOf(hero.type), hero);
+          if (hero) at(formOf(hero.buffs) ? 'wand' : weaponOf(hero.type), hero);
           break;
         }
         case 'hurt': {
@@ -426,6 +427,7 @@ export class PurseWatcher {
   private held = 0;
   private drinks = 0;
   private ranks = 0;
+  private read = 0;
 
   check(world: World, heroId: number, player: SoundPlayer): void {
     const hero = world.heroes.find((h) => h.id === heroId)!;
@@ -433,9 +435,11 @@ export class PurseWatcher {
     const held = hero.items.reduce((sum, i) => sum + (i?.count ?? 0), 0);
     const drinks = hero.items.reduce((sum, i) => sum + (i && 'potion' in ITEMS[i.id] ? i.count : 0), 0);
     const ranks = hero.abilities.reduce((sum, a) => sum + a.rank, 0);
+    const read = hero.tomes.strength + hero.tomes.agility + hero.tomes.intellect;
     if (ranks > this.ranks) player.play('learned');
+    if (read > this.read) player.play('coins');
     if (now !== this.was) player.play(drinks === this.drinks - 1 && held === this.held - 1 && !this.trading ? 'drink' : 'coins');
-    Object.assign(this, { was: now, held, drinks, ranks });
+    Object.assign(this, { was: now, held, drinks, ranks, read });
   }
 
   /** Whether the shop is open, when a potion that goes was sold rather than drunk. */
@@ -443,6 +447,6 @@ export class PurseWatcher {
 
   /** A new game starts with empty hands, which is not a sale. */
   reset(): void {
-    Object.assign(this, { was: ',,,,,', held: 0, drinks: 0, ranks: 0 });
+    Object.assign(this, { was: ',,,,,', held: 0, drinks: 0, ranks: 0, read: 0 });
   }
 }

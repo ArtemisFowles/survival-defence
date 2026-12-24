@@ -49,6 +49,11 @@ export interface Form {
   name: string;
   /** Takes the place of the hero's own. */
   attackRange: number;
+  noticeRange: number;
+  /** Its attacks fly at this speed, and any cleave bursts round where they land. */
+  arrowSpeed: number;
+  /** Multiplies how far out `burn` reaches, so that it can be used from as far away as the attacks. */
+  burnReach: number;
   /** What Q and E do meanwhile, at the rank of the ability that did the changing. */
   abilities: string[];
 }
@@ -447,7 +452,7 @@ export const ABILITIES = {
   },
   dragon: {
     name: 'Dragon form',
-    text: 'Become a dragon. Every bite hits a crowd, and Q and E become Fire breath and Wing beat.',
+    text: 'Become a dragon. Attacks turn to fireballs that burst among the crowd, your burning reaches twice as far, and Q and E become Fire breath and Wing beat.',
     mana: 100,
     cooldownSeconds: 80,
     levelNeeded: ULTIMATE,
@@ -459,7 +464,7 @@ export const ABILITIES = {
         { damage: 70, cleave: 1, toughness: 0.25, speed: 50, healthPerSecond: 18 },
       ],
     },
-    form: { model: 'dragon', name: 'Dragon', attackRange: 45, abilities: ['breath', 'wings'] },
+    form: { model: 'dragon', name: 'Dragon', attackRange: 190, noticeRange: 240, arrowSpeed: 480, burnReach: 2, abilities: ['breath', 'wings'] },
   },
   breath: {
     name: 'Fire breath',

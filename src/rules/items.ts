@@ -1,3 +1,4 @@
+import { ATTRIBUTE_IDS } from '../data/attributes';
 import { ITEMS, ITEM_SLOTS, POTIONS_PER_SLOT, SELL_FRACTION, type Item, type ItemId } from '../data/items';
 import type { Shop, Stock } from '../data/level';
 import { distance } from './geometry';
@@ -65,12 +66,20 @@ export function whyNotBuy(world: World, hero: Hero, id: ItemId): string | null {
   if (!Object.hasOwn(ITEMS, id)) return 'No such item';
   if (shopNear(world, hero)?.stock !== stockOf(id)) return stockOf(id) === 'grand' ? 'Go to the grand shop' : 'Go to the shop';
   if (hero.gold < priceFor(hero, id)) return 'Not enough gold';
-  if (slotFor(hero, id) < 0) return 'No free slot';
+  if (!itemOf(id).tome && slotFor(hero, id) < 0) return 'No free slot';
   return null;
 }
 
 export function buy(world: World, hero: Hero, id: ItemId): void {
   if (whyNotBuy(world, hero, id)) return;
+  const { tome } = itemOf(id);
+  if (tome) {
+    hero.gold -= priceFor(hero, id);
+    changeItems(hero, () => {
+      for (const attribute of ATTRIBUTE_IDS) hero.tomes[attribute] += tome[attribute] ?? 0;
+    });
+    return;
+  }
   const slot = slotFor(hero, id);
   const used = slotsUsedFor(hero, id);
   hero.gold -= priceFor(hero, id);
@@ -113,7 +122,7 @@ function takeOne(hero: Hero, slot: number): void {
   if (held) hero.items[slot] = held.count > 1 ? { ...held, count: held.count - 1 } : null;
 }
 
-/** Extra health and mana from an item arrive filled, and leave without killing. */
+/** Extra health and mana from an item or tome arrive filled, and leave without killing. */
 function changeItems(hero: Hero, change: () => void): void {
   const before = heroStats(hero);
   change();

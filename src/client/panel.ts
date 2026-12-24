@@ -6,6 +6,7 @@ import { HEROES, type HeroTypeId } from '../data/units';
 import { abilityIn, whyNotCast, whyNotLearn } from '../rules/abilities';
 import { heroStats, type HeroStats } from '../rules/stats';
 import { TICKS_PER_SECOND, type Hero } from '../rules/world';
+import type { UnderWay } from './underway';
 import { abilityIcon } from './abilityicons';
 import { ABILITY_KEYS } from './input';
 
@@ -78,6 +79,19 @@ function facts(ability: Ability, power: number, sooner = 0, fuel = 'Mana'): stri
   if (ability.cooldownSeconds === 0) lines.push(`${fuel} ${ability.mana}${start}. No wait between uses`);
   else lines.push(`${ability.mana > 0 ? `${fuel} ${ability.mana}${start}, every` : 'Every'} ${+(ability.cooldownSeconds * (1 - sooner)).toFixed(1)} seconds`);
   return lines;
+}
+
+/** What something at work on a hero is doing for it now. */
+export function describeUnderWay(hero: Hero, { ability: id, count }: UnderWay): string[] {
+  const ability: Ability = ABILITIES[id];
+  const { abilityPower } = heroStats(hero);
+  const lines: string[] = [];
+  const buff = hero.buffs.find((b) => b.ability === id);
+  if (buff && ability.buff) lines.push(...statLines([ability.buff.stats[buff.rank]!], abilityPower));
+  if (ability.shield && hero.shield > 0) lines.push(`Takes the next ${Math.ceil(hero.shield)} damage for you`);
+  const flow = count && ability.passive?.[(hero.abilities[(HEROES[hero.type].abilities as AbilityId[]).indexOf(id)]?.rank ?? 1) - 1]?.flow;
+  if (flow) lines.push(`Your abilities are ${Math.round(flow * Math.min(FLOW.most, count) * 100)}% stronger`);
+  return lines.length > 0 ? lines : [ability.text];
 }
 
 /** What a passive or a buff adds at each rank. */
@@ -264,9 +278,15 @@ export class AttributePanel {
     this.line('On hit', onHit.text || 'None');
     this.line('Cooldown reduction', whole(stats.cooldownReduction) + most);
     this.line('Ability power', `+${whole(stats.abilityPower)}`);
-    this.line('Armour', stats.armour > 0 ? `${stats.armour}, attacks do ${whole(stats.armour / (100 + stats.armour))} less` : '0');
-    this.line('Damage taken', stats.toughness > 0 ? `${whole(stats.toughness)} less` : null);
-    this.line('Evasion', stats.evasion > 0 ? whole(stats.evasion) : null);
+    this.line('Cleave', stats.cleave > 0 ? whole(stats.cleave) : null);
+    // What the hero is by itself, to tell that from what was bought.
+    const bare = heroStats({ ...hero, items: [], tomes: undefined });
+    const bought = (all: number, own: number) => (all <= own ? '' : own === 0 ? ', all bought' : `, ${Math.round(all - own)} bought`);
+    this.line('Health', `${stats.health}${bought(stats.health, bare.health)}`);
+    this.line('Armour', stats.armour > 0 ? `${stats.armour}${bought(stats.armour, bare.armour)}: ${whole(stats.armour / (100 + stats.armour))} less` : '0');
+    this.line('From abilities', stats.toughness > 0 ? `all damage ${whole(stats.toughness)} less` : null);
+    this.line('Evasion', stats.evasion > 0 ? `${whole(stats.evasion)} of attacks miss` : null);
+    this.line('Survives', `${withstands(stats)} damage${withstands(stats) > withstands(bare) ? `, ${withstands(bare)} unaided` : ''}`);
     this.line('Thorns', stats.thorns > 0 ? String(Math.round(stats.thorns * (1 + stats.abilityPower))) : null);
     this.line('Health a second', stats.healthPerSecond.toFixed(1));
     this.line('Mana a second', stats.fury ? null : stats.manaPerSecond.toFixed(1));
@@ -283,11 +303,16 @@ export class AttributePanel {
       const { damage: hits, abilityPower, manaPerSecond } = PER_PRIMARY_POINT[id];
       const mana = manaPerSecond > 0 ? `, ${(points * manaPerSecond).toFixed(1)} more mana a second` : '';
       const damage = isPrimary ? ` Primary: also ${Math.round(points * hits)} damage${mana} and ${Math.round(points * abilityPower * 100)}% stronger abilities.` : '';
-      setText(tip, `${id === 'intellect' && stats.fury ? 'Nothing, for a hero that uses fury' : worth(id, points)}.${damage} Grows by ${stats.attributesPerLevel[id]} a level.`);
+      setText(tip, `${id === 'intellect' && stats.fury ? 'Nothing, for a hero that uses fury' : worth(id, points)}.${damage} Grows by ${stats.attributesPerLevel[id]} a level.${hero.tomes[id] ? ` ${hero.tomes[id]} of it is from tomes.` : ''}`);
     }
     setText(this.hits, `${Math.round(stats.damage * (1 + stats.allDamage))} damage, ${(1 / stats.secondsPerAttack).toFixed(2)} a second`);
     if (!this.sheet.hidden) this.updateSheet(hero, stats);
   }
+}
+
+/** How much monsters have to deal in attacks to bring a hero down from full health, without shields or healing. */
+function withstands({ health, armour, toughness, evasion }: HeroStats): number {
+  return Math.round((health * (100 + armour)) / 100 / (1 - toughness) / (1 - evasion));
 }
 
 /** What so many points of an attribute add up to. */

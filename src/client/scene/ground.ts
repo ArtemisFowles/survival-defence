@@ -15,7 +15,7 @@ import {
   type Material,
   type Texture,
 } from 'three';
-import type { Level, Point, Stock } from '../../data/level';
+import type { Level, Point, Stock, Wares } from '../../data/level';
 import { distance, pointAlong, progressAlong } from '../../rules/geometry';
 import { goalOf } from '../../rules/world';
 import { fine } from './detail';
@@ -26,7 +26,7 @@ import type { Lamp } from './lamps';
 import { landMaterial, stoneMaterial, timberMaterial } from './materials';
 import { UNMIRRORED } from './mirror';
 import { addCopies, type Copy } from './place';
-import { noise } from './scatter';
+import { noise, scatter } from './scatter';
 import { cloth } from './sculpt';
 import { ball, boulder, cone, finish, hewn, hoop, join, METALS, tube, type Triple } from './shapes';
 import { contact, field, runes } from './textures';
@@ -36,10 +36,16 @@ import { mist } from './weather';
 /** The map of paths and shade runs this far past the edges. */
 const MARGIN = 420;
 
+interface Stand extends Point {
+  stock: Stock;
+  wares?: Wares;
+  turn: number;
+}
+
 export interface Ground {
   group: Group;
   /** Where the stalls stand, which is outside the walls. */
-  stalls: (Point & { stock: Stock })[];
+  stalls: Stand[];
   lamps: Lamp[];
   /** The ground itself, as worked out in full, and what is needed to paint a picture of it. */
   land: Mesh;
@@ -66,8 +72,9 @@ export function buildGround(level: Level): Ground {
     Math.min(...stretches.map(({ a, b }) => distance(p, pointAlong(a, b, progressAlong(p, a, b)))));
   const half = level.pathWidth / 2;
   const goal = goalOf(level);
-  // Each stall stands just beyond the rounded end of its path, looking in over the wall.
-  const stalls = level.shops.map(({ x, y, stock }) => ({ x: x - half - WALL - 44, y, stock }));
+  // A row looks down the map. One by itself stands just beyond the rounded end of its path, looking in over the wall.
+  const stalls = level.shops.flatMap(({ x, y, stock, stalls: row }): Stand[] =>
+    row ? row.map((stall) => ({ ...stall, stock, turn: -Math.PI / 2 })) : [{ x: x - half - WALL - 44, y, stock, turn: -0.42 }]);
 
   const solid = new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
   const stone = stoneMaterial(0.5);
@@ -125,7 +132,7 @@ export function buildGround(level: Level): Ground {
   const footed: Copy[] = [
     ...standing,
     ...shaded.map((p) => ({ x: p.x, y: p.y, size: p.radius * 0.62 })),
-    ...stalls.map((p) => ({ x: p.x, y: p.y, size: 78, turn: -0.42 })),
+    ...stalls.map((p) => ({ x: p.x, y: p.y, size: 78, turn: p.turn })),
     { ...level.helperSpot, size: 92 },
     ...[goal, ...level.teleports.flat()].map((p, i) => ({ ...p, size: (i ? level.padRadius + 5 : level.goalRadius + 17) * 1.16 })),
     ...level.routes.flatMap(([p]) => [-60, 60].map((x) => ({ x: p!.x + x, y: p!.y - 36, size: 34 }))),
@@ -211,9 +218,60 @@ export function buildGround(level: Level): Ground {
   }
   canvas.computeVertexNormals();
   const glass = (z: number, colour: string) => [ball(3.6, colour, [24, 35, z]), tube(1, 1.4, 5, '#6d7672', [24, 40, z]), tube(1.1, 1.1, 1.6, '#4b3828', [24, 43, z])];
+  const bottles = () => [...glass(-34, '#7a1d19'), ...glass(-26, '#27487d'), ...glass(-17, '#7a1d19'), ...glass(-9, '#3c6a35')];
+  const blades = () => [
+    hewn([24, 1.2, 4], METALS.brightSteel, [22, 32, 22], [0, 0.5, 0], 0.4),
+    hewn([22, 1.2, 3.4], METALS.darkSteel, [22, 32, 34], [0, -0.3, 0], 0.4),
+  ];
+  /** A round shield propped up to face the buyer. */
+  const shield = (z: number, colour: string) => [tube(11, 11, 2, colour, [25, 41, z], [0, 0, -1.25], 14), ball(3.4, METALS.brightSteel, [27, 42, z])];
+  const GOODS: Record<Wares | 'all', { canvas: string; light: string; power: number; goods: () => BufferGeometry[] }> = {
+    all: { canvas: '#2c2747', light: '#c79bff', power: 1.2, goods: () => [...bottles(), ...blades()] },
+    potions: {
+      canvas: '#23483a',
+      light: '#9dffb0',
+      power: 0.7,
+      goods: () => [...bottles(), ...glass(3, '#27487d'), ...glass(12, '#7a1d19'), ...glass(21, '#3c6a35'), ...glass(30, '#27487d'), ball(8, '#3a3d40', [18, 38, 41], [1, 0.8, 1])],
+    },
+    basic: {
+      canvas: '#57301f',
+      light: '#ffb35c',
+      power: 0.8,
+      goods: () => [...blades(), ...shield(-30, '#5a2f22'), hewn([9, 7, 6], '#5b4028', [23, 35, -10]), hewn([9, 7, 6], '#5b4028', [23, 35, -2])],
+    },
+    tomes: {
+      canvas: '#5a2440',
+      light: '#ffb0c8',
+      power: 0.8,
+      goods: () => [
+        // Books in piles, and one open.
+        ...[[-34, 4], [-20, 2], [30, 5]].flatMap(([z, many], k) =>
+          Array.from({ length: many! }, (_, i) => hewn([13, 3, 10], ['#6e241c', '#2a4a7a', '#2f5a35', '#6a4a22'][(i + k) % 4]!, [21, 32.6 + i * 3.2, z!], [0, scatter(i + k * 7) * 0.6 - 0.3, 0], 0.3))),
+        hewn([12, 1.6, 9], '#c9bd9a', [24, 33, 0], [0, 0, 0], 0.3),
+        hewn([12, 1.6, 9], '#c9bd9a', [24, 33, 9], [0.12, 0, 0], 0.3),
+        tube(1.6, 1.8, 7, '#d8cfb0', [16, 35, 17]),
+        ball(1.7, '#ffd48a', [16, 40, 17], [1, 1.6, 1]),
+      ],
+    },
+    combined: {
+      canvas: '#2b3f5e',
+      light: '#9cc4ff',
+      power: 0.8,
+      goods: () => [
+        ...shield(-30, METALS.brightSteel),
+        ...shield(32, '#8a6a2a'),
+        // An anvil with a hammer on it.
+        hewn([8, 7, 9], METALS.darkSteel, [22, 34, 0]),
+        hewn([12, 5, 24], METALS.darkSteel, [22, 40, 0]),
+        hewn([6, 5, 9], METALS.brightSteel, [22, 45, 3]),
+        tube(1, 1, 18, '#4b3828', [22, 45, -8], [Math.PI / 2, 0, 0]),
+      ],
+    },
+  };
   for (const stall of stalls) {
-    const grand = stall.stock === 'grand';
-    lamps.push({ x: stall.x + 46, y: stall.y + 6, height: 62, colour: grand ? '#c79bff' : '#ffb35c', power: grand ? 1.2 : 0.9 });
+    const kind = GOODS[stall.wares ?? 'all'];
+    const [along, across] = [Math.cos(stall.turn), Math.sin(stall.turn)];
+    lamps.push({ x: stall.x + along * 46 + across * 6, y: stall.y - across * 46 + along * 6, height: 62, colour: kind.light, power: kind.power });
     stand(
       join(
         ...Array.from({ length: 6 }, (_, i) => board([3, 27, 14.6], i, [31, 14, -37.5 + i * 15])),
@@ -221,18 +279,16 @@ export function buildGround(level: Level): Ground {
         ...Array.from({ length: 6 }, (_, i) => board([3, 68 + (i % 3) * 3, 14.6], i + 2, [-26, 34, -37.5 + i * 15])),
         ...[-46, 46].map((z) => tube(2.2, 2.8, 80, '#4b3828', [32, 38, z], [0, 0, z * 0.0006], 9)),
         ...[-46, 46].map((z) => tube(2.2, 2.8, 98, '#4b3828', [-28, 47, z], [0, 0, 0], 9)),
-        finish(canvas.clone(), grand ? '#2c2747' : '#57301f', [4, 87, 0], [0, 0, 0], [1, 1, 1]),
-        ...glass(-34, '#7a1d19'), ...glass(-26, '#27487d'), ...glass(-17, '#7a1d19'), ...glass(-9, '#3c6a35'),
+        finish(canvas.clone(), kind.canvas, [4, 87, 0], [0, 0, 0], [1, 1, 1]),
+        ...kind.goods(),
         ball(3.6, '#ffd48a', [38, 60, 0], [1, 1.3, 1]),
         hoop(3.8, 0.5, '#33363a', [38, 56, 0], [Math.PI / 2, 0, 0]),
         hoop(3.8, 0.5, '#33363a', [38, 64, 0], [Math.PI / 2, 0, 0]),
-        hewn([24, 1.2, 4], METALS.brightSteel, [22, 32, 22], [0, 0.5, 0], 0.4),
-        hewn([22, 1.2, 3.4], METALS.darkSteel, [22, 32, 34], [0, -0.3, 0], 0.4),
         ...[0, 1, 2, 3].map((i) => board([26, 5.6, 26], i, [14, 3 + i * 6, 66], [0, 0.02 * i, 0])),
         ...Array.from({ length: 7 }, (_, i) => hewn([9, 5, 8], '#8b7a58', [8 + (i % 3) * 6, 26 + (i > 4 ? 4 : 0), 60 + (i % 2) * 11], [0, i, 0], 2)),
       ),
       stall,
-      -0.42,
+      stall.turn,
       wood,
     );
   }

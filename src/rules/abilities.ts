@@ -30,6 +30,8 @@ export function whyNotLearn(hero: Hero, slot: number): string | null {
   if (needed === undefined) return 'Fully learned';
   if (hero.level < needed) return `Needs level ${needed}`;
   if (hero.skillPoints < 1) return 'No skill points';
+  // The buttons then show what the form lends, which is not what would be learned. The point keeps.
+  if (formOf(hero.buffs)) return 'Wait until you are yourself again';
   return null;
 }
 
@@ -374,10 +376,10 @@ export function keepUp(world: World, hero: Hero, events: GameEvent[]): void {
 /** Burns whatever is close, for a hero that has that. Walls shelter monsters from it. */
 export function burnAround(world: World, hero: Hero, events: GameEvent[]): void {
   if (world.tick % toTicks(BURN.everySeconds) !== 0) return;
-  const { burn, abilityPower } = heroStats(hero);
+  const { burn, burnRadius, abilityPower } = heroStats(hero);
   if (burn === 0) return;
   const damage = Math.round(burn * BURN.everySeconds * (1 + abilityPower));
-  for (const monster of monstersWithin(world, hero, BURN.radius)) {
+  for (const monster of monstersWithin(world, hero, burnRadius)) {
     if (clearLine(world.level, hero, monster, 0)) hurtByAbility(world, hero, monster, damage, events);
   }
 }

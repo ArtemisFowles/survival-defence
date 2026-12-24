@@ -24,7 +24,18 @@ const gem = (of: MaterialId, x: number, y: number, r: number): Stroke[] => [
   { of, path: `M${x} ${y - r}l${r * 0.87} ${r * 0.5}v${r}l${-r * 0.87} ${r * 0.5}l${-r * 0.87} ${-r * 0.5}v${-r}Z`, deep: r * 0.7 },
 ];
 
+const book = (cover: MaterialId, stone: MaterialId): Stroke[] => [
+  { of: 'bone', path: 'M14 9h26v32H14Z', deep: 3 },
+  { of: cover, path: 'M9 5h27c2 0 3 1 3 3v28H13c-3 0-5 2-5 4V9c0-2 0-4 1-4Z', deep: 5 },
+  { of: cover, path: 'M8 40c0-3 2-4 5-4h26v3', line: 2.4 },
+  { of: 'gold', path: 'M14 6v29M19 10h15v21H19Z', line: 1.6 },
+  ...gem(stone, 26.5, 20.5, 5),
+];
+
 const PICTURES = {
+  tomeOfStrength: { behind: '#a03024', strokes: book('darkleather', 'ruby') },
+  tomeOfAgility: { behind: '#3c8a4a', strokes: book('hide', 'emerald') },
+  tomeOfIntellect: { behind: '#3c62b8', strokes: book('bluecloth', 'sapphire') },
   healingPotion: { behind: '#a03024', strokes: bottle('blood') },
   manaPotion: { behind: '#2c56a8', strokes: bottle('mana') },
   ironBlade: { behind: '#76848e', from: [32, 16], strokes: sword('steel') },
@@ -66,6 +77,11 @@ const PICTURES = {
     { of: 'stone', path: 'M5 42c0-8 7-12 19-12s19 4 19 12Z', deep: 6 },
     { of: 'moss', path: 'M8 34C3 27 10 20 15 22c1-9 14-12 18-3 8-1 11 9 6 15-5 5-9 1-14 4-6 3-13 1-17-4Z', deep: 7 },
     { light: '#ffd870', path: 'M18 28l0.01 0M27 24l0.01 0M33 31l0.01 0', soft: 2, line: 1.4 },
+  ] },
+  moonDew: { behind: '#3f62b8', from: [24, 22], sparks: 8, strokes: [
+    { of: 'gold', path: 'M10 30c0 9 6 13 14 13s14-4 14-13Z', deep: 6 },
+    { of: 'sapphire', path: 'M24 5c7 10 11 15 11 21a11 11 0 0 1-22 0c0-6 4-11 11-21Z', deep: 7 },
+    { light: '#cfe8ff', path: 'M19 24c0-3 1-5 3-8', soft: 2, line: 1.8 },
   ] },
   keenLens: { behind: '#b8862c', from: [21, 20], sparks: 8, strokes: [
     { of: 'wood', path: 'M31 31L43 44', line: 5 },
@@ -124,11 +140,20 @@ const PICTURES = {
     { of: 'iron', path: 'M15 9c3 5 15 5 18 0l10 6-3 10-5-2v21H13V23l-5 2-3-10Z', deep: 6 },
     { of: 'bone', path: 'M11 13L5 2l11 7ZM37 13l6-11-11 7ZM8 22l-7 3 8 3ZM40 22l7 3-8 3ZM18 21l6-8 6 8ZM17 31l7-7 7 7ZM17 41l7-7 7 7Z', deep: 2 },
   ] },
+  reapingAxe: { behind: '#8a4a30', from: [30, 14], strokes: [
+    { of: 'wood', path: 'M9 45L33 6', line: 4 },
+    { of: 'steel', path: 'M27 14C34 4 44 8 46 24c-6-5-15-6-24 0Z', deep: 5 },
+    { of: 'gold', path: 'M24 13l9 6', line: 3 },
+    ...gem('ruby', 32, 14, 3),
+  ] },
   sageBand: { behind: '#5a74d0', from: [24, 14], sparks: 6, strokes: [ring('steel'), ...gem('sapphire', 24, 13, 6.5)] },
 } satisfies Partial<Record<ItemId, Picture>>;
 
-/** Things from the grand shop look like their humbler kin, but gilded and in a brighter light. */
+/** Great tomes and things from the grand shop look like their humbler kin, but gilded and in a brighter light. */
 const GRAND: Partial<Record<ItemId, keyof typeof PICTURES>> = {
+  greatTomeOfStrength: 'tomeOfStrength',
+  greatTomeOfAgility: 'tomeOfAgility',
+  greatTomeOfIntellect: 'tomeOfIntellect',
   greatHealingPotion: 'healingPotion',
   greatManaPotion: 'manaPotion',
   warforgedBlade: 'ironBlade',
@@ -140,6 +165,7 @@ const GRAND: Partial<Record<ItemId, keyof typeof PICTURES>> = {
   starCharm: 'glassCharm',
   worldMoss: 'warmMoss',
   greatHourglass: 'hourglass',
+  moonWell: 'moonDew',
   allSeeingLens: 'keenLens',
   worldSplitter: 'splitter',
   vampireBlade: 'thirstingBlade',
@@ -153,6 +179,7 @@ const GRAND: Partial<Record<ItemId, keyof typeof PICTURES>> = {
   thunderRod: 'stormRod',
   doomKnife: 'hexKnife',
   timelessCrown: 'sageBand',
+  greatScythe: 'reapingAxe',
   dragonMail: 'ringMail',
   castleShield: 'towerShield',
   mailOfSpikes: 'thornMail',

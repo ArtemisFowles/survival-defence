@@ -1783,3 +1783,31 @@ main:has(#end:not([hidden])) ~ footer {
     text-align: center;
   }
 }
+
+/* What a small picture over a hero or monster is doing. */
+#explain {
+  position: fixed;
+  z-index: 5;
+  max-width: 250px;
+  padding: 6px 11px;
+  border-radius: 7px;
+  background: #0c0d10f7;
+  box-shadow: var(--edge);
+  color: var(--ink);
+  font: 14px/1.35 var(--text);
+  pointer-events: none;
+}
+#explain[hidden] {
+  display: none;
+}
+#explain b {
+  font-family: var(--title);
+  font-weight: 600;
+}
+#explain p {
+  margin: 1px 0;
+  white-space: pre-line;
+}
+#explain small {
+  color: var(--dim);
+}

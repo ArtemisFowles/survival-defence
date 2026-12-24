@@ -36,9 +36,9 @@ const LAST: Dress = { name: '', size: 1.85, wash: { colour: '#59506e', much: 0.9
 
 export function dressOf({ type, wave }: { type: MonsterTypeId; wave: number }): Dress {
   if (type === 'dragon') return LAST;
-  const dress = DRESSES[setOf(wave) % DRESSES.length]!;
-  // Bosses only ever grow.
-  return monsterType(type).boss ? { ...dress, size: 1 + setOf(wave) * 0.08 } : dress;
+  // Every boss has a look of its own, and only grows.
+  if (monsterType(type).boss) return { name: '', size: 1 + setOf(wave) * 0.08 };
+  return DRESSES[setOf(wave) % DRESSES.length]!;
 }
 
 /** What to call a monster. */

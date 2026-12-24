@@ -79,7 +79,11 @@ const rewardOf = (wave: number) => round(1 + 0.05 * (wave - 1));
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-const BOSS_BREAK = 40;
+/** As long as a boss takes to walk the whole way. The usual break is enough once it is gone, see `step.ts`. */
+const BOSS_BREAK = 160;
+
+/** One of its own for every tenth wave. */
+export const BOSSES: MonsterTypeId[] = ['overlord', 'frostgiant', 'broodmother', 'reaper', 'dragon'];
 
 /** A hero with no items should be beaten somewhere around waves 15 to 20, however well it is played. */
 export const WAVES: Wave[] = Array.from({ length: SET * MORE.length }, (_, i) => {
@@ -87,9 +91,10 @@ export const WAVES: Wave[] = Array.from({ length: SET * MORE.length }, (_, i) =>
   const reward = rewardOf(wave);
   const kind = KINDS[i % SET];
   if (!kind) {
-    const last = wave === SET * MORE.length;
+    const boss = BOSSES[setOf(wave)]!;
+    const last = boss === 'dragon';
     const strength = round(strengthOf(wave) * (last || setOf(wave) === 0 ? 1 : 0.8));
-    return { monsters: { [last ? 'dragon' : 'overlord']: 1 }, secondsBetween: 1, strength, reward, breakSeconds: BOSS_BREAK };
+    return { monsters: { [boss]: 1 }, secondsBetween: 1, strength, reward, breakSeconds: BOSS_BREAK };
   }
   const [type, first, seconds] = kind;
   const count = Math.round(first * MORE[setOf(wave)]!);
