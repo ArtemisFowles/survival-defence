@@ -6,8 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.19.0**, on `main`: co-op for up to four, hosted by a player, on a larger map with paths twice as wide. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, seven kinds of
-  monster, fifty waves, two shops and a dev menu.
+- Version **0.20.0**, on `main`: waves of one kind of monster each and a boss every tenth. 0.19.0 brought co-op for up to four. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, nine kinds of
+  monster, two bosses, fifty waves, two shops and a dev menu.
 - The owner is **testing hero by hero and sending balance and design notes**. Each round of notes becomes one version.
 - Notes received so far cover Berserker, Longshot, Nightblade, Wyrmsworn, Tidebreaker's cleave, Tailwind, Heartseeker
   and Split shot. Windlancer had not been played yet when Tailwind was changed.
@@ -17,14 +17,15 @@ and what went wrong before. Update it when any of that changes.
 
 ## Open questions for the owner
 
-1. **50 lives or 100?** Twice as many monsters can now leak, and each still costs one life. Asked four times, not answered. Co-op adds 25 a player.
+1. **50 lives or 100?** Twice as many monsters can now leak, and each still costs one life. Asked five times, not answered. Co-op adds 25 a player.
 2. **Shields.** The owner said shields will not keep up late in the game and wanted to talk about it. As a proposal,
    Guard and Challenge now also absorb a share of full health (`shield.ofHealth`). Not yet approved.
 3. **Frame rate** on the owner's laptop with twice the monsters. It must stay at 20 or more. Never measured on a real graphics card.
 4. **Is the game hard enough, or too hard?** And do the sounds suit? They were checked by measurement only, never heard.
 5. **Co-op numbers**: how many monsters and lives, equal shares of gold for all, and how much waves overlap (`TOGETHER`). All chosen by us, tested only by a simulated team.
 6. **Does connecting work between real homes?** The public introducer could not be reached from where this was built. It was tested with a local one.
-7. The game's name and setting. "Survival defence" is a working title.
+7. **Bosses**: is 25 lives for a boss that gets through, and the whole game for the last, right? And do they fall about halfway for a real player?
+8. The game's name and setting. "Survival defence" is a working title.
 
 ## How the owner wants to work
 
@@ -69,8 +70,15 @@ a weaker Soul burst, Grave pull, Soul feast and Unbound. World splitter, Archmag
 Berserker's poor showing was the simulated player's fault: played properly he lasts to waves 18 to 23 without items.
 When heroes all survive, set `HP=1.6 DMG=1.6` on the balance run to tell them apart. If a hero does badly, check first that the simulated player plays it sensibly.
 
-**Waves** are dense, so that area spells hit many. The number of monsters was doubled and each given half the health,
-damage, gold and experience. Keep those four in step if the numbers change again.
+**Waves** (0.20.0, as asked): every wave is many of one kind, nine kinds in turn, then a boss alone, five times over. Later sets are the same models recoloured and
+resized (`dress.ts`), by looks only: the size used by the rules never changes. The first set has 8 to 32 a wave, by how tough the kind is. Later sets have up to 1.6 times as many;
+the rest of the growth is in strength (`tougher()`) and pay (`rewardOf()`), to spare the frame rate. **Special abilities for monsters are wanted later, not yet.**
+
+**Bosses.** The owner wants one to fall "at least halfway down the maze", taken to mean by about halfway. The simulated player goes to meet it, and `balance.sh` prints for each boss how far along
+its way it fell, the seconds taken and the hero deaths. With items wave 10's falls at about 50% for most heroes, 75 to 95% for Bulwark, Stormcaller, Frostweaver and Soulbinder.
+Wave 20's falls at about 90%, by heroes who are about to lose anyway; with monsters at half strength all fall at about 50%. The last one has beaten every simulated player so far.
+With several players a boss stays alone and has more health instead (`bossHealth`). Stuns and roots hold it half as long.
+In 0.20.0 heroes with items lose at waves 17 to 27, without at 11 to 21, two together at 17 to 23 and four at 27.
 
 **Armour, not flat blocking.** The owner first suggested blocking, say, 40 from each attack. That makes a hero immune early and does little
 late, so damage is × 100 / (100 + armour), on attacks only. Spells are meant to get past it, but no monster casts any yet.
@@ -115,7 +123,7 @@ Quality drops by itself to hold 20 frames a second (`pace.ts`).
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 206 tests at 0.19.0
+    npm test                          # 211 tests at 0.20.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"

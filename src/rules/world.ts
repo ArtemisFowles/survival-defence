@@ -187,6 +187,8 @@ export type MonsterMood =
 
 export interface Monster extends Unit {
   type: MonsterTypeId;
+  /** The wave it came with. */
+  wave: number;
   /** Multiplier on health and damage, from its wave. */
   strength: number;
   /** A further multiplier on health alone. */
@@ -288,6 +290,9 @@ export interface World {
   leaks: number;
   lives: number;
 }
+
+/** The entry for as many players as there are now. */
+export const forPlayers = (world: World, list: readonly number[]): number => list[Math.min(world.heroes.length, list.length) - 1]!;
 
 /** What the current wave multiplies its monsters by. Before the first, the first counts. */
 export function waveStrength({ waves, wave }: Pick<World, 'waves' | 'wave'>): number {

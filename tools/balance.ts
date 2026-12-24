@@ -10,7 +10,7 @@ import { buy, priceFor, whyNotBuy, sell } from '../src/rules/items';
 import { heroStats } from '../src/rules/stats';
 // A simple player that plays whole games. Used through balance.sh.
 const [part, mode, seed, last='50'] = process.argv.slice(2);
-for(const m of Object.values(MONSTERS) as any[]){m.health=Math.round(m.health*+(process.env.HP??1));m.damage=m.damage*+(process.env.DMG??1);}
+for(const m of Object.values(MONSTERS) as any[]){m.health=Math.round(m.health*+(process.env.HP??1));m.damage=m.damage*+(process.env.DMG??1);if(m.boss){m.health=Math.round(m.health*+(process.env.BOSSHP??1));m.damage*=+(process.env.BOSSDMG??1);}}
 const d=(a:any,b:any)=>Math.hypot(a.x-b.x,a.y-b.y);
 const t0=Date.now(),LIMIT=1000*+(process.env.SECONDS_EACH??56);
 const BASIC:any={str:['giantHammer','stoneHeart','thirstingBlade'],agi:['hawkCloak','thirstingBlade','splitter'],int:['deepRobe','sageBand','deepRobe']};
@@ -27,7 +27,7 @@ function shopFor(w:any,h:any,type:string){
   Object.assign(h,{x,y});
 }
 function play(types:any[]){
-  const w=createWorld(+seed,undefined,undefined,types); const h1:any=w.heroes[0]!; const goal=goalOf(w.level); let t=0; const at10:number[]=[];
+  const w=createWorld(+seed,undefined,undefined,types); const h1:any=w.heroes[0]!; const goal=goalOf(w.level); let t=0; const at10:number[]=[]; const bosses:string[]=[]; let boss:any=null;
   while(w.status==='playing'&&w.wave<=+last&&!(w.wave===+last&&!w.spawning.length&&!w.monsters.length)&&Date.now()-t0<LIMIT){
     const cmds:any[]=[];t++;
     if(w.wave%5===0&&w.wave&&at10[w.wave/5]===undefined) at10[w.wave/5]=w.lives;
@@ -57,12 +57,17 @@ function play(types:any[]){
         }
       }
       if(t%30===1&&h.order.type!=='cast'){const left=(m:any)=>{const r=w.level.routes[m.route]!;let n=d(m,r[m.nextPoint]);for(let i=m.nextPoint;i<r.length-1;i++)n+=d(r[i],r[i+1]);return n;};
+        /* A boss is met as early as may be. */const big=live.find(m=>(MONSTERS as any)[m.type].boss);
         const next=live.map(m=>({m,n:left(m)})).filter(q=>q.n<750).sort((a,b)=>a.n-b.n)[0]; const hold={x:goal.x,y:goal.y+260};
-        const to=next?next.m:hold; cmds.push({type:'attackMove',heroId:h.id,x:to.x,y:to.y});}
+        const to=next?next.m:big??hold; cmds.push({type:'attackMove',heroId:h.id,x:to.x,y:to.y});}
     }
     }
     step(w,cmds);
+    // How far along its way each boss fell, how long it took, and how many deaths.
+    const now=w.monsters.find(m=>(MONSTERS as any)[m.type].boss);
+    if(now){boss=boss?.id===now.id?boss:{id:now.id,wave:now.wave,from:t,deaths:w.heroes.reduce((n,h)=>n+h.deaths,0)};const r=w.level.routes[now.route]!;const whole=r.slice(1).reduce((n,p,i)=>n+d(p,r[i]),0);let to=d(now,r[now.nextPoint]);for(let i=now.nextPoint;i<r.length-1;i++)to+=d(r[i],r[i+1]);boss.at=1-to/whole;}
+    else if(boss){bosses.push(`${boss.wave}:${Math.round(boss.at*100)}%/${Math.round((t-boss.from)/30)}s/${w.heroes.reduce((n,h)=>n+h.deaths,0)-boss.deaths}d`);boss=null;}
   }
-  const h=h1;console.log(types.join('+').padEnd(12),mode,'s'+seed,w.status==='lost'?'LOST':Date.now()-t0>=LIMIT?'time':w.status==='won'?'WON':'stop','wave',String(w.wave).padStart(2),'lives',String(w.lives).padStart(2),'lvl',h.level,'deaths',h.deaths,'gold',h.gold,'items',h.items.filter(Boolean).length,'lives@5s',at10.slice(1).join(','));
+  const h=h1;console.log(types.join('+').padEnd(12),mode,'s'+seed,w.status==='lost'?'LOST':Date.now()-t0>=LIMIT?'time':w.status==='won'?'WON':'stop','wave',String(w.wave).padStart(2),'lives',String(w.lives).padStart(2),'lvl',h.level,'deaths',h.deaths,'gold',h.gold,'items',h.items.filter(Boolean).length,'lives@5s',at10.slice(1).join(','),'bosses',bosses.join(' ')||(boss?`${boss.wave}: alive at ${Math.round(boss.at*100)}%`:'none'));
 }
 play(part!.split(',').map((n)=>Object.keys(HEROES)[+n]));

@@ -54,6 +54,11 @@ export interface MonsterType extends UnitStats {
   charge?: { speed: number; damage: number };
   /** Too heavy to be dragged about. */
   heavy?: true;
+  /**
+   * Comes alone, however many are playing. Stuns and roots hold it for half as long.
+   * `lives` is what it costs when it gets through.
+   */
+  boss?: { lives: number };
 }
 
 export const HEROES = {
@@ -273,7 +278,7 @@ export const HEROES = {
 // Gold can be a fraction. It is kept exactly and shown rounded down.
 export const MONSTERS = {
   standard: {
-    name: 'Monster',
+    name: 'Devil',
     health: 40,
     damage: 4,
     secondsPerAttack: 1.2,
@@ -285,21 +290,8 @@ export const MONSTERS = {
     gold: 3.75,
     experience: 5,
   },
-  fast: {
-    name: 'Fast monster',
-    health: 23,
-    damage: 2.5,
-    secondsPerAttack: 0.9,
-    speed: 120,
-    radius: 11,
-    attackRange: 10,
-    noticeRange: 110,
-    giveUpSeconds: 30,
-    gold: 3,
-    experience: 4,
-  },
   tough: {
-    name: 'Tough monster',
+    name: 'Troll',
     health: 120,
     damage: 9,
     secondsPerAttack: 1.8,
@@ -339,7 +331,7 @@ export const MONSTERS = {
     charge: { speed: 3, damage: 2 },
   },
   spitter: {
-    name: 'Spitter',
+    name: 'Spider',
     health: 35,
     damage: 4.5,
     secondsPerAttack: 1.8,
@@ -352,21 +344,96 @@ export const MONSTERS = {
     experience: 6,
     spitSpeed: 300,
   },
+  skeleton: {
+    name: 'Skeleton',
+    health: 34,
+    damage: 4.5,
+    secondsPerAttack: 1.1,
+    speed: 78,
+    radius: 13,
+    attackRange: 11,
+    noticeRange: 110,
+    giveUpSeconds: 30,
+    gold: 3.5,
+    experience: 4.5,
+  },
+  /** Frail, quick and many. */
+  wraith: {
+    name: 'Wraith',
+    health: 27,
+    damage: 3,
+    secondsPerAttack: 0.9,
+    speed: 108,
+    radius: 12,
+    attackRange: 10,
+    noticeRange: 110,
+    giveUpSeconds: 30,
+    gold: 3.25,
+    experience: 4.25,
+  },
+  beetle: {
+    name: 'Beetle',
+    health: 72,
+    damage: 5,
+    secondsPerAttack: 1.4,
+    speed: 56,
+    radius: 17,
+    attackRange: 10,
+    noticeRange: 110,
+    giveUpSeconds: 30,
+    gold: 6,
+    experience: 8,
+  },
   golem: {
     name: 'Golem',
-    health: 650,
-    damage: 20,
+    health: 300,
+    damage: 13,
     secondsPerAttack: 2.2,
-    speed: 36,
-    radius: 30,
-    attackRange: 16,
+    speed: 40,
+    radius: 26,
+    attackRange: 14,
     noticeRange: 130,
     giveUpSeconds: 30,
-    gold: 45,
-    experience: 50,
+    gold: 21,
+    experience: 26,
     heavy: true,
+  },
+  /** Comes every tenth wave but the last. */
+  overlord: {
+    name: 'Overlord',
+    health: 1400,
+    damage: 18,
+    secondsPerAttack: 1.8,
+    speed: 40,
+    radius: 38,
+    attackRange: 20,
+    noticeRange: 170,
+    giveUpSeconds: 30,
+    gold: 180,
+    experience: 220,
+    heavy: true,
+    boss: { lives: 25 },
+  },
+  /** The end of the game, one way or the other. */
+  dragon: {
+    name: 'Elder dragon',
+    health: 2600,
+    damage: 24,
+    secondsPerAttack: 1.6,
+    speed: 44,
+    radius: 44,
+    attackRange: 26,
+    noticeRange: 220,
+    giveUpSeconds: 30,
+    gold: 500,
+    experience: 500,
+    heavy: true,
+    boss: { lives: 9999 },
   },
 } satisfies Record<string, MonsterType>;
 
 export type HeroTypeId = keyof typeof HEROES;
 export type MonsterTypeId = keyof typeof MONSTERS;
+
+/** A monster's type, with what only some have. */
+export const monsterType = (id: MonsterTypeId): MonsterType => MONSTERS[id];

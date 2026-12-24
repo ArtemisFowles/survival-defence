@@ -61,6 +61,7 @@ import { canvasFor, FilmPass, ShadePass } from './scene/lens';
 import { clock, lighten } from './scene/materials';
 import { Mirror, UNMIRRORED } from './scene/mirror';
 import { drawLess } from './scene/place';
+import { dressOf, type Dress } from './scene/dress';
 import { makePuppet, prepare, type Detail, type Fighting, type ModelId, type Puppet, type Upright } from './scene/models';
 import { GESTURE_SECONDS, pose, type Gesture, type Motion } from './scene/poses';
 import { tangle } from './scene/roots';
@@ -954,14 +955,14 @@ export class Renderer {
 
   private detailOf(id: ModelId): Detail {
     // Heroes are few and watched closely. Everything else comes in crowds.
-    const close = id in HEROES || id === 'helper' || id === 'dragon';
+    const close = id in HEROES || id === 'helper' || id === 'dragon' || id === 'overlord';
     return this.quality.shapes === 'simple' ? (close ? 'plain' : 'coarse') : close ? 'fine' : 'plain';
   }
 
-  private makeFigure(id: ModelId, at: Point, facing: number): Figure {
-    const puppet = makePuppet(id, this.detailOf(id));
+  private makeFigure(id: ModelId, at: Point, facing: number, dress?: Dress): Figure {
+    const puppet = makePuppet(id, this.detailOf(id), dress);
     const shadow = new Mesh(SHEET, this.underfoot);
-    shadow.position.y = 0.9 / puppet.model.scale;
+    shadow.position.y = 0.9 / puppet.scale;
     const wide = { upright: [23, 23], beast: [40, 23], spider: [38, 34] }[puppet.model.body];
     shadow.scale.set(wide[0]!, 1, wide[1]!);
     puppet.root.add(shadow);
@@ -1003,7 +1004,7 @@ export class Renderer {
     puppet.dispose();
   }
 
-  private figureFor(unit: Unit, model: ModelId, facing: number): Figure {
+  private figureFor(unit: Unit, model: ModelId, facing: number, dress?: Dress): Figure {
     let figure = this.figures.get(unit.id);
     if (figure && figure.puppet.id !== model) {
       // Has turned into something else, or back again.
@@ -1014,7 +1015,7 @@ export class Renderer {
       figure = undefined;
     }
     if (!figure) {
-      figure = this.makeFigure(model, unit, this.facing.get(unit.id) ?? facing);
+      figure = this.makeFigure(model, unit, this.facing.get(unit.id) ?? facing, dress);
       this.figures.set(unit.id, figure);
       this.scene.add(figure.puppet.root);
     }
@@ -1023,9 +1024,9 @@ export class Renderer {
 
   private drawUnits(world: World, alpha: number, dt: number, hoveredId: number | null, targetId?: number): void {
     const present = new Set<number>();
-    const show = (unit: Unit, model: ModelId, facing: number): Figure => {
+    const show = (unit: Unit, model: ModelId, facing: number, dress?: Dress): Figure => {
       present.add(unit.id);
-      const figure = this.figureFor(unit, model, facing);
+      const figure = this.figureFor(unit, model, facing, dress);
       this.getReady(figure, unit, alpha, dt, figure.bow !== undefined && world.monsters.some((m) => distance(m, unit) < HEROES.longshot.attackRange * 1.25));
       this.moveFigure(figure, this.drawnAt(unit, alpha), dt, this.facing.get(unit.id) ?? facing);
       return figure;
@@ -1042,12 +1043,12 @@ export class Renderer {
         const gone = 1 - (hero.dash.ticksLeft - alpha) / DASH_TICKS;
         const up = Math.sin(Math.min(1, Math.max(0, gone)) * Math.PI) * 80;
         figure.puppet.root.position.y = up;
-        for (const flat of [figure.shadow, figure.ring]) if (flat) flat.position.y = 1.2 - up / figure.puppet.model.scale;
+        for (const flat of [figure.shadow, figure.ring]) if (flat) flat.position.y = 1.2 - up / figure.puppet.scale;
         figure.airborne = true;
       } else if (figure.airborne) {
         figure.airborne = false;
-        figure.shadow.position.y = 0.9 / figure.puppet.model.scale;
-        if (figure.ring) figure.ring.position.y = 1.6 / figure.puppet.model.scale;
+        figure.shadow.position.y = 0.9 / figure.puppet.scale;
+        if (figure.ring) figure.ring.position.y = 1.6 / figure.puppet.scale;
       }
       if (hero.shield > 0 && !figure.bubble) {
         figure.bubble = new Mesh(new IcosahedronGeometry(42, 3), see(COLOURS.shield, 0.07));
@@ -1063,7 +1064,7 @@ export class Renderer {
       figure.puppet.root.position.y = -Math.max(0, 1 - guard.leavesIn / 15) * figure.puppet.height;
     }
     for (const monster of world.monsters) {
-      const figure = show(monster, monster.type, Math.PI / 2);
+      const figure = show(monster, monster.type, Math.PI / 2, dressOf(monster));
       const chasing = monster.mood.type === 'chase';
       const hovered = monster.id === hoveredId;
       const { radius } = MONSTERS[monster.type];
@@ -1084,13 +1085,13 @@ export class Renderer {
     if (!burning && !figure.heat) return;
     if (!figure.heat) {
       const heat = new Group();
-      const reach = (BURN.radius + 18) / figure.puppet.model.scale;
+      const reach = (BURN.radius + 18) / figure.puppet.scale;
       const glow = new Mesh(DISC, see('#ff4a14', 0.07));
       const edge = new Mesh(SHEET, see('#ff5a1c', 0.3, this.signs));
       glow.scale.set(reach, 1, reach);
       edge.scale.set(reach * 1.06, 1, reach * 1.06);
-      glow.position.y = 1.8 / figure.puppet.model.scale;
-      edge.position.y = 2.1 / figure.puppet.model.scale;
+      glow.position.y = 1.8 / figure.puppet.scale;
+      edge.position.y = 2.1 / figure.puppet.scale;
       heat.add(glow, edge);
       figure.puppet.root.add(heat);
       figure.heat = { group: heat, glow, edge, nextEmber: 0 };
@@ -1131,7 +1132,7 @@ export class Renderer {
     if (dt > 0) {
       const speed = moved > 60 ? 0 : moved / dt;
       figure.walking += (Math.min(1, speed / 45) - figure.walking) * Math.min(1, dt * 12);
-      if (moved < 60) figure.stride += (moved * Math.PI * 2) / (STRIDES[puppet.model.body] * puppet.model.scale);
+      if (moved < 60) figure.stride += (moved * Math.PI * 2) / (STRIDES[puppet.model.body] * puppet.scale);
       const turn = Math.atan2(Math.sin(facing - figure.facing), Math.cos(facing - figure.facing));
       figure.facing += turn * Math.min(1, dt * 16);
       figure.sinceAttack += dt;
@@ -1175,8 +1176,8 @@ export class Renderer {
       figure.ring = new Mesh(SHEET, see(colour, opacity, this.halo));
       this.scene.add(figure.ring);
       figure.puppet.root.add(figure.ring);
-      figure.ring.position.y = 1.6 / figure.puppet.model.scale;
-      const size = radius / HALO_LINE / figure.puppet.model.scale;
+      figure.ring.position.y = 1.6 / figure.puppet.scale;
+      const size = radius / HALO_LINE / figure.puppet.scale;
       figure.ring.scale.set(size, 1, size);
     }
     figure.ring.visible = opacity > 0;

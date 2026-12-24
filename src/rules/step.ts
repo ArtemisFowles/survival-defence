@@ -1,5 +1,5 @@
 import type { Level, Point } from '../data/level';
-import { MONSTERS, type MonsterTypeId } from '../data/units';
+import { MONSTERS, monsterType, type MonsterTypeId } from '../data/units';
 import { extraHealth, TOGETHER, WAVE_TIMING } from '../data/waves';
 import { burnAround, castIfInRange, continueDash, keepUp, learn, slide, updateBuffs, updateZones } from './abilities';
 import { foes, heroFights, inReach, monsterFights, refill, updateArrows, updateSpits } from './combat';
@@ -14,6 +14,7 @@ import { addGold, addLevels, goToWave } from './testing';
 import { clearLine, joinRoute, lanePoint, nearestFit, roomEachSide } from './terrain';
 import {
   besideGoal,
+  forPlayers,
   goalOf,
   TICKS_PER_SECOND,
   toTicks,
@@ -165,15 +166,12 @@ function runWaves(world: World, events: GameEvent[]): void {
   world.spawning = world.spawning.filter(({ left }) => left.length > 0);
 }
 
-/** The entry for as many players as there are now. */
-const forPlayers = (world: World, list: readonly number[]): number => list[Math.min(world.heroes.length, list.length) - 1]!;
-
 /** Alone, the next wave starts a while after the last monster of this one. Together, it starts from the other side while this one is still coming. */
 function startWave(world: World, events: GameEvent[]): void {
-  const { monsters, secondsBetween } = world.waves[world.wave]!;
+  const { monsters, secondsBetween, breakSeconds = WAVE_TIMING.breakSeconds } = world.waves[world.wave]!;
   world.wave++;
   const usual = Object.values(monsters).reduce((sum, n) => sum + n, 0);
-  world.nextWaveIn = Math.max(0, usual - 1) * toTicks(secondsBetween) + toTicks(WAVE_TIMING.breakSeconds);
+  world.nextWaveIn = Math.max(0, usual - 1) * toTicks(secondsBetween) + toTicks(breakSeconds);
   const left = shuffled(world, monsters, forPlayers(world, TOGETHER.crowd));
   const ticksBetween = world.heroes.length > 1 ? Math.max(1, Math.round((world.nextWaveIn * TOGETHER.overlap) / left.length)) : toTicks(secondsBetween);
   if (left.length > 0) world.spawning.push({ wave: world.wave, left, ticksBetween, nextIn: 1 });
@@ -185,10 +183,10 @@ export function routeOfWave(level: Level, wave: number): number {
   return (wave - 1) % level.routes.length;
 }
 
-/** The monsters of a wave in random order, `crowd` times as many as listed. */
+/** The monsters of a wave in random order, `crowd` times as many as listed. A boss stays alone. */
 function shuffled(world: World, counts: Partial<Record<MonsterTypeId, number>>, crowd: number): MonsterTypeId[] {
   const list = (Object.keys(MONSTERS) as MonsterTypeId[]).flatMap((type) =>
-    Array<MonsterTypeId>(Math.round((counts[type] ?? 0) * crowd)).fill(type),
+    Array<MonsterTypeId>(Math.round((counts[type] ?? 0) * (monsterType(type).boss ? 1 : crowd))).fill(type),
   );
   for (let i = list.length - 1; i > 0; i--) {
     const j = Math.floor(nextRandom(world) * (i + 1));
@@ -199,13 +197,14 @@ function shuffled(world: World, counts: Partial<Record<MonsterTypeId, number>>, 
 
 function spawnMonster(world: World, type: MonsterTypeId, wave: number): void {
   const { strength } = world.waves[wave - 1]!;
-  const hardiness = extraHealth(wave) * forPlayers(world, TOGETHER.health);
+  const hardiness = extraHealth(wave) * forPlayers(world, monsterType(type).boss ? TOGETHER.bossHealth : TOGETHER.health);
   const stats = monsterStats({ type, strength, hardiness });
   const lane = (nextRandom(world) * 2 - 1) * roomEachSide(world.level, stats.radius);
   const route = routeOfWave(world.level, wave);
   world.monsters.push({
     id: world.nextId++,
     type,
+    wave,
     strength,
     hardiness,
     ...lanePoint(world.level.routes[route]!, 0, lane),
@@ -407,7 +406,7 @@ function updateMonster(world: World, monster: Monster, events: GameEvent[]): voi
   }
   monster.health = 0; // Removed at the end of the tick. Not a kill.
   world.leaks++;
-  world.lives = Math.max(0, world.lives - 1);
+  world.lives = Math.max(0, world.lives - (stats.boss?.lives ?? 1));
   events.push({ type: 'leak', monsterId: monster.id });
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LEVEL } from '../src/data/level';
-import { TOGETHER, WAVES } from '../src/data/waves';
+import { extraHealth, TOGETHER, WAVES } from '../src/data/waves';
 import { MONSTERS, type HeroTypeId } from '../src/data/units';
 import { step } from '../src/rules/step';
 import { asin, atan2, cos, sin } from '../src/rules/trig';
@@ -30,6 +30,19 @@ describe('several players', () => {
     expect(Math.abs(came - listed(1) * TOGETHER.crowd[players - 1]!)).toBeLessThanOrEqual(1);
     expect(world.monsters[0]!.hardiness).toBe(TOGETHER.health[players - 1]);
     expect(world.nextWaveIn / 30).toBeCloseTo((listed(1) - 1) * WAVES[0]!.secondsBetween + 20, 0);
+  });
+
+  it.each([1, 4])('a boss comes alone for %i, with health and pay to match', (players) => {
+    const world = createWorld(1, undefined, undefined, FOUR.slice(0, players));
+    step(world, [{ type: 'testWave', heroId: 1, wave: 10 }]);
+    const [boss, ...others] = world.monsters;
+    expect([boss!.type, others.length, world.spawning.length]).toEqual(['overlord', 0, 0]);
+    expect(boss!.hardiness).toBeCloseTo(extraHealth(10) * TOGETHER.bossHealth[players - 1]!);
+    Object.assign(world.heroes[0]!, { x: boss!.x, y: boss!.y + 60, order: { type: 'attack', targetId: boss!.id } });
+    boss!.health = 1;
+    run(world, 1);
+    const pay = (MONSTERS.overlord.gold * WAVES[9]!.reward * TOGETHER.crowd[players - 1]!) / players;
+    for (const hero of world.heroes) expect(hero.gold).toBeCloseTo(pay);
   });
 
   it('waves overlap from both sides, but not for one player', () => {

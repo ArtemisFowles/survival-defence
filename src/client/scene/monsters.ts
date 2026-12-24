@@ -10,7 +10,7 @@ const STRAP: Look = { colour: '#34251b', deep: '#1f1610', grain: 'leather', roug
 const IRON: Look = { colour: '#5d6064', deep: '#4a3a30', grain: 'metal', rough: 0.5, metal: 0.8, bumps: 0.25, size: 2 };
 
 /** A lean horned devil, all sinew, with a tail and a crude cleaver. */
-function devil(skin: Look, dark: Look, { scale, stoop, bulk, small = false }: { scale: number; stoop: number; bulk: number; small?: boolean }): Upright {
+function devil(skin: Look, dark: Look, { scale, stoop, bulk }: { scale: number; stoop: number; bulk: number }): Upright {
   const b: Build = { hip: 34, shoulder: 10.4 * bulk ** 0.5, stance: 5.2, arm: 13.5, fore: 13, back: 19 };
   const s = person(b);
   const eyes: Look = { colour: '#ffb52e', grain: 'bone', rough: 0.3, glow: 2.2 };
@@ -35,7 +35,7 @@ function devil(skin: Look, dark: Look, { scale, stoop, bulk, small = false }: { 
     s.of(skin).limb([2.6, 6.4, z * 2.6], [4.8, 5.2, z * 2], 1, 0.7, { melt: 1 }).ball([4.2, 7.3, z * 1.8], [0.9, 0.7, 1], { cut: true, melt: 0.5 });
     s.fix(horn([[-0.4, 7.6, z * 3.4], [-2.4, 8.6, z * 6.4], [-4.6, 10.4, z * 8]], 1.1, 6));
     s.of(eyes).bead([3.9, 7.3, z * 1.75], [0.7, 0.5, 0.75]);
-    s.of(CLAW).fix(small ? horn([[0.8, 10.6, z * 2.6], [1.4, 14, z * 4], [0.2, 17.4, z * 3.4]], 1.15, 8) : horn([[1, 10.4, z * 2.4], [2, 14, z * 5.6], [-0.6, 18.4, z * 7], [-3.6, 20.4, z * 5]], 1.55, 9));
+    s.of(CLAW).fix(horn([[1, 10.4, z * 2.4], [2, 14, z * 5.6], [-0.6, 18.4, z * 7], [-3.6, 20.4, z * 5]], 1.55, 9));
     s.of(BONE);
     for (const [x, zz, up] of [[6.4, 0.8, 1], [6, 1.9, 1], [6.5, 1.3, -1], [5.4, 2.4, -1]] as const) s.fix(horn([[x, 3.8 - up * 0.8, z * zz], [x + 0.2, 3.8 + up * 0.9, z * zz]], 0.32, 5));
   }
@@ -51,17 +51,14 @@ function devil(skin: Look, dark: Look, { scale, stoop, bulk, small = false }: { 
     const t = Math.min(1, Math.max(0, (-p.x - 4) / 12));
     return { body: 1 - t, cape: t };
   });
-  if (!small) {
-    s.on('toolR').of(STRAP).fix(pole(-3.4, 4, 0.9, 0.9));
-    s.of(IRON).fix(plate([[4, -1.2], [9, -1.6], [19, -3.4], [25, -2.6], [23, 0], [24.4, 2.6], [16, 2], [11, 2.6], [9.4, 1], [4, 1.2]], 0.9, 0.35));
-  }
-  return { body: 'upright', fighting: 'claws', scale, tall: small ? 68 : 72, stoop, build: b, sculpture: s };
+  s.on('toolR').of(STRAP).fix(pole(-3.4, 4, 0.9, 0.9));
+  s.of(IRON).fix(plate([[4, -1.2], [9, -1.6], [19, -3.4], [25, -2.6], [23, 0], [24.4, 2.6], [16, 2], [11, 2.6], [9.4, 1], [4, 1.2]], 0.9, 0.35));
+  return { body: 'upright', fighting: 'claws', scale, tall: 72, stoop, build: b, sculpture: s };
 }
 
 const hide = (colour: string, deep: string): Look => ({ colour, deep, grain: 'skin', rough: 0.5, bumps: 0.22, size: 2.6 });
 
 export const standard = () => devil(hide('#7c2219', '#4a100d'), hide('#4f1310', '#2c0a09'), { scale: 0.84, stoop: 0.36, bulk: 1.06 });
-export const fast = () => devil(hide('#96542a', '#5e2f17'), hide('#5a3018', '#341a0e'), { scale: 0.68, stoop: 0.55, bulk: 0.88, small: true });
 
 /** A slab of a troll: sloping shoulders, a gut, arms to its knees and a club. */
 export function tough(): Upright {
@@ -154,7 +151,7 @@ export function golem(): Upright {
     s.on(shin).of(CORE).limb([0, 0, 0], [0, -8, 0], 4, 4, { melt: 2 });
     s.of(ROCK).slab([0.2, -4.6, side * 0.6], [11.6, 9, 11], 1.2, lie(0.04, 0.3, 0)).slab([1.8, -10.4, side * 0.6], [15, 4.6, 12], 1.6, lie(0, 0.08, 0));
   }
-  return { body: 'upright', fighting: 'claws', scale: 1.72, tall: 58, stoop: 0.16, build: b, sculpture: s };
+  return { body: 'upright', fighting: 'claws', scale: 1.5, tall: 58, stoop: 0.16, build: b, sculpture: s };
 }
 
 /** A starved hunting dog with a spined back and long jaws. */

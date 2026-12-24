@@ -71,6 +71,7 @@ function addMonster(world: World, x: number, y: number, nextPoint = 4): Monster 
   const monster: Monster = {
     id: world.nextId++,
     type: 'standard',
+    wave: 1,
     strength: 1,
     hardiness: 1,
     x,
@@ -203,7 +204,7 @@ describe('walls and blocking', () => {
 
   it('a crowd stays inside the walls and seldom overlaps', () => {
     const world = createWorld(3, GROUND, [
-      { monsters: { standard: 70 }, secondsBetween: 0.8, strength: 1 },
+      { monsters: { standard: 70 }, secondsBetween: 0.8, strength: 1, reward: 1 },
     ]);
     const hero = world.heroes[0]!;
     hero.health = 99999;
@@ -419,7 +420,7 @@ describe('the real map', () => {
     expect(fork.y - ends[2]!.y - LEVEL.pathWidth).toBe(4 * 180);
   });
 
-  it.each(['standard', 'fast', 'tough'] as const)('%s monsters reach the goal by either route', (type) => {
+  it.each(['standard', 'wraith', 'tough'] as const)('%s monsters reach the goal by either route', (type) => {
     LEVEL.routes.forEach((points, route) => {
       for (const lane of [-1, 0, 1]) {
         const world = emptyMap();
@@ -434,7 +435,7 @@ describe('the real map', () => {
   });
 
   it('odd waves take the first route and even waves the second', () => {
-    const one: Wave = { monsters: { standard: 1 }, secondsBetween: 1, strength: 1 };
+    const one: Wave = { monsters: { standard: 1 }, secondsBetween: 1, strength: 1, reward: 1 };
     const world = createWorld(1, LEVEL, [one, one, one]);
     const fromTheRight = () => world.monsters.at(-1)!.x > LEVEL.width / 2;
     run(world, 11);
@@ -495,7 +496,7 @@ describe('a curved, hand-drawn path', () => {
 
   it('every monster in a mixed crowd stays inside and gets to the goal', () => {
     const world = createWorld(2, CURVED, [
-      { monsters: { standard: 16, fast: 16, tough: 10 }, secondsBetween: 0.8, strength: 1 },
+      { monsters: { standard: 16, wraith: 16, tough: 10 }, secondsBetween: 0.8, strength: 1, reward: 1 },
     ]);
     world.heroes[0]!.respawnIn = Infinity;
     for (let i = 0; i < toTicks(180) && world.status === 'playing'; i++) {
@@ -516,8 +517,8 @@ describe('a curved, hand-drawn path', () => {
 
 describe('waves', () => {
   const TWO: Wave[] = [
-    { monsters: { standard: 2, fast: 1 }, secondsBetween: 2, strength: 1 },
-    { monsters: { tough: 1 }, secondsBetween: 1, strength: 1.5 },
+    { monsters: { standard: 2, wraith: 1 }, secondsBetween: 2, strength: 1, reward: 1 },
+    { monsters: { tough: 1 }, secondsBetween: 1, strength: 1.5, reward: 1 },
   ];
 
   it('come on a timer, 20 seconds after the last monster of the one before', () => {
@@ -539,19 +540,34 @@ describe('waves', () => {
   it('send exactly the monsters listed, at the strength listed', () => {
     const world = createWorld(1, GROUND, TWO);
     run(world, 15);
-    expect(world.monsters.map((m) => m.type).sort()).toEqual(['fast', 'standard', 'standard']);
+    expect(world.monsters.map((m) => m.type).sort()).toEqual(['standard', 'standard', 'wraith']);
     run(world, 20);
     expect(world.monsters.find((m) => m.type === 'tough')?.health).toBe(MONSTERS.tough.health * 1.5);
   });
 
   it('there are fifty, each stronger than the last and each ten a harder set', () => {
     expect(WAVES).toHaveLength(50);
-    const strengths = WAVES.map((w) => w.strength);
-    expect(strengths).toEqual([...new Set(strengths)].sort((a, b) => a - b));
+    const [bosses, others] = [WAVES.filter((_, i) => i % 10 === 9), WAVES.filter((_, i) => i % 10 !== 9)];
+    for (const list of [bosses, others]) {
+      const strengths = list.map((w) => w.strength);
+      expect(strengths).toEqual([...new Set(strengths)].sort((a, b) => a - b));
+    }
     const sets = [0, 10, 20, 30, 40].map((from) =>
       WAVES.slice(from, from + 10).reduce((sum, w) => sum + worth(w), 0),
     );
     expect(sets).toEqual([...sets].sort((a, b) => a - b));
+  });
+
+  it('bring one kind each: nine kinds in turn, then a boss alone, five times over', () => {
+    const kinds = WAVES.map((w) => Object.entries(w.monsters));
+    for (const kind of kinds) expect(kind).toHaveLength(1);
+    const first = kinds.slice(0, 9).map(([kind]) => kind![0]);
+    expect(new Set(first).size).toBe(9);
+    kinds.forEach(([kind], i) => {
+      const [type, count] = kind!;
+      if (i % 10 < 9) expect(type).toBe(first[i % 10]);
+      else expect([type, count]).toEqual([i === 49 ? 'dragon' : 'overlord', 1]);
+    });
   });
 
   it('monsters gain extra health from wave 5 to 15 and keep it', () => {
@@ -582,7 +598,7 @@ describe('waves', () => {
 });
 
 describe('winning and losing', () => {
-  const ONE: Wave[] = [{ monsters: { standard: 1 }, secondsBetween: 1, strength: 1 }];
+  const ONE: Wave[] = [{ monsters: { standard: 1 }, secondsBetween: 1, strength: 1, reward: 1 }];
 
   it('a leak costs one life, and the game is lost at none', () => {
     const world = quietWorld();
@@ -595,6 +611,16 @@ describe('winning and losing', () => {
     addMonster(world, 600, 650, 7);
     expect(run(world, 2)).toContainEqual({ type: 'gameOver', result: 'lost' });
     expect(world).toMatchObject({ lives: 0, status: 'lost' });
+  });
+
+  it('a boss costs many lives, and the last one the game', () => {
+    for (const [type, left] of [['overlord', 25], ['dragon', 0]] as const) {
+      const world = quietWorld();
+      world.heroes[0]!.respawnIn = Infinity;
+      addMonster(world, 600, 650, 7).type = type;
+      run(world, 2);
+      expect(world.lives).toBe(left);
+    }
   });
 
   it('is won once the last wave is out and nothing is left alive', () => {
@@ -625,11 +651,11 @@ describe('gold and experience', () => {
   it('each kill pays what its type is worth', () => {
     const world = quietWorld();
     killOne(world, 'tough');
-    killOne(world, 'fast');
-    const { tough, fast } = MONSTERS;
+    killOne(world, 'wraith');
+    const { tough, wraith } = MONSTERS;
     expect(world.heroes[0]).toMatchObject({
-      gold: tough.gold + fast.gold,
-      experience: tough.experience + fast.experience,
+      gold: tough.gold + wraith.gold,
+      experience: tough.experience + wraith.experience,
     });
   });
 
@@ -750,6 +776,17 @@ describe('abilities', () => {
     expect(hero.health).toBe(health);
     run(world, 2);
     expect(hero.health).toBeLessThan(health);
+  });
+
+  it('stuns hold a boss for half as long', () => {
+    const held = (['tough', 'overlord'] as const).map((type) => {
+      const { world, hero } = ready();
+      const monster = Object.assign(addMonster(world, hero.x + 60, hero.y), { type, health: 9999 });
+      step(world, [cast(W)]);
+      return monster.stunnedFor;
+    });
+    expect(held[0]).toBeGreaterThan(0);
+    expect(Math.abs(held[1]! - held[0]! / 2)).toBeLessThanOrEqual(1);
   });
 
   it('Guard takes damage first, then fades', () => {
@@ -1998,7 +2035,7 @@ describe('crowds', () => {
       const crowd = 60;
       for (let i = 0; i < crowd; i++) {
         const route = i % 2;
-        const type = (['standard', 'fast', 'tough', 'hound'] as const)[(i >> 1) % 4]!;
+        const type = (['standard', 'wraith', 'tough', 'hound'] as const)[(i >> 1) % 4]!;
         const middle = LEVEL.routes[0]![2]!;
         const x = middle.x + (route ? 1 : -1) * (90 + 14 * (i >> 1));
         Object.assign(addMonster(world, x, middle.y - 30 + ((i >> 1) % 3) * 30), { type, route, nextPoint: 2, lane: ((i * 37) % 80) - 40 });

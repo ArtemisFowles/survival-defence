@@ -2,6 +2,8 @@ import { Bone, Group, Skeleton, SkinnedMesh, Sphere, Vector3, type BufferGeometr
 import { FINER } from './detail';
 import { fewer } from './fewer';
 import { figureMaterial } from './materials';
+import * as horde from './horde';
+import { recoloured, type Dress } from './dress';
 import * as monsters from './monsters';
 import * as newcomers from './newcomers';
 import * as people from './people';
@@ -9,7 +11,7 @@ import type { Sculpture } from './sculpt';
 import type { Triple } from './shapes';
 import { BEAST, SPIDER, uprightJoints, type BeastJoint, type Build, type Joints, type SpiderJoint, type UprightJoint } from './skeletons';
 
-// What each figure is made of is in people.ts and monsters.ts, and how it moves in poses.ts.
+// What each figure is made of is in people.ts, newcomers.ts, monsters.ts and horde.ts, and how it moves in poses.ts.
 
 /** How an upright figure fights, which decides how it moves its arms. */
 export type Fighting = 'sword' | 'axe' | 'daggers' | 'bow' | 'claws' | 'staff' | 'orb' | 'spear';
@@ -60,7 +62,10 @@ const MAKERS = {
   guard: people.guard,
   treant: people.treant,
   standard: monsters.standard,
-  fast: monsters.fast,
+  skeleton: horde.skeleton,
+  wraith: horde.wraith,
+  beetle: horde.beetle,
+  overlord: horde.overlord,
   tough: monsters.tough,
   golem: monsters.golem,
   hound: monsters.hound,
@@ -120,14 +125,27 @@ export type Puppet = {
   root: Group;
   /** Its own, so that it can flash or be tinted. */
   material: MeshStandardMaterial;
+  /** Of the model, and of how large this one of its kind is. */
+  scale: number;
   height: number;
   setDetail(detail: Detail): void;
   dispose(): void;
 } & (Hung<Upright, UprightJoint> | Hung<Beast, BeastJoint> | Hung<Spider, SpiderJoint>);
 
-export function makePuppet(id: ModelId, detail: Detail = 'fine'): Puppet {
+/** The skin in other colours, sharing everything but the paint. */
+function dressed(id: ModelId, detail: Detail, dress?: Dress): Skin {
+  const plain = prepare(id, detail);
+  if (!dress?.wash) return plain;
+  const key = `${id} ${detail} ${dress.name}`;
+  const skin = skins.get(key) ?? { ...plain, geometry: recoloured(plain.geometry, dress.wash) };
+  skins.set(key, skin);
+  return skin;
+}
+
+export function makePuppet(id: ModelId, detail: Detail = 'fine', dress?: Dress): Puppet {
   const model = modelOf(id);
-  const { geometry, inverses } = prepare(id, detail);
+  const scale = model.scale * (dress?.size ?? 1);
+  const { geometry, inverses } = dressed(id, detail, dress);
   const material = figureMaterial();
   const root = new Group();
   const joints: Record<string, Bone> = {};
@@ -145,11 +163,11 @@ export function makePuppet(id: ModelId, detail: Detail = 'fine'): Puppet {
   // Large enough for any pose, as working it out from the pose is slow.
   mesh.boundingSphere = new Sphere(new Vector3(0, model.tall * 0.5, 0), model.tall * 1.1);
   root.add(mesh);
-  root.scale.setScalar(model.scale);
+  root.scale.setScalar(scale);
   return {
-    id, root, joints, material, model, height: model.tall * model.scale,
+    id, root, joints, material, model, scale, height: model.tall * scale,
     setDetail(to) {
-      mesh.geometry = prepare(id, to).geometry;
+      mesh.geometry = dressed(id, to, dress).geometry;
     },
     dispose() {
       root.removeFromParent();

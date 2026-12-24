@@ -1,7 +1,7 @@
 import { ABILITIES, BURN, FLOW, type Ability, type AbilityId } from '../data/abilities';
 import type { Point } from '../data/level';
 import { SUMMONS } from '../data/summons';
-import { HEROES, MONSTERS, type MonsterType } from '../data/units';
+import { HEROES, MONSTERS, monsterType, type MonsterType } from '../data/units';
 import { applyOnHit, gainFury, hurtMonster, provoke } from './combat';
 import { distance, pointAlong, progressAlong } from './geometry';
 import { nextRandom } from './random';
@@ -245,7 +245,7 @@ function strike(
 ): void {
   const ability: Ability = ABILITIES[id];
   stun(monster, ability, rank);
-  if (ability.rootSeconds) monster.rootedFor = Math.max(monster.rootedFor, toTicks(ability.rootSeconds[rank]!));
+  if (ability.rootSeconds) monster.rootedFor = Math.max(monster.rootedFor, holdTicks(monster, ability.rootSeconds[rank]!));
   if (ability.weaken) {
     const { more, seconds } = ability.weaken;
     // A lesser mark never replaces a greater one.
@@ -285,8 +285,11 @@ function damageOf(hero: Hero, ability: Ability, rank: number): number {
 
 function stun(monster: Monster, { stunSeconds }: Ability, rank: number): void {
   if (!stunSeconds) return;
-  monster.stunnedFor = Math.max(monster.stunnedFor, toTicks(stunSeconds[rank]!));
+  monster.stunnedFor = Math.max(monster.stunnedFor, holdTicks(monster, stunSeconds[rank]!));
 }
+
+/** How long a monster is stunned or rooted. */
+const holdTicks = (monster: Monster, seconds: number) => toTicks(monsterType(monster.type).boss ? seconds / 2 : seconds);
 
 function slowDown(monster: Monster, toSpeed: number, ticks: number): void {
   monster.slowedFor = ticks;

@@ -4,7 +4,7 @@ import { ABILITIES, type Ability } from '../data/abilities';
 import { HELPER } from '../data/helper';
 import { ITEM_SLOTS, type OnHit } from '../data/items';
 import { experienceForNextLevel } from '../data/levelling';
-import { HEROES, type HeroTypeId } from '../data/units';
+import { HEROES, type HeroTypeId, type MonsterTypeId } from '../data/units';
 import { abilityIn, castPoint, whyNotCast } from '../rules/abilities';
 import { distance } from '../rules/geometry';
 import { heroStats } from '../rules/stats';
@@ -21,6 +21,7 @@ import { Input, type Caster } from './input';
 import { Minimap } from './minimap';
 import { AbilityBar, AttributePanel, buildHeroChoice, setText } from './panel';
 import { Renderer, type AimPreview } from './render';
+import { titleOf } from './scene/dress';
 import { MODEL_IDS } from './scene/models';
 import { describeOnHit, ItemBar, ShopPanel } from './shop';
 import { PurseWatcher, SoundPlayer } from './sound';
@@ -571,7 +572,9 @@ function nextWaveText(): string {
   // With others the next wave comes before this one is all here, so its time matters more.
   if (coming > 0 && (last || !session)) return `${coming} still to come`;
   if (last) return `Last ${world.monsters.length}`;
-  return `Next wave in ${Math.ceil(world.nextWaveIn / TICKS_PER_SECOND)}`;
+  const { monsters } = world.waves[world.wave]!;
+  const next = (Object.keys(monsters) as MonsterTypeId[]).map((type) => titleOf({ type, wave: world.wave + 1 })).join(', ');
+  return `${next} in ${Math.ceil(world.nextWaveIn / TICKS_PER_SECOND)}`;
 }
 
 function clock(): string {

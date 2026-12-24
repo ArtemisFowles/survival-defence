@@ -1,7 +1,8 @@
 import { CLEAVE_REACH, EXTRA_ARROW } from '../data/abilities';
 import { experienceForNextLevel } from '../data/levelling';
-import { MONSTERS, type UnitStats } from '../data/units';
+import { MONSTERS, monsterType, type UnitStats } from '../data/units';
 import { CRITICAL_DAMAGE, type OnHit } from '../data/items';
+import { TOGETHER } from '../data/waves';
 import type { Point } from '../data/level';
 import { distance, pointAlong } from './geometry';
 import { activeOnHit, itemOf } from './items';
@@ -11,6 +12,7 @@ import { guardStats, heroStats, monsterStats } from './stats';
 import { chainFrom } from './targets';
 import { clearLine } from './terrain';
 import {
+  forPlayers,
   TICKS_PER_SECOND,
   toTicks,
   type GameEvent,
@@ -250,13 +252,13 @@ export function hurtMonster(
   }
   world.kills++;
   events.push({ type: 'monsterKilled', monsterId: monster.id, x: monster.x, y: monster.y });
-  const reward = MONSTERS[monster.type];
+  const type = monsterType(monster.type);
   // Everyone gains alike, wherever they are and whoever struck the blow.
-  const players = world.heroes.length;
-  for (const one of world.heroes) one.gold += reward.gold / players;
+  const share = ((world.waves[monster.wave - 1]?.reward ?? 1) * (type.boss ? forPlayers(world, TOGETHER.crowd) : 1)) / world.heroes.length;
+  for (const one of world.heroes) one.gold += type.gold * share;
   const { mana, manaPerKill } = heroStats(hero);
   if (hero.respawnIn === 0) hero.mana = Math.min(mana, hero.mana + manaPerKill);
-  for (const one of world.heroes) gainExperience(one, reward.experience / players, events);
+  for (const one of world.heroes) gainExperience(one, type.experience * share, events);
   return damage;
 }
 

@@ -2,7 +2,7 @@
 
 A browser game in 3D: control one hero, seen from above and behind, and stop waves of monsters
 reaching your goal. Built one stage at a time. **Stages 1 to 5 are done**, along with
-attributes, 3D, twelve heroes, seven kinds of monster, fifty waves and co-op for up to four. The rival team
+attributes, 3D, twelve heroes, nine kinds of monster and two bosses, fifty waves and co-op for up to four. The rival team
 (stage 6) is still to come.
 
 ## Play a saved build
@@ -101,8 +101,11 @@ or the minimap. While the hero is dead, the ability keys belong to the helper.
 
 ## How a game goes
 
-Fifty dense waves of monsters, 50 lives, one life lost per monster that gets through. A new wave
-starts 20 seconds after the last monster of the one before has appeared,
+Fifty waves, 50 lives, one life lost per monster that gets through. Each wave is a crowd of **one kind** of monster: nine kinds in turn,
+then **a boss alone on every tenth wave**. The same ten come five times over, each time in new colours, a little larger or smaller,
+more of them and tougher: as they are, then Frozen, Blighted, Shadow and Burning. The line at the top says what comes next.
+A boss that gets through costs 25 lives, and the dragon of wave 50 ends the game. A new wave
+starts 20 seconds (40 after a boss) after the last monster of the one before has appeared,
 whether or not it has been dealt with. Odd waves come from the left and go round
 the right of the loop; even waves come from the right and go round the left. Kills give gold, to spend at the shop beside the goal or, for
 about ten times the strength at twelve times the price, at the grand shop down the path left of the long corridor, and
@@ -136,11 +139,17 @@ walled and units block each other.
 
 | Monster | What to expect |
 | --- | --- |
-| Standard, fast, tough | The basic three |
-| Hound | On four legs. Quick, and comes in packs |
-| Tusker | On four legs. Plods along, then charges, with a double-strength first blow |
-| Spitter | On eight legs. Attacks from a distance |
-| Golem | Huge and slow. Cannot be dragged. Appears every tenth wave, and more often later |
+| 1. Devil | The basic one |
+| 2. Hound | On four legs. Quick, and comes in packs |
+| 3. Skeleton | Sword and broken shield. Many of them |
+| 4. Tusker | On four legs. Plods along, then charges, with a double-strength first blow |
+| 5. Spider | Attacks from a distance |
+| 6. Wraith | Frail and fast |
+| 7. Beetle | Slow and hard to kill |
+| 8. Troll | Slower, harder to kill and hits hard |
+| 9. Golem | Huge and slow, and few. Cannot be dragged |
+| 10. Overlord | A boss. Cannot be dragged, and stuns and roots hold it for half as long |
+| 50. Elder dragon | The last boss |
 
 ## Where things are
 
@@ -156,7 +165,7 @@ walled and units block each other.
 - `src/net/`: playing together. `session.ts` is the host's side and a guest's, `peers.ts` finds the other browsers.
 - `src/client/`: drawing, mouse and keyboard. Reads the world and sends
   commands; never changes the world directly. `render.ts` draws each frame in 3D
-  with [three.js](https://threejs.org). In `scene/`, `people.ts`, `newcomers.ts` and `monsters.ts`
+  with [three.js](https://threejs.org). In `scene/`, `people.ts`, `newcomers.ts`, `monsters.ts` and `horde.ts`
   describe every figure as muscles, plates and cloth, `bodies.ts` has the parts they share, `sculpt.ts` turns that into one
   smooth skin, and `models.ts` hangs it on the joints in `skeletons.ts` (upright, four legs, eight legs). `CELL` in `models.ts`
   sets how finely figures are made.
