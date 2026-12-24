@@ -6,7 +6,7 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.20.0**, on `main`: waves of one kind of monster each and a boss every tenth. 0.19.0 brought co-op for up to four. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, nine kinds of
+- Version **0.20.1**, on `main`: 0.20.0 has waves of one kind of monster each and a boss every tenth. 0.19.0 brought co-op for up to four. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, nine kinds of
   monster, two bosses, fifty waves, two shops and a dev menu.
 - The owner is **testing hero by hero and sending balance and design notes**. Each round of notes becomes one version.
 - Notes received so far cover Berserker, Longshot, Nightblade, Wyrmsworn, Tidebreaker's cleave, Tailwind, Heartseeker
@@ -25,7 +25,8 @@ and what went wrong before. Update it when any of that changes.
 5. **Co-op numbers**: how many monsters and lives, equal shares of gold for all, and how much waves overlap (`TOGETHER`). All chosen by us, tested only by a simulated team.
 6. **Does connecting work between real homes?** The public introducer could not be reached from where this was built. It was tested with a local one.
 7. **Bosses**: is 25 lives for a boss that gets through, and the whole game for the last, right? And do they fall about halfway for a real player?
-8. The game's name and setting. "Survival defence" is a working title.
+8. **Crushing leap's damage**: it does 100/160/220, about half of other damage ultimates, as it was made for a 9 second cooldown. Raise it now that it is 70?
+9. The game's name and setting. "Survival defence" is a working title.
 
 ## How the owner wants to work
 
@@ -67,6 +68,8 @@ In 0.18.0 the owner found the game too easy: kills pay 25% less gold, and monste
 (17 for Wyrmsworn, whose burning is a passive). Duskhunter shoots slower with fewer extra arrows, but Heartseeker is stronger.
 In 0.17.0 Bulwark was given a cheaper, stronger Sweep and stronger attacks (he ran out of mana, not health), Longshot stronger arrows, and Soulbinder
 a weaker Soul burst, Grave pull, Soul feast and Unbound. World splitter, Archmage robe and Timeless crown came down, as they were far ahead of others at their price.
+In 0.20.1 the owner had Crushing leap's cooldown raised from 9 to 70 seconds, in line with other ultimates. The short one came with the 0.15.0 rework. Berserker then lost at
+waves 13 to 17 with items (13 to 27 before) and 13 to 16 without (16 before), over three seeds.
 Berserker's poor showing was the simulated player's fault: played properly he lasts to waves 18 to 23 without items.
 When heroes all survive, set `HP=1.6 DMG=1.6` on the balance run to tell them apart. If a hero does badly, check first that the simulated player plays it sensibly.
 

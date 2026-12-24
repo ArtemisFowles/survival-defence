@@ -261,7 +261,7 @@ export const ABILITIES = {
     name: 'Crushing leap',
     text: 'Leaps over everything and lands hard. Can clear walls.',
     mana: 15,
-    cooldownSeconds: 9,
+    cooldownSeconds: 70,
     levelNeeded: ULTIMATE,
     castRange: 400,
     dash: 'leap',
