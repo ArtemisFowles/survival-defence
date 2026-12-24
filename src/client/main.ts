@@ -27,6 +27,8 @@ import { describeOnHit, ItemBar, ShopPanel } from './shop';
 import { PurseWatcher, SoundPlayer } from './sound';
 import { SoundControl } from './soundcontrol';
 import { TestMenu } from './testmenu';
+import { autoAim, autoHelp } from './autoaim';
+import { Touch } from './touch';
 
 /** Put in by the build. */
 declare const VERSION: string;
@@ -113,7 +115,66 @@ let lastFrame = performance.now();
 
 const alpha = () => unspent / TICK_SECONDS;
 
+/** On a phone a fingertip covers this much more than the monster under it, in map units. */
+const FINGERTIP = 26;
+/** Following a finger this close to the hero would only make it fidget. */
+const UNDER_FINGER = 24;
+
+const touch = new Touch(canvas, {
+  press(at) {
+    if (paused) {
+      togglePause();
+      return true;
+    }
+    const stock = renderer.shopAt(at);
+    if (stock && !choosing && shopNear(world, myHero())?.stock === stock) {
+      toggleShop();
+      return true;
+    }
+    const targetId = renderer.monsterAt(world, at, alpha(), FINGERTIP);
+    if (targetId !== null) send({ type: 'attack', heroId: me, targetId });
+    else send({ type: 'move', heroId: me, ...renderer.toMap(at) });
+    return targetId !== null;
+  },
+  follow(at) {
+    const to = renderer.toMap(at);
+    if (distance(to, myHero()) > UNDER_FINGER) send({ type: 'move', heroId: me, ...to }, false);
+  },
+  zoom: (notches) => renderer.zoomBy(notches),
+  changed(on) {
+    document.body.classList.toggle('touch', on);
+    renderer.setSmall(on);
+    input.cancelAim();
+    showPanel('');
+  },
+});
+
+/** What is open beside the buttons on a phone: 'helper', 'items', 'stats' or nothing. */
+function showPanel(name: string): void {
+  document.body.dataset.panel = name;
+  for (const button of document.querySelectorAll<HTMLElement>('#touch [data-opens]')) button.setAttribute('aria-pressed', String(button.dataset.opens === name));
+  attributePanel.toggle(name === 'stats');
+}
+
+/** Casts at the place worth most, as there is no mouse to point with. */
+function castByTouch(who: Caster, slot: number): void {
+  const aimed = who === 'helper' ? autoHelp(world, myHero(), slot) : autoAim(world, myHero(), slot);
+  if ('problem' in aimed) return showHint(aimed.problem);
+  const { at, targetId } = aimed;
+  if (who === 'helper') send({ type: 'helperCast', heroId: me, slot, ...at });
+  else send({ type: 'cast', heroId: me, slot, ...at, ...(targetId !== undefined && { targetId }) });
+}
+
+function togglePause(): void {
+  if (world.status !== 'playing' || choosing) return;
+  if (!session) paused = !paused;
+  else if (session.isHost) session.setPace({ paused: !paused });
+  else showHint('Only the host can pause');
+}
+
 const input = new Input(canvas, {
+  touching: () => touch.on,
+  touchedSlot: () => touch.slot,
   heroId: me, // Replaced by the right one as commands are sent.
   toMap: (e) => renderer.toMap(e),
   monsterAt: (mouse) => renderer.monsterAt(world, mouse, alpha()),
@@ -135,6 +196,10 @@ const input = new Input(canvas, {
       showHint(problem);
       return false;
     }
+    if (touch.on) {
+      castByTouch(who, slot);
+      return false;
+    }
     if (who === 'helper') {
       if (HELPER.spells[slot]!.aimed) return true;
       send({ type: 'helperCast', heroId: me, slot, x: 0, y: 0 });
@@ -153,12 +218,7 @@ const input = new Input(canvas, {
   zoom: (notches) => renderer.zoomBy(notches),
   toggleShop,
   closeShop: () => shop.toggle(false),
-  togglePause() {
-    if (world.status !== 'playing' || choosing) return;
-    if (!session) paused = !paused;
-    else if (session.isHost) session.setPace({ paused: !paused });
-    else showHint('Only the host can pause');
-  },
+  togglePause,
   toggleStats: () => attributePanel.toggle(),
   toggleSound: () => soundControl.toggle(),
 });
@@ -167,8 +227,8 @@ const abilityBar = new AbilityBar(
   element('abilities'),
   (slot) => {
     // With the mouse, one click starts a held ability and another ends it.
-    if (myHero().holding?.slot === slot) return send({ type: 'letGo', heroId: me });
-    clickedSlot = slot;
+    if (!touch.on && myHero().holding?.slot === slot) return send({ type: 'letGo', heroId: me });
+    clickedSlot = touch.on ? null : slot; // A finger holds the button down instead.
     input.pressAbility('hero', slot);
   },
   (slot) => send({ type: 'learn', heroId: me, slot }),
@@ -363,6 +423,17 @@ element('shop-button').addEventListener('click', () => {
   toggleShop();
 });
 
+for (const button of document.querySelectorAll<HTMLElement>('#touch [data-opens]')) {
+  button.addEventListener('click', () => showPanel(document.body.dataset.panel === button.dataset.opens ? '' : button.dataset.opens!));
+}
+element('touch-shop').addEventListener('click', toggleShop);
+element('shop-close').addEventListener('click', () => shop.toggle(false));
+element('touch-pause').addEventListener('click', togglePause);
+element('touch-sound').addEventListener('click', () => soundControl.toggle());
+element('teleport').addEventListener('click', () => send({ type: 'teleport', heroId: me }));
+element('minimap').addEventListener('click', () => touch.on && element('minimap').classList.toggle('large'));
+touch.start();
+
 /** While the hero is dead its keys are no use, so they go to the helper. */
 function activeCaster(): Caster {
   return myHero().respawnIn > 0 ? 'helper' : chosenCaster;
@@ -372,13 +443,13 @@ function accepting(): boolean {
   return !paused && !choosing && world.status === 'playing';
 }
 
-function send(command: Command): void {
+function send(command: Command, marked = true): void {
   if (!accepting()) return;
   const worksWhileDead = command.type === 'learn' || command.type === 'helperCast' || command.type.startsWith('test');
   if (myHero().respawnIn > 0 && !worksWhileDead) return;
   if (session) session.command({ ...command, heroId: me });
   else waiting.push({ ...command, heroId: me });
-  if (command.type === 'move' || command.type === 'attackMove') {
+  if (marked && (command.type === 'move' || command.type === 'attackMove')) {
     // Marks where the hero will really go, which differs for a click on a wall.
     const spot = reachable(world, HEROES[myHero().type].radius, command);
     renderer.mark(command.type === 'move' ? 'moveMark' : 'attackMark', spot);
@@ -464,7 +535,7 @@ function advance(now: number): number {
   const passed = Math.max(0, (now - lastFrame) / 1000);
   lastFrame = now;
   const pace = session && !session.isHost ? session.pace : speed;
-  const dt = paused || choosing ? 0 : Math.min(session ? MAX_FRAME_SECONDS_TOGETHER : MAX_FRAME_SECONDS, passed) * pace;
+  const dt = paused || choosing || (touch.turned && !session) ? 0 : Math.min(session ? MAX_FRAME_SECONDS_TOGETHER : MAX_FRAME_SECONDS, passed) * pace;
   unspent += dt;
   while (unspent >= TICK_SECONDS) {
     sendSteering();
@@ -509,6 +580,7 @@ function played(world: World, events: GameEvent[]): void {
 
 function frame(now: number): void {
   const dt = advance(now);
+  touch.update(now);
   sound.setWeather(!paused && !choosing);
   // Nothing shows behind the choice screen.
   if (!choosing) draw(dt);
@@ -547,7 +619,7 @@ function updateText(): void {
   helperBar.update(world, hero, active === 'helper', input.aimedSlot('helper'));
   ui.hint.hidden = performance.now() > hintUntil;
   ui.healthFill.style.transform = `scaleX(${hero.health / health})`;
-  setText(ui.experienceText, `Level ${hero.level}, ${hero.experience} / ${needed}`);
+  setText(ui.experienceText, `Level ${hero.level}, ${Math.floor(hero.experience)} / ${needed}`);
   ui.experienceFill.style.transform = `scaleX(${hero.experience / needed})`;
   attributePanel.update(hero);
   shop.update(world, hero);
@@ -555,13 +627,21 @@ function updateText(): void {
   if (session) team.update(world, me, names);
   itemBar.update(world, hero, shop.open);
   element('shop-button').classList.toggle('near', shopNear(world, hero) !== null);
-  if (performance.now() > hintUntil && hero.respawnIn === 0 && padUnder(world, hero)) {
+  const onPad = hero.respawnIn === 0 && padUnder(world, hero);
+  if (touch.on) {
+    const { classList } = document.body;
+    classList.toggle('shopping', shop.open);
+    element('teleport').hidden = !onPad;
+    element('touch-shop').classList.toggle('near', shopNear(world, hero) !== null);
+    setText(element('touch-sound'), sound.muted ? 'Sound off' : 'Sound on');
+    setText(element('touch-pause'), paused ? 'Play' : 'Pause');
+  } else if (performance.now() > hintUntil && onPad) {
     setText(ui.hint, 'Press Space to teleport');
     ui.hint.hidden = false;
   }
   const back = Math.ceil(hero.respawnIn / TICKS_PER_SECOND);
   const guest = session && !session.isHost ? session : null;
-  const notice = paused ? (guest ? 'Paused by the host' : 'Paused. Press P to carry on.') : guest && guest.silence > 2500 ? 'Waiting for the host' : back > 0 ? `Back in ${back}` : '';
+  const notice = paused ? (guest ? 'Paused by the host' : touch.on ? 'Paused. Tap to carry on.' : 'Paused. Press P to carry on.') : guest && guest.silence > 2500 ? 'Waiting for the host' : back > 0 ? `Back in ${back}` : '';
   setText(ui.notice, notice);
   ui.notice.hidden = notice === '' || world.status !== 'playing';
 }

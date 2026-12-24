@@ -1391,3 +1391,395 @@ main:has(#end:not([hidden])) ~ footer {
 #test.guest .body {
   display: none;
 }
+
+/* --- Playing with fingers --- */
+#touch,
+#corner,
+#teleport,
+#turn,
+#shop-close,
+.fingers {
+  display: none !important;
+}
+.touch {
+  --left: max(8px, env(safe-area-inset-left));
+  --right: max(8px, env(safe-area-inset-right));
+  --foot: max(8px, env(safe-area-inset-bottom));
+  overscroll-behavior: none;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.touch #game {
+  touch-action: none;
+}
+.touch kbd,
+.touch .tip,
+.touch .keys,
+.touch #frame,
+.touch #shop-button,
+.touch #helper .head,
+.touch #sound,
+.touch #test .who,
+.touch header span:nth-of-type(4),
+.touch header span:nth-of-type(6) {
+  display: none !important;
+}
+.touch #touch,
+.touch #corner {
+  display: flex !important;
+}
+.touch #teleport:not([hidden]) {
+  display: block !important;
+}
+.touch #choose .fingers {
+  display: flex !important;
+}
+.touch #shop-close {
+  display: inline-block !important;
+}
+/* Its parts go to different corners of the screen. */
+.touch footer {
+  display: contents;
+}
+.touch header {
+  flex-wrap: wrap;
+  gap: 0 14px;
+  width: max-content;
+  max-width: 330px;
+  padding: 2px 26px 5px;
+  font-size: 14px;
+  pointer-events: none;
+}
+.touch header b {
+  font-size: 15px;
+}
+.touch #next {
+  order: 1;
+  flex-basis: 100%;
+}
+
+/* Under the right thumb. */
+.touch #abilities {
+  position: fixed;
+  right: var(--right);
+  bottom: var(--foot);
+  z-index: 1;
+  display: block;
+  width: 190px;
+  height: 190px;
+  pointer-events: none;
+}
+.touch .ability {
+  position: absolute;
+  width: 60px;
+  pointer-events: auto;
+}
+.touch .ability:nth-child(1) {
+  right: 100px;
+  bottom: 4px;
+}
+.touch .ability:nth-child(2) {
+  right: 80px;
+  bottom: 80px;
+}
+.touch .ability:nth-child(3) {
+  right: 4px;
+  bottom: 104px;
+}
+.touch .ability:nth-child(4) {
+  right: 2px;
+  bottom: 6px;
+  width: 82px;
+}
+.touch .cast {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  touch-action: none;
+}
+.touch .cast .icon {
+  display: block;
+}
+.touch .cast .cost {
+  right: 0;
+  left: 0;
+  bottom: 4px;
+  text-align: center;
+}
+.touch .passive .cast {
+  opacity: 0.75;
+}
+.touch .ranks {
+  position: absolute;
+  right: -10px;
+  bottom: -9px;
+  left: -10px;
+  margin: 0;
+  font-size: 8px;
+}
+.touch .learn {
+  top: -10px;
+  right: auto;
+  left: -12px;
+  width: 34px;
+  height: 34px;
+  font-size: 24px;
+}
+
+.touch .ability:nth-child(4) .learn {
+  top: -20px;
+  left: 12px;
+}
+
+/* Slim bars along the foot, clear of both thumbs. */
+.touch #bars {
+  position: fixed;
+  bottom: var(--foot);
+  left: 50%;
+  z-index: 1;
+  gap: 3px 0;
+  width: min(38vw, 420px);
+  height: auto;
+  padding: 0;
+  translate: -50%;
+  pointer-events: none;
+}
+.touch #bars .bar {
+  height: 18px;
+}
+.touch #bars .bar b {
+  font-size: 12px;
+  line-height: 18px;
+}
+.touch #bars #experience {
+  height: 12px;
+  margin: 0 12px;
+}
+.touch #bars #experience b {
+  font-size: 11px;
+  line-height: 12px;
+}
+
+/* What is needed less often opens from the left. */
+#touch {
+  position: fixed;
+  bottom: var(--foot);
+  left: var(--left);
+  z-index: 1;
+  flex-direction: column;
+  gap: 7px;
+}
+#touch button,
+#corner button,
+#teleport,
+.touch #test button {
+  min-width: 54px;
+  height: 42px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: linear-gradient(#35322dee, #131211ee);
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px #5a5344;
+  color: var(--ink);
+  font: 14px/1 var(--text);
+  touch-action: none;
+}
+#touch button[aria-pressed='true'] {
+  box-shadow: 0 0 0 1px #000, 0 0 0 3px var(--gold);
+}
+#touch .near,
+#teleport {
+  background: linear-gradient(#e8c06a, #a9782a);
+  color: #1d1406;
+}
+#corner {
+  position: fixed;
+  top: 8px;
+  left: var(--left);
+  z-index: 1;
+  gap: 7px;
+}
+#corner button,
+.touch #test button {
+  height: 34px;
+  min-height: 34px;
+}
+#teleport {
+  position: fixed;
+  bottom: calc(var(--foot) + 58px);
+  left: 52%;
+  z-index: 1;
+  padding: 0 18px;
+  font: 600 17px/1 var(--title);
+}
+.touch #helper,
+.touch #items,
+.touch #attributes {
+  position: fixed;
+  bottom: calc(var(--foot) + 52px);
+  left: calc(var(--left) + 66px);
+  z-index: 1;
+  padding: 8px;
+  border-radius: 4px;
+  background: linear-gradient(#2b2824f5, #131210f5);
+  box-shadow: var(--edge);
+}
+.touch:not([data-panel='helper']) #helper,
+.touch:not([data-panel='items']):not(.shopping) #items,
+.touch:not([data-panel='stats']) #attributes {
+  display: none;
+}
+.touch #helper {
+  width: 262px;
+}
+.touch #attributes {
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  width: 270px;
+  height: auto;
+}
+.touch #attributes .attack {
+  display: none;
+}
+.touch #stats {
+  position: static;
+  width: 100%;
+  max-height: calc(100vh - 170px);
+  overflow-y: auto;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 14px;
+}
+
+/* The map is small until it is tapped. */
+.touch #minimap {
+  top: 8px;
+  right: var(--right);
+  bottom: auto;
+  width: 112px;
+}
+.touch #minimap.large {
+  top: 50px;
+  right: calc(var(--right) + 206px);
+  width: min(40vw, 46vh);
+  z-index: 3;
+}
+.touch #test {
+  top: 50px;
+  right: auto;
+  left: var(--left);
+  align-items: flex-start;
+}
+.touch #test .body {
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+}
+.touch #team {
+  top: 50px;
+  left: calc(var(--left) + 96px);
+}
+.touch #team .mate {
+  width: 130px;
+  margin: 0;
+  padding: 3px 7px 5px;
+  font-size: 13px;
+}
+.touch #hint {
+  bottom: calc(var(--foot) + 118px);
+}
+
+/* The shop takes the whole screen, with what the hero carries below it. */
+.touch #shop {
+  inset: 0;
+  z-index: 4;
+  width: auto;
+  padding: 8px var(--right) 100px var(--left);
+  border-radius: 0;
+}
+.touch #shop h2 {
+  position: sticky;
+  top: -8px;
+  z-index: 1;
+  margin: -8px 0 0;
+  padding: 6px 0;
+  background: #101215;
+}
+.touch #shop-close {
+  height: 38px;
+  margin-left: 16px;
+  vertical-align: middle;
+}
+.touch.shopping #items {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  justify-content: center;
+  padding: 36px 0 var(--foot);
+  border-radius: 0;
+}
+.shopping.touch header,
+.shopping.touch #bars,
+.shopping.touch #abilities,
+.shopping.touch #touch,
+.shopping.touch #corner,
+.shopping.touch #teleport {
+  display: none !important;
+}
+
+/* The other screens. */
+.touch .faces {
+  gap: 12px;
+}
+.touch .face strong {
+  font-size: clamp(11px, 1.6vw, 17px);
+}
+.touch #choose {
+  padding: 8px var(--right) 70px var(--left);
+}
+.touch #choose h1 {
+  font-size: 26px;
+}
+.touch #choose .details .play {
+  position: fixed;
+  right: calc(var(--right) + 8px);
+  bottom: calc(var(--foot) + 6px);
+  z-index: 1;
+  box-shadow: 0 2px 14px #000;
+}
+.touch #end {
+  gap: 8px;
+}
+.touch #end h1 {
+  font-size: 32px;
+}
+.touch #end dd {
+  font-size: 20px;
+}
+@media (max-height: 500px) {
+  .touch #start {
+    gap: 12px;
+    padding: 12px 16px;
+  }
+  .touch #start h1 {
+    margin: 0;
+    font-size: 36px;
+  }
+}
+@media (orientation: portrait) {
+  .touch #turn {
+    position: fixed;
+    inset: 0;
+    z-index: 9;
+    display: grid !important;
+    place-content: center;
+    margin: 0;
+    padding: 30px;
+    background: #0b0e12;
+    color: var(--gold);
+    font: 600 26px/1.3 var(--title);
+    text-align: center;
+  }
+}

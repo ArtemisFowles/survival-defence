@@ -6,7 +6,7 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.20.2**, on `main`: 0.20.0 has waves of one kind of monster each and a boss every tenth. 0.19.0 brought co-op for up to four. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, nine kinds of
+- Version **0.21.0**, on `main`: stage 1 of 3 for phones and tablets (see below), waiting for the owner to try it on their phone. 0.20.0 has waves of one kind of monster each and a boss every tenth. 0.19.0 brought co-op for up to four. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, nine kinds of
   monster, two bosses, fifty waves, two shops and a dev menu.
 - The owner is **testing hero by hero and sending balance and design notes**. Each round of notes becomes one version.
 - Notes received so far cover Berserker, Longshot, Nightblade, Wyrmsworn, Tidebreaker's cleave, Tailwind, Heartseeker
@@ -20,7 +20,7 @@ and what went wrong before. Update it when any of that changes.
 1. **50 lives or 100?** Twice as many monsters can now leak, and each still costs one life. Asked five times, not answered. Co-op adds 25 a player.
 2. **Shields.** The owner said shields will not keep up late in the game and wanted to talk about it. As a proposal,
    Guard and Challenge now also absorb a share of full health (`shield.ofHealth`). Not yet approved.
-3. **Frame rate** on the owner's laptop with twice the monsters. It must stay at 20 or more. Never measured on a real graphics card.
+3. **How the game runs on the owner's phone**, and which phone it is. Asked, not answered. And the frame rate on the owner's laptop with twice the monsters. It must stay at 20 or more. Never measured on a real graphics card.
 4. **Is the game hard enough, or too hard?** And do the sounds suit? They were checked by measurement only, never heard.
 5. **Co-op numbers**: how many monsters and lives, equal shares of gold for all, and how much waves overlap (`TOGETHER`). All chosen by us, tested only by a simulated team.
 6. **Does connecting work between real homes?** The public introducer could not be reached from where this was built. It was tested with a local one.
@@ -83,8 +83,14 @@ Wave 20's falls at about 90%, by heroes who are about to lose anyway; with monst
 With several players a boss stays alone and has more health instead (`bossHealth`). Stuns and roots hold it half as long.
 In 0.20.0 heroes with items lose at waves 17 to 27, without at 11 to 21, two together at 17 to 23 and four at 27.
 
-**Phones and tablets** are the next big area, asked for but not started: detected by having no mouse or keyboard, tap to move, abilities as touch buttons that aim
-themselves for the most effect within range. All of it on touch screens only. Further suggestions were sent to the owner, who has not answered yet.
+**Phones and tablets**, in three stages, each tried by the owner on their phone before the next. Played sideways only. All of it on touch screens only:
+the rules, the network and the desktop game are the same, as touch only sends the usual commands.
+1. *Playable*, built in 0.21.0: `touch.ts` (detection by the main pointer being a finger, moving, pinching, buttons that work with another finger on the map),
+   `autoaim.ts` (where an ability goes) and the end of `style.css` (everything under `body.touch`). `?touch` in the address tries it on a computer.
+   Aiming asks the rules who would be hit from each place in range and takes the most, a boss counting as six. Leaps go where the hero is heading, and into the
+   crowd only when it stands still. Blink then goes away from monsters. With nobody in range nothing is spent. The helper's spells go near the hero first.
+2. *Comfortable*, not started: a shop made for phones, descriptions by holding a button (there are none on touch now), the hero choice screen, dragging to aim.
+3. *Polished*, not started: speed, stopping when the player switches apps, keeping the screen awake, a simpler picture to begin with, full screen, co-op between phone and computer.
 
 **Armour, not flat blocking.** The owner first suggested blocking, say, 40 from each attack. That makes a hero immune early and does little
 late, so damage is × 100 / (100 + armour), on attacks only. Spells are meant to get past it, but no monster casts any yet.
@@ -124,12 +130,12 @@ Quality drops by itself to hold 20 frames a second (`pace.ts`).
 - Heroes, monsters, waves, abilities and items are data. An ability does everything it has a field for, so most new
   ones need only data. Passives, buffs and items are all bonuses added up in `heroStats()`.
 - `hero.mana` is fury for a hero with `fury`.
-- Desktop, mouse and keyboard first.
+- Desktop, mouse and keyboard first. Touch must not change it.
 
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 211 tests at 0.20.0
+    npm test                          # 226 tests at 0.21.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"
@@ -151,6 +157,7 @@ For a new version: raise it in `package.json` and `package-lock.json` (two place
   level at wave 14 and at wave 19. Run `tools/crowd.sh` after any change to waves, movement or the map.
 - **Pointing dead centre at a monster picked its neighbour**: the distance squared came out just below zero, and its root was not a number.
 - **Units stuck for ever at a corner** the straight line only just clipped. They now slide past.
+- **A button does nothing while another finger is on the map**: browsers send no click then. `touch.ts` presses it when the finger comes down (`AT_ONCE`).
 - GitHub Pages must have its source set to **GitHub Actions**. Set to a branch, it shows the unbuilt page: bare text and no game.
 - Effect colours have to be dark, as the glow brightens them; thick beams turn white. No `\n` in single-quoted shader strings.
 - Pictures taken from a machine with no graphics card are slow, and say nothing about frame rate.

@@ -146,7 +146,7 @@ function addToFlow(hero: Hero): void {
 }
 
 /** How far from the chosen place the first monster of a chain can be. */
-const CHAIN_REACH = 120;
+export const CHAIN_REACH = 120;
 export const DASH_TICKS = 9;
 const PULL_TICKS = 8;
 
@@ -416,12 +416,12 @@ export function updateZones(world: World, events: GameEvent[]): void {
 }
 
 /** Living monsters whose bodies touch a circle. Walls do not protect them. */
-function monstersWithin(world: World, centre: Point, radius: number): Monster[] {
+export function monstersWithin(world: World, centre: Point, radius: number): Monster[] {
   return world.monsters.filter((m) => alive(m) && distance(m, centre) <= radius + MONSTERS[m.type].radius);
 }
 
 /** Living monsters whose bodies touch a strip between two places. */
-function monstersInLine(world: World, a: Point, b: Point, width: number): Monster[] {
+export function monstersInLine(world: World, a: Point, b: Point, width: number): Monster[] {
   return world.monsters.filter((m) => {
     const nearest = pointAlong(a, b, progressAlong(m, a, b));
     return alive(m) && distance(m, nearest) <= width / 2 + MONSTERS[m.type].radius;
@@ -429,7 +429,7 @@ function monstersInLine(world: World, a: Point, b: Point, width: number): Monste
 }
 
 /** Living monsters whose bodies touch a wedge that opens from one place towards another. */
-function monstersInCone(world: World, from: Point, to: Point, degrees: number): Monster[] {
+export function monstersInCone(world: World, from: Point, to: Point, degrees: number): Monster[] {
   const facing = atan2(to.y - from.y, to.x - from.x);
   const half = (degrees * Math.PI) / 360;
   return world.monsters.filter((m) => {

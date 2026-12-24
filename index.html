@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <title>Survival defence</title>
     <meta name="claude:search" content="A top-down hero defence game prototype. One hero guards the end of a winding path with mouse and keyboard, killing monsters before they reach the goal. A 3D world seen from above and behind the hero, with fifty waves, 50 lives, gold and levels. Pick one of twelve heroes, each with four abilities. Alone or in co-op for up to four players, one of whom hosts. Similar in style to survival maps and tower defence games." />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <link rel="stylesheet" href="/src/client/style.css" />
   </head>
   <body>
@@ -23,7 +23,7 @@
       <canvas id="minimap" aria-label="Map of the whole level"></canvas>
       <div id="helper"></div>
       <aside id="shop" hidden>
-        <h2>Shop <span><i class="coin"></i><b id="shop-gold"></b></span></h2>
+        <h2>Shop <span><i class="coin"></i><b id="shop-gold"></b> <button id="shop-close" class="plain">Close</button></span></h2>
         <div class="tabs" id="shop-tabs"></div>
         <div id="goods"></div>
       </aside>
@@ -51,6 +51,17 @@
         <div id="items"></div>
         <button id="shop-button"><kbd>B</kbd> Shop</button>
       </div>
+      <div id="touch">
+        <button data-opens="stats">Stats</button>
+        <button data-opens="helper">Helper</button>
+        <button data-opens="items">Items</button>
+        <button id="touch-shop">Shop</button>
+      </div>
+      <div id="corner">
+        <button id="touch-pause">Pause</button>
+        <button id="touch-sound">Sound on</button>
+      </div>
+      <button id="teleport" hidden>Teleport</button>
     </footer>
     <section id="start"></section>
     <section id="choose">
@@ -59,7 +70,12 @@
       <h1>Choose your hero</h1>
       <div id="heroes"></div>
       <p id="ready" role="status" hidden></p>
-      <ul>
+      <ul class="fingers">
+        <li>Tap or hold to move, tap a monster to attack it</li>
+        <li>Tap an ability to use it: it aims itself. Leaps go the way you are heading</li>
+        <li>Pinch to see more or less</li>
+      </ul>
+      <ul class="keys">
         <li><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or right-click to move</li>
         <li>Right-click a monster to attack it</li>
         <li><kbd>Q</kbd> <kbd>E</kbd> <kbd>F</kbd> <kbd>R</kbd> abilities, with <kbd>Shift</kbd> to improve them</li>
@@ -73,6 +89,7 @@
         <li><kbd>P</kbd> pause</li>
       </ul>
     </section>
+    <p id="turn">Turn your phone on its side to play</p>
     <script type="module" src="/src/client/main.ts"></script>
   </body>
 </html>

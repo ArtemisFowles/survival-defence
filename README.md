@@ -56,6 +56,22 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 | M | Sound on or off. The volume is in the bar at the top |
 | P | Pause |
 
+### On a phone or tablet
+
+Hold it sideways. The game notices by itself that it is played with fingers (`?touch` after the address tries it on a computer).
+
+| Touch | Action |
+| --- | --- |
+| Tap the ground | Move there |
+| Hold, or draw a finger along | The hero follows it |
+| Tap a monster | Attack it |
+| Tap an ability | Use it. It aims itself at the place in range that hits the most, bosses first. Leaps go the way the hero is heading |
+| Hold Whirlwind | Keep spinning until you let go |
+| + on an ability | Spend a skill point on it |
+| Pinch | See more or less |
+| Stats, Helper, Items, Shop | Open and close these. Teleport appears on a pad |
+| Tap the small map | Make it larger or small again |
+
 ### Attributes
 
 | Attribute | Each point adds |
@@ -163,7 +179,7 @@ walled and units block each other.
   `combat.ts` the fighting, `abilities.ts` the casting, `items.ts` the shop, `helper.ts` the helper and `summons.ts` those it or a hero calls.
 - `tools/`: a simulated player for balance, a check for stuck crowds, and stills. See [`CLAUDE.md`](CLAUDE.md), which also has the design decisions.
 - `src/net/`: playing together. `session.ts` is the host's side and a guest's, `peers.ts` finds the other browsers.
-- `src/client/`: drawing, mouse and keyboard. Reads the world and sends
+- `src/client/`: drawing, mouse, keyboard and touch (`touch.ts`, with `autoaim.ts` choosing where abilities go). Reads the world and sends
   commands; never changes the world directly. `render.ts` draws each frame in 3D
   with [three.js](https://threejs.org). In `scene/`, `people.ts`, `newcomers.ts`, `monsters.ts` and `horde.ts`
   describe every figure as muscles, plates and cloth, `bodies.ts` has the parts they share, `sculpt.ts` turns that into one
@@ -176,4 +192,4 @@ walled and units block each other.
   `QUALITY` in `render.ts` lists the steps taken when a computer can't keep up. The lettering is Cinzel and Alegreya Sans,
   both under the SIL Open Font Licence.
   `sound.ts` makes every sound in code, from tones and filtered noise. `underway.ts` lists what is at work on a hero.
-- `tests/`: tests for the rules, the sounds and that list.
+- `tests/`: tests for the rules, the sounds, that list and the aiming.

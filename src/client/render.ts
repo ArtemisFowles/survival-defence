@@ -94,6 +94,8 @@ const COLOURS = {
 const VIEW = { width: 860, height: 465 };
 /** How many times as far across the player can see with the wheel turned all the way. */
 const WIDEST = 1.3;
+const WIDEST_SMALL = 1.7;
+const USUAL_SMALL = 1.3;
 /** What one notch of the wheel changes that by. */
 const NOTCH = 0.1;
 const LENS = 34;
@@ -394,6 +396,7 @@ export class Renderer {
   /** Times the usual width of the view: now, and where it is heading. */
   private wide = 1;
   private wideGoal = 1;
+  private widest = WIDEST;
   private readonly aim = {
     reach: new Mesh(DASHES, see(COLOURS.aim, 0.95)),
     edge: new Mesh(THIN_RING, see(COLOURS.aim, 1)),
@@ -465,15 +468,15 @@ export class Renderer {
     return hit ? { x: hit.x, y: hit.z } : { x: 0, y: 0 };
   }
 
-  /** The monster under the mouse, being generous about near misses. Its whole body counts. */
-  monsterAt(world: World, mouse: Mouse, alpha: number): number | null {
+  /** The monster under the mouse, being generous about near misses, by `slack`. Its whole body counts. */
+  monsterAt(world: World, mouse: Mouse, alpha: number, slack = 8): number | null {
     const ray = this.rayAt(mouse);
     let best: number | null = null;
     let least = 1;
     for (const m of world.monsters) {
       const { radius } = MONSTERS[m.type];
       const height = this.figures.get(m.id)?.puppet.height ?? 0;
-      const miss = missBy(ray, this.drawnAt(m, alpha), height) / (radius + 8);
+      const miss = missBy(ray, this.drawnAt(m, alpha), height) / (radius + slack);
       if (miss < least) {
         best = m.id;
         least = miss;
@@ -928,7 +931,13 @@ export class Renderer {
   }
 
   zoomBy(notches: number): void {
-    this.wideGoal = Math.min(WIDEST, Math.max(1, this.wideGoal + notches * NOTCH));
+    this.wideGoal = Math.min(this.widest, Math.max(1, this.wideGoal + notches * NOTCH));
+  }
+
+  /** A phone shows less of the map, so its player may see further, and begins that way. */
+  setSmall(on: boolean): void {
+    this.widest = on ? WIDEST_SMALL : WIDEST;
+    this.wideGoal = on ? USUAL_SMALL : 1;
   }
 
   /** Screen pixels to one map pixel, at the hero's distance. */

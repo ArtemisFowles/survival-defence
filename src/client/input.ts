@@ -12,6 +12,10 @@ const STEER_KEYS: Record<string, [dx: number, dy: number]> = {
 
 export interface InputHooks {
   heroId: number;
+  /** Fingers are in charge, and dealt with elsewhere. */
+  touching(): boolean;
+  /** The ability button a finger is holding down. */
+  touchedSlot(): number | null;
   /** Turns a mouse position into a map position. */
   toMap(mouse: { clientX: number; clientY: number }): Point;
   /** The monster under the mouse, as currently drawn. */
@@ -56,9 +60,9 @@ export class Input {
     private readonly hooks: InputHooks,
   ) {
     window.addEventListener('contextmenu', (e) => e.preventDefault());
-    canvas.addEventListener('pointermove', (e) => (this.mouse = { clientX: e.clientX, clientY: e.clientY }));
+    canvas.addEventListener('pointermove', (e) => (this.mouse = hooks.touching() ? null : { clientX: e.clientX, clientY: e.clientY }));
     canvas.addEventListener('pointerleave', () => (this.mouse = null));
-    canvas.addEventListener('pointerdown', (e) => this.onMouse(e));
+    canvas.addEventListener('pointerdown', (e) => !hooks.touching() && this.onMouse(e));
     canvas.addEventListener(
       'wheel',
       (e) => {
@@ -96,9 +100,9 @@ export class Input {
     return { dx, dy };
   }
 
-  /** Whether the key of an ability is down at the moment. */
+  /** Whether the key or touch button of an ability is down at the moment. */
   isHeld(slot: number): boolean {
-    return this.held.has(ABILITY_KEYS[slot]!.toLowerCase());
+    return this.held.has(ABILITY_KEYS[slot]!.toLowerCase()) || this.hooks.touchedSlot() === slot;
   }
 
   /** The slot being aimed for one of the two, if any. */

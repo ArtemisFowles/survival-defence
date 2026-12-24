@@ -238,6 +238,9 @@ export class SoundPlayer {
     const wake = () => this.wake();
     window.addEventListener('pointerdown', wake, true);
     window.addEventListener('keydown', wake, true);
+    // Phones only allow it once the finger is lifted.
+    window.addEventListener('pointerup', wake, true);
+    window.addEventListener('touchend', wake, true);
   }
 
   set({ volume = this.volume, muted = this.muted }: { volume?: number; muted?: boolean }): void {
