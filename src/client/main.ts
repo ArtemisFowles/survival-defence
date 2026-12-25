@@ -647,7 +647,7 @@ function played(world: World, events: GameEvent[]): void {
 function frame(now: number): void {
   const dt = advance(now);
   touch.update(now);
-  sound.setWeather(!paused && !choosing);
+  sound.setWeather(!paused && !choosing && renderer.raining);
   // Nothing shows behind the choice screen.
   if (!choosing) draw(dt);
   requestAnimationFrame(frame);

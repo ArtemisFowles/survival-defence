@@ -1930,6 +1930,12 @@ export class Renderer {
   /** What the players are called, by hero. */
   names: ReadonlyMap<number, string> = new Map();
 
+  /** Whether rain is drawn, which it is not in the simplest pictures. */
+  get raining(): boolean {
+    return this.rain.lines.visible;
+  }
+
+
   private drawOverlay(world: World, alpha: number, dt: number, targetId?: number): void {
     const bar = (u: Unit, halfWidth: number, fraction: number, look: keyof typeof BARS, hunting = false) => {
       const height = this.figures.get(u.id)?.puppet.height ?? 60;

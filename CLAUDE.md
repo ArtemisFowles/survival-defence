@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.31.1**, on `main`: stronger Tangling roots from rank 4.
+- Version **0.31.2**, on `main`: no more hiss of rain, and a sound for each weapon.
+  0.31.1 was: stronger Tangling roots from rank 4.
   0.31.0 was: treants that taunt, hunt spiders and can be sent elsewhere, Regrowth by share of health, 10 seconds to give an item back, and a question before the page is left. Waiting for the owner to try it with 0.30.0 and 0.29.
   0.30.0 was: one or two bots beside a single player.
   0.29.1 was: treants that take after their hero, and cheaper mana potions, to match the healing ones.
@@ -34,7 +35,7 @@ and what went wrong before. Update it when any of that changes.
 2. **Shields.** The owner said shields will not keep up late in the game and wanted to talk about it. As a proposal,
    Guard and Challenge now also absorb a share of full health (`shield.ofHealth`). Not yet approved.
 3. **How the game runs on the owner's phone**, and which phone it is. Asked, not answered. And the frame rate on the owner's laptop with twice the monsters. The aim is now 40 or more. Never measured on a real graphics card.
-4. **Is the game hard enough, or too hard?** And do the sounds suit? They were checked by measurement only, never heard.
+4. **Is the game hard enough, or too hard?** And do the weapon sounds of 0.31.2 suit? They were checked by measurement only, never heard.
 5. **Co-op numbers**: how many monsters and lives, equal shares of gold for all, and how much waves overlap (`TOGETHER`). All chosen by us, tested only by a simulated team.
 6. **Does connecting work between real homes?** The public introducer could not be reached from where this was built. It was tested with a local one.
 7. **Bosses**: is 25 lives for a boss that gets through, and the whole game for the last, right? And do they fall about halfway for a real player?
@@ -259,7 +260,9 @@ Steps 0 to 4 on a computer are the moonlit look, 5 and 6 the cartoon as a last r
   Effects' materials are left undisposed on purpose, as disposing of the last one throws its shader away.
 - Scenery needs a `toon` shape (`place.ts`) if the ordinary one is heavy, or `null` to leave it out of the cartoon.
 
-**Sound** is made in code (`sound.ts`): effects, rain and wind, and no music. Each is a list of layers. Keep new ones about as loud as their kin.
+**Sound** is made in code (`sound.ts`): effects and no music. Each is a list of layers. Keep new ones about as loud as their kin.
+The owner heard the steady rain and wind as a hiss, so since 0.31.2 **nothing may sound all the time**: rain is three to seven soft drops every 5 to 12 seconds, only where rain is drawn.
+Each hero has a weapon (`WEAPONS`) with a sound for the swing or shot and one for the landing. Bright noise is what makes a sound hiss: use low, narrow noise and tones.
 
 **Later, not now:** ramps and tunnels, an intellect hero who turns intellect into physical damage.
 
@@ -278,7 +281,7 @@ Steps 0 to 4 on a computer are the moonlit look, 5 and 6 the cartoon as a last r
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 284 tests at 0.31.1
+    npm test                          # 285 tests at 0.31.2
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"

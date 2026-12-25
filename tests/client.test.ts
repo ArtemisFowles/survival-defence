@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ABILITIES, type Ability, type AbilityId } from '../src/data/abilities';
 import { HEROES, type HeroTypeId } from '../src/data/units';
-import { ALL_SOUNDS, layersOf } from '../src/client/sound';
+import { ALL_SOUNDS, layersOf, raindrops } from '../src/client/sound';
 import { troubles, underWay } from '../src/client/underway';
 import { step } from '../src/rules/step';
 import { createWorld } from '../src/rules/world';
@@ -78,6 +78,14 @@ describe('sounds', () => {
   it('there is one for every ability that is cast', () => {
     for (const id of Object.keys(ABILITIES) as AbilityId[]) {
       expect([id, layersOf(id).length > 0]).toEqual([id, !(ABILITIES[id] as Ability).passive]);
+    }
+  });
+
+  it('rain is a few short drops, never noise', () => {
+    for (let i = 0; i < 50; i++) {
+      const drops = raindrops();
+      expect(drops.length).toBeLessThan(8);
+      expect(drops.every((d) => d.wave !== 'noise' && d.lasts < 0.1 && d.loud < 0.06)).toBe(true);
     }
   });
 

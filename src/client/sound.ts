@@ -1,6 +1,6 @@
 import type { AbilityId } from '../data/abilities';
 import { ITEMS } from '../data/items';
-import { HEROES, type HeroTypeId } from '../data/units';
+import type { HeroTypeId } from '../data/units';
 import type { Point } from '../data/level';
 import type { GameEvent, World } from '../rules/world';
 import { formOf } from '../rules/stats';
@@ -39,7 +39,13 @@ const horn = (pitch: number, lasts: number, loud: number, after = 0): Layer[] =>
 const crackle = (pitch: number, bursts: number, loud: number, after = 0): Layer[] =>
   Array.from({ length: bursts }, (_, i) => hiss(pitch * (1 + ((i * 7) % 5) * 0.22), pitch * 0.5, 0.05, loud * (1 - (i / bursts) * 0.6), { after: after + i * 0.034, narrow: 2.5 }));
 
-const whoosh = (loud: number, lasts = 0.24): Layer => hiss(420, 1900, lasts, loud, { rise: lasts * 0.35 });
+/** Something heavy or sharp through the air. Low and narrow, or it is only a hiss. */
+const whoosh = (loud: number, lasts = 0.24): Layer => hiss(260, 1050, lasts, loud, { rise: lasts * 0.4, narrow: 2 });
+/** A string let go, or wood that is struck: a tone that drops at once and dies away. */
+const twang = (pitch: number, lasts: number, loud: number, after = 0): Layer[] => [
+  { wave: 'triangle', from: pitch * 1.25, to: pitch, lasts, loud, after },
+  { wave: 'sine', from: pitch * 2.02, to: pitch * 1.96, lasts: lasts * 0.6, loud: loud * 0.4, after },
+];
 const SLAM: Sound = [thud(120, 0.5, 0.9), rumble(700, 90, 0.55, 0.6), hiss(2400, 500, 0.12, 0.2)];
 const FREEZE: Sound = [ring(2100, 0.5, 0.12), ring(3170, 0.4, 0.09, 0.04), ring(2660, 0.6, 0.08, 0.09), hiss(5200, 2400, 0.35, 0.22)];
 const FIRE: Sound = [rumble(300, 1500, 0.6, 0.6, { rise: 0.12 }), hiss(900, 350, 0.7, 0.3, { rise: 0.1 }), thud(90, 0.4, 0.5)];
@@ -106,10 +112,25 @@ const JET_EVERY = 10;
 
 const SOUNDS = {
   // Fighting.
-  blade: [whoosh(0.22, 0.16)],
-  bow: [hiss(2600, 800, 0.1, 0.24), { wave: 'triangle', from: 210, to: 130, lasts: 0.09, loud: 0.28 }],
-  wand: [{ wave: 'sine', from: 760, to: 380, lasts: 0.14, loud: 0.16 }, hiss(2200, 1200, 0.1, 0.08)],
-  hit: [thud(170, 0.11, 0.36), hiss(1300, 450, 0.07, 0.22)],
+  // Each weapon through the air, or a shot let go.
+  sword: [whoosh(0.34, 0.15), ring(2350, 0.12, 0.025, 0.05)],
+  axe: [hiss(150, 560, 0.24, 0.42, { rise: 0.1, narrow: 1.8 }), thud(95, 0.14, 0.2, 0.06)],
+  haul: [hiss(110, 420, 0.28, 0.45, { rise: 0.12, narrow: 1.8 }), ...clang(240, 0.14, 0.05, 0.05)],
+  dagger: [hiss(700, 2100, 0.07, 0.26, { rise: 0.025, narrow: 2.2 }), ring(3100, 0.07, 0.02, 0.02)],
+  spear: [hiss(380, 1500, 0.11, 0.32, { rise: 0.05, narrow: 2.2 }), ...twang(185, 0.07, 0.08)],
+  bow: [...twang(196, 0.13, 0.3), hiss(1100, 480, 0.09, 0.14, { after: 0.015, narrow: 2 })],
+  greatbow: [...twang(131, 0.17, 0.34), thud(100, 0.1, 0.22), hiss(900, 380, 0.11, 0.14, { after: 0.015, narrow: 2 })],
+  spark: [...crackle(1500, 3, 0.15), { wave: 'square', from: 520, to: 170, lasts: 0.09, loud: 0.07, soft: 1500 }],
+  thorn: [...twang(247, 0.09, 0.2), hiss(650, 320, 0.08, 0.16, { narrow: 2 })],
+  shard: [ring(1568, 0.16, 0.1), ring(2349, 0.12, 0.06, 0.02), { wave: 'sine', from: 880, to: 520, lasts: 0.1, loud: 0.15 }],
+  wisp: [{ wave: 'sine', from: 420, to: 210, lasts: 0.2, loud: 0.2, rise: 0.03 }, { wave: 'sine', from: 446, to: 220, lasts: 0.2, loud: 0.12, rise: 0.03 }],
+  ember: [rumble(420, 1100, 0.2, 0.34, { rise: 0.05 }), thud(120, 0.12, 0.25)],
+  // And what each does when it lands.
+  hit: [thud(170, 0.11, 0.36), hiss(900, 380, 0.06, 0.16, { narrow: 1.5 })],
+  cut: [thud(190, 0.09, 0.32), hiss(1500, 600, 0.05, 0.2, { narrow: 1.8 }), ...clang(1250, 0.07, 0.03)],
+  crush: [thud(115, 0.19, 0.5), hiss(700, 280, 0.09, 0.2, { narrow: 1.5 }), rumble(620, 150, 0.12, 0.36), ...twang(150, 0.05, 0.14)],
+  stuck: [...twang(290, 0.05, 0.2), thud(210, 0.07, 0.3)],
+  burst: [{ wave: 'sine', from: 540, to: 170, lasts: 0.13, loud: 0.2 }, thud(150, 0.1, 0.24), rumble(900, 300, 0.07, 0.12)],
   critical: [...clang(980, 0.24, 0.14), thud(150, 0.2, 0.6), hiss(3000, 900, 0.1, 0.3)],
   kill: [thud(120, 0.2, 0.4), rumble(600, 150, 0.2, 0.3)],
   heroHurt: [thud(105, 0.18, 0.55), rumble(480, 160, 0.12, 0.3)],
@@ -147,7 +168,7 @@ export function layersOf(id: SoundId): Sound {
 export const ALL_SOUNDS = [...Object.keys(SOUNDS), ...Object.keys(ABILITY_SOUNDS)] as SoundId[];
 
 /** The least time between two of the same, in seconds, so that a crowd does not turn into a roar. */
-const APART: Partial<Record<SoundId, number>> = { hit: 0.06, kill: 0.07, heroHurt: 0.12, blade: 0.08, bow: 0.06, wand: 0.08, cleave: 0.1, zap: 0.15, critical: 0.08, leak: 0.5, evaded: 0.15, coins: 0.08, refused: 0.15 };
+const APART: Partial<Record<SoundId, number>> = { hit: 0.06, cut: 0.06, crush: 0.08, stuck: 0.06, burst: 0.07, kill: 0.07, heroHurt: 0.12, cleave: 0.1, zap: 0.15, critical: 0.08, leak: 0.5, evaded: 0.15, coins: 0.08, refused: 0.15 };
 const USUAL_APART = 0.05;
 /** Sounds under way at once. Past this, only those that matter are started. */
 const MOST_AT_ONCE = 22;
@@ -227,10 +248,13 @@ export function playLayers(audio: BaseAudioContext, out: AudioNode, layers: Soun
 export class SoundPlayer {
   private audio: AudioContext | null = null;
   private out: GainNode | null = null;
-  private weather: GainNode | null = null;
+  /** When the next raindrops fall. */
+  private dropsAt = 0;
   private readonly last = new Map<SoundId, number>();
   /** When each sound under way will end. */
   private ends: number[] = [];
+  /** Monsters a hero has struck or shot at, and what it will sound like when that lands. */
+  private readonly meant = new Map<number, { sound: SoundId; until: number }>();
   volume = 0.6;
   muted = false;
 
@@ -261,9 +285,12 @@ export class SoundPlayer {
     }
   }
 
-  /** Rain and wind fall silent while the game is stopped. */
-  setWeather(on: boolean): void {
-    if (this.audio && this.weather) this.weather.gain.setTargetAtTime(on ? 1 : 0, this.audio.currentTime, 0.4);
+  /** Now and then a few drops of rain, while it rains. To be called often. */
+  setWeather(raining: boolean): void {
+    const { audio, out } = this;
+    if (!raining || !audio || !out || this.muted || audio.state !== 'running' || audio.currentTime < this.dropsAt) return;
+    this.dropsAt = audio.currentTime + between(PATTER.least, PATTER.most);
+    playLayers(audio, out, raindrops(), audio.currentTime);
   }
 
   play(id: SoundId, { pan = 0, near = 1 }: { pan?: number; near?: number } = {}): void {
@@ -277,11 +304,12 @@ export class SoundPlayer {
     if (this.ends.length >= MOST_AT_ONCE && !ALWAYS.has(id)) return;
     this.last.set(id, now);
     const level = audio.createGain();
-    level.gain.value = near;
+    // No two blows are quite alike.
+    level.gain.value = ALWAYS.has(id) ? near : near * between(0.8, 1);
     const side = audio.createStereoPanner();
     side.pan.value = Math.max(-0.8, Math.min(0.8, pan));
     level.connect(side).connect(out);
-    const shift = ALWAYS.has(id) ? 1 : 0.94 + Math.random() * 0.12;
+    const shift = ALWAYS.has(id) ? 1 : between(0.92, 1.08);
     this.ends.push(now + playLayers(audio, level, layers, now, shift));
   }
 
@@ -289,6 +317,7 @@ export class SoundPlayer {
   hear(world: World, events: readonly GameEvent[], heroId: number): void {
     if (!this.audio) return;
     const blowing = world.tick % JET_EVERY === 0 ? world.heroes.filter((h) => h.holding?.beam) : [];
+    if (world.tick % 300 === 0) for (const [id, { until }] of this.meant) if (until < world.tick) this.meant.delete(id);
     if (events.length === 0 && blowing.length === 0) return;
     const ear = world.heroes.find((h) => h.id === heroId)!;
     const at = (id: SoundId, p: Point = ear) => {
@@ -301,13 +330,18 @@ export class SoundPlayer {
       switch (e.type) {
         case 'attack': {
           const hero = world.heroes.find((h) => h.id === e.attackerId);
-          if (hero) at(formOf(hero.buffs) ? 'wand' : weaponOf(hero.type), hero);
+          if (!hero) break;
+          const weapon = formOf(hero.buffs) ? DRAGON : WEAPONS[hero.type];
+          at(weapon.swing, hero);
+          this.meant.set(e.targetId, { sound: weapon.lands, until: world.tick + LANDS_WITHIN });
           break;
         }
         case 'hurt': {
           // One that died of it is gone by now, and is heard dying instead.
           const struck = unit(e.targetId);
-          if (e.damage > 0 && struck) at(e.targetId === heroId ? 'heroHurt' : 'hit', struck);
+          const meant = this.meant.get(e.targetId);
+          this.meant.delete(e.targetId);
+          if (e.damage > 0 && struck) at(e.targetId === heroId ? 'heroHurt' : meant && meant.until >= world.tick ? meant.sound : 'hit', struck);
           break;
         }
         case 'critical':
@@ -381,7 +415,6 @@ export class SoundPlayer {
       limit.ratio.value = 8;
       this.out.connect(limit).connect(this.audio.destination);
       this.level();
-      this.weather = startWeather(this.audio, this.out);
     }
     if (this.audio.state === 'suspended') void this.audio.resume();
   }
@@ -392,43 +425,41 @@ export class SoundPlayer {
   }
 }
 
-/** What a hero's ordinary attack sounds like. */
-function weaponOf(type: HeroTypeId): SoundId {
-  const { arrowSpeed, primary } = HEROES[type] as { arrowSpeed?: number; primary: string };
-  if (!arrowSpeed) return 'blade';
-  return primary === 'intellect' ? 'wand' : 'bow';
+interface Weapon {
+  swing: SoundId;
+  lands: SoundId;
 }
+/** What each hero's ordinary attack sounds like. */
+const WEAPONS: Record<HeroTypeId, Weapon> = {
+  bulwark: { swing: 'sword', lands: 'cut' },
+  longshot: { swing: 'bow', lands: 'stuck' },
+  berserker: { swing: 'axe', lands: 'crush' },
+  nightblade: { swing: 'dagger', lands: 'cut' },
+  stormcaller: { swing: 'spark', lands: 'burst' },
+  wildkeeper: { swing: 'thorn', lands: 'stuck' },
+  wyrmsworn: { swing: 'sword', lands: 'cut' },
+  tidebreaker: { swing: 'haul', lands: 'crush' },
+  duskhunter: { swing: 'greatbow', lands: 'stuck' },
+  windlancer: { swing: 'spear', lands: 'cut' },
+  frostweaver: { swing: 'shard', lands: 'burst' },
+  soulbinder: { swing: 'wisp', lands: 'burst' },
+};
+const DRAGON: Weapon = { swing: 'ember', lands: 'burst' };
+/** Ticks a shot may take to land and still be known by its sound. */
+const LANDS_WITHIN = 45;
 
-/** Steady rain, with a slow wind under it. Silent until turned up. */
-export function startWeather(audio: BaseAudioContext, out: AudioNode): GainNode {
-  const all = audio.createGain();
-  all.gain.value = 0;
-  all.connect(out);
-  const part = (type: BiquadFilterType, pitch: number, narrow: number, loud: number, pace: number) => {
-    const noise = audio.createBufferSource();
-    noise.buffer = noiseFor(audio);
-    noise.loop = true;
-    noise.playbackRate.value = pace;
-    const filter = audio.createBiquadFilter();
-    filter.type = type;
-    filter.frequency.value = pitch;
-    filter.Q.value = narrow;
-    const level = audio.createGain();
-    level.gain.value = loud;
-    noise.connect(filter).connect(level).connect(all);
-    noise.start();
-    return { filter, level };
-  };
-  part('highpass', 2800, 0.4, 0.016, 1);
-  part('bandpass', 900, 0.5, 0.025, 0.83);
-  const wind = part('bandpass', 260, 2.4, 0.07, 0.61);
-  const gust = audio.createOscillator();
-  gust.frequency.value = 0.07;
-  const sway = audio.createGain();
-  sway.gain.value = 90;
-  gust.connect(sway).connect(wind.filter.frequency);
-  gust.start();
-  return all;
+/** Seconds between two flurries of raindrops, and how many drops there are in each. */
+const PATTER = { least: 5, most: 12, drops: [3, 7] } as const;
+const between = (least: number, most: number) => least + Math.random() * (most - least);
+
+/** A few drops of rain, each on its own, with silence between them. Never a steady noise: the owner found that a hiss. */
+export function raindrops(): Sound {
+  let after = 0;
+  return Array.from({ length: Math.round(between(...PATTER.drops)) }, (): Layer => {
+    after += between(0.06, 0.38);
+    const pitch = between(700, 1700);
+    return { wave: 'sine', from: pitch, to: pitch * 0.6, lasts: between(0.03, 0.06), loud: between(0.02, 0.055), after };
+  });
 }
 
 /** Hears what the player bought, sold, drank or learned, by comparing what the hero has. */
