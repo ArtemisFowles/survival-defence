@@ -123,7 +123,8 @@ describe('the lobby', () => {
 });
 
 describe('a game together', () => {
-  it('is the same on every side, whatever everyone does', () => {
+  // Plays three whole games side by side, which takes longer than the usual limit on the machine that releases.
+  it('is the same on every side, whatever everyone does', { timeout: 20_000 }, () => {
     const { host, guests, pass, begin, network } = table(['Ann', 'Bo', 'Cy']);
     begin(['berserker', 'longshot', 'stormcaller']);
     expect(guests[0]!.screen.names.get(1)).toBe('Ann');

@@ -308,6 +308,7 @@ For a new version: raise it in `package.json` and `package-lock.json` (two place
 - **Pointing dead centre at a monster picked its neighbour**: the distance squared came out just below zero, and its root was not a number.
 - **Units stuck for ever at a corner** the straight line only just clipped. They now slide past.
 - **A button does nothing while another finger is on the map**: browsers send no click then. `touch.ts` presses it when the finger comes down (`AT_ONCE`).
+- **A release failed on a test that ran out of time**, as GitHub's machine is two to three times slower than the one used here. Tests that play whole games have a limit of 20 seconds. Look at the run after every push.
 - **A test that waits for something with `while` hung the whole run**. Give it a limit.
 - GitHub Pages must have its source set to **GitHub Actions**. Set to a branch, it shows the unbuilt page: bare text and no game.
 - Effect colours have to be dark, as the glow brightens them; thick beams turn white. No `\n` in single-quoted shader strings.

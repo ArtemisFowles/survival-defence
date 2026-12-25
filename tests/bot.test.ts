@@ -27,7 +27,7 @@ describe('a bot', () => {
     expect(new Set(list.map(stockOf))).toEqual(new Set(['basic', 'middle', 'grand']));
   });
 
-  it('learns, fights, uses abilities and earns gold by itself', () => {
+  it('learns, fights, uses abilities and earns gold by itself', { timeout: 20_000 }, () => {
     const { world, hero, bot } = game('stormcaller');
     let casts = 0;
     for (let t = 0; t < toTicks(150); t++) casts += step(world, bot.think(world)).filter((e) => e.type === 'cast' && e.heroId === 2).length;
