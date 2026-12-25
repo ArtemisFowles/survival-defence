@@ -8,7 +8,7 @@ import { distance, pointAlong } from './geometry';
 import { activeOnHit, itemOf, leaveSpoils } from './items';
 import { walkTowards } from './movement';
 import { nextRandom } from './random';
-import { guardStats, heroStats, monsterStats } from './stats';
+import { guardStats, heroStats, monsterStats, shootsMoving } from './stats';
 import { chainFrom } from './targets';
 import { clearLine } from './terrain';
 import {
@@ -70,6 +70,16 @@ export function heroFights(world: World, hero: Hero, target: Monster, events: Ga
   } else {
     landHit(world, hero, target, damage, events);
   }
+}
+
+/** Shoots at something in reach without stopping, for a hero that can. Goes on with the one it shot last. */
+export function shootInPassing(world: World, hero: Hero, events: GameEvent[]): void {
+  if (hero.cooldown > 0 || !shootsMoving(hero)) return;
+  const stats = heroStats(hero);
+  if (!stats.arrowSpeed) return;
+  const handy = world.monsters.filter((m) => m.health > 0 && inReach(world, hero, stats, m, monsterStats(m)));
+  const target = handy.find((m) => m.id === hero.streak.targetId) ?? handy.sort((a, b) => distance(a, hero) - distance(b, hero))[0];
+  if (target) heroFights(world, hero, target, events);
 }
 
 /** The other monsters a hero could attack from where it stands, nearest first. */
@@ -251,6 +261,8 @@ export function hurtMonster(
   const { allDamage, allLeech, health } = heroStats(hero);
   if (own) damage = Math.round(damage * (1 + allDamage));
   if (monster.vulnerableFor > 0) damage = Math.round(damage * monster.vulnerableTo);
+  // Only what it had left counts, not what a last blow did beyond that.
+  hero.dealt += Math.min(monster.health, damage);
   monster.health = Math.max(0, monster.health - damage);
   if (own && hero.respawnIn === 0) hero.health = Math.min(health, hero.health + damage * allLeech);
   events.push({ type: 'hurt', targetId: monster.id, damage });

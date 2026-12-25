@@ -4,6 +4,7 @@ import { LONGEST_NAME, type Player } from '../net/messages';
 import { isCode, tidyCode } from '../net/peers';
 import { heroStats } from '../rules/stats';
 import { TICKS_PER_SECOND, type World } from '../rules/world';
+import { HERO_COLOURS } from './herocolours';
 import { itemIcon } from './icons';
 import { make, setText } from './panel';
 
@@ -177,6 +178,7 @@ export class TeamPanel {
   private readonly list: HTMLElement;
   private readonly leave: HTMLButtonElement;
   private readonly help: HTMLButtonElement;
+  private readonly helpText: HTMLElement;
   private shown = '';
   private rows: { id: number; row: HTMLElement; what: HTMLElement; fill: HTMLElement; carried: HTMLElement; shown: string }[] = [];
 
@@ -184,8 +186,8 @@ export class TeamPanel {
     this.list = make('div', '', root);
     this.help = make('button', 'help', root);
     make('kbd', '', this.help, 'G');
-    make('span', '', this.help, 'Send bots');
-    this.help.title = 'Then click the ground: your bots guard that place until you send them elsewhere. Press G again to pick just one of them. Without orders, or sent back there, they hold the junction at the top of the map';
+    make('span', '', this.help, '');
+    this.helpText = this.help.lastElementChild as HTMLElement;
     this.help.addEventListener('click', () => {
       this.help.blur();
       onPing();
@@ -214,12 +216,15 @@ export class TeamPanel {
     this.shown = '';
   }
 
-  /** `bots` holds those guarding a place and those about to be sent to one, or is left out in a game with others. */
-  update(world: World, me: number, names: ReadonlyMap<number, string>, bots?: { guarding: ReadonlySet<number>; pinging: readonly number[] }): void {
+  /** `pinging` holds the bots about to be sent somewhere, and is null when no place is being chosen. `guarding` is left out in a game with others. */
+  update(world: World, me: number, names: ReadonlyMap<number, string>, pinging: readonly number[] | null, guarding?: ReadonlySet<number>): void {
     this.root.hidden = false;
-    this.leave.hidden = bots !== undefined;
-    this.help.hidden = bots === undefined;
-    this.help.classList.toggle('coming', !!bots?.pinging.length);
+    this.leave.hidden = guarding !== undefined;
+    setText(this.helpText, guarding ? 'Send bots' : 'Ping');
+    this.help.title = guarding
+      ? 'Then click the ground: your bots guard that place until you send them elsewhere. Press G again to pick just one of them. Without orders, or sent back there, they hold the junction at the top of the map'
+      : 'Then click the ground or the small map to point out a place to the others';
+    this.help.classList.toggle('coming', pinging !== null);
     const others = world.heroes.filter((h) => h.id !== me);
     const now = others.map((h) => `${h.id}${names.get(h.id)}`).join();
     if (this.shown !== now || others.length === 0) {
@@ -227,10 +232,11 @@ export class TeamPanel {
       this.list.replaceChildren();
       this.rows = others.map(({ id }) => {
         const row = make('div', 'mate', this.list);
-        make('b', '', row, names.get(id) ?? '');
+        const type = world.heroes.find((h) => h.id === id)!.type;
+        make('b', '', row, names.get(id) ?? '').style.color = HERO_COLOURS[type];
         const send = make('button', 'send', row, 'Send');
         // With one bot the button below does the same.
-        send.hidden = bots === undefined || others.length < 2;
+        send.hidden = guarding === undefined || others.length < 2;
         send.title = 'Then click the place it is to guard';
         send.addEventListener('click', () => {
           send.blur();
@@ -244,11 +250,11 @@ export class TeamPanel {
     }
     for (const row of this.rows) {
       const { id, what, fill, carried } = row;
-      row.row.classList.toggle('picked', !!bots?.pinging.includes(id));
+      row.row.classList.toggle('picked', !!pinging?.includes(id));
       const hero = world.heroes.find((h) => h.id === id);
       if (!hero) continue;
       const back = Math.ceil(hero.respawnIn / TICKS_PER_SECOND);
-      setText(what, `${HEROES[hero.type].name}, level ${hero.level}${back > 0 ? `, back in ${back}` : bots?.guarding.has(id) ? ', on guard' : ''}`);
+      setText(what, `${HEROES[hero.type].name}, level ${hero.level}${back > 0 ? `, back in ${back}` : guarding?.has(id) ? ', on guard' : ''}`);
       fill.style.transform = `scaleX(${back > 0 ? 0 : hero.health / heroStats(hero).health})`;
       const items = hero.items.map((held) => held?.id ?? '').join();
       if (row.shown === items) continue;

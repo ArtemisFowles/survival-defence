@@ -3,7 +3,7 @@ import { ATTRIBUTE_IDS, ATTRIBUTES, PER_POINT, PER_PRIMARY_POINT, type Attribute
 import { MOST_COOLDOWN_REDUCTION } from '../data/items';
 import { SUMMONS } from '../data/summons';
 import { HEROES, type HeroTypeId } from '../data/units';
-import { abilityIn, canSend, whyNotCast, whyNotLearn } from '../rules/abilities';
+import { cooldownOf, abilityIn, canSend, whyNotCast, whyNotLearn } from '../rules/abilities';
 import { guardStats, heroStats, type HeroStats } from '../rules/stats';
 import { giftOf } from '../rules/summons';
 import { TICKS_PER_SECOND, type Hero, type World } from '../rules/world';
@@ -105,7 +105,7 @@ function facts(ability: Ability, power: number, sooner = 0, fuel = 'Mana', rank?
   }
   const start = ability.hold ? ' to start' : '';
   if (ability.cooldownSeconds === 0) lines.push(`${fuel} ${ability.mana}${start}. No wait between uses`);
-  else lines.push(`${ability.mana > 0 ? `${fuel} ${ability.mana}${start}, cooldown` : 'Cooldown'} ${+(ability.cooldownSeconds * (1 - sooner)).toFixed(1)} seconds`);
+  else lines.push(`${ability.mana > 0 ? `${fuel} ${ability.mana}${start}, cooldown` : 'Cooldown'} ${+cooldownOf(ability, Math.max(0, (rank ?? 1) - 1), sooner).toFixed(1)} seconds`);
   return lines;
 }
 
@@ -236,7 +236,7 @@ export class AbilityBar {
       setText(ui.ranks, '◆'.repeat(rank) + '◇'.repeat(total - rank));
       const seconds = state.cooldown / TICKS_PER_SECOND;
       setText(ui.count, seconds > 0 ? String(Math.ceil(seconds)) : '');
-      const whole = ability.cooldownSeconds * (1 - cooldownReduction);
+      const whole = cooldownOf(ability, Math.max(0, rank - 1), cooldownReduction);
       ui.wait.style.transform = `scaleY(${whole > 0 ? Math.min(1, seconds / whole) : 0})`;
       ui.box.classList.toggle('off', rank === 0);
       ui.box.classList.toggle('poor', rank > 0 && hero.mana < ability.mana);

@@ -18,6 +18,8 @@ export type FromGuest =
   | { t: 'ready' }
   | { t: 'commands'; commands: Command[] }
   | { t: 'chat'; text: string }
+  /** Points out a place on the map. */
+  | { t: 'ping'; x: number; y: number }
   /** What this guest's game came to at a tick. */
   | { t: 'sum'; game: number; tick: number; sum: number }
   | { t: 'here' };
@@ -29,6 +31,7 @@ export type FromHost =
   /** The commands of each tick, the first of them being for tick `from`. Most ticks have none. */
   | { t: 'ticks'; from: number; ticks: Command[][] }
   | { t: 'chat'; from: string; text: string; yours: boolean }
+  | { t: 'ping'; heroId: number; x: number; y: number }
   | { t: 'pace'; paused: boolean; speed: number }
   /** A whole game, for a guest whose own has gone astray. */
   | { t: 'world'; world: unknown }
@@ -42,6 +45,12 @@ export function cleanName(raw: unknown, otherwise: string): string {
 }
 
 export const LONGEST_CHAT = 160;
+
+/** A place on some map, or nothing. */
+export function cleanPlace(raw: { x?: unknown; y?: unknown }): { x: number; y: number } | null {
+  const { x, y } = raw;
+  return real(x) && real(y) ? { x, y } : null;
+}
 
 /** One line of plain words, or nothing. */
 export function cleanChat(raw: unknown): string {

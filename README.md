@@ -64,7 +64,7 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 | Tab | Switch Q, E, F and R between the hero and its helper. Movement stays with the hero |
 | Mouse wheel | See further, up to 30% wider, or come back in |
 | Arrow keys | Move the camera away from your hero |
-| G | Then left-click: send your bots to guard a place |
+| G | Then left-click the ground or the minimap: send your bots to guard a place, or with others point it out to everyone, in the colour of your hero |
 | Enter | Talk to the others in a multiplayer game, also while choosing heroes |
 | V, or the button under the map | Bring the camera back to your hero, or let it go |
 | C | Show or hide your hero's numbers, such as damage, critical chance, lifesteal and cooldown reduction |
@@ -123,7 +123,7 @@ Each hero has one primary attribute, which adds more. For strength and agility t
 Use Wake the wood again while its treants stand to send them somewhere else. An item bought by mistake can be given back for all that was paid, for 10 seconds.
 
 Those in italics are **passives**: always at work once learned, with nothing to press. The usual pattern
-for a hero is high damage on Q, something useful on E, a passive on F and the ultimate on R. In Dragon form Wyrmsworn attacks from a distance, burns twice as far out, cannot spend skill points, and
+for a hero is high damage on Q, something useful on E, a passive on F and the ultimate on R. In Dragon form Wyrmsworn attacks from a distance, burns twice as far out, uses its two abilities for no mana, cannot spend skill points, and
 Q and E become Fire breath and Wing beat for as long as it lasts.
 
 Berserker uses **fury** in place of mana. It starts at none, and comes from blows struck and from monsters caught by
@@ -140,7 +140,7 @@ Windlancer's **Storm ride** (R) goes through one monster every 0.2 seconds, and 
 Each hero has a helper standing beside the goal, out of reach, with its own mana. It
 heals the hero, calls a guard, slows a crowd or brings the hero home, at any distance.
 Its spells can be clicked at any time. Those that need a place can be aimed on the map
-or the minimap. While the hero is dead, the ability keys belong to the helper.
+or the minimap. Above the minimap is the damage each hero has done so far, and what it does a second. While the hero is dead, the ability keys belong to the helper.
 
 ## How a game goes
 

@@ -8,7 +8,7 @@ import { experienceForNextLevel } from '../src/data/levelling';
 import { guardStats, heroStats, monsterStats } from '../src/rules/stats';
 import { HEROES, MONSTERS, type HeroTypeId, type MonsterTypeId } from '../src/data/units';
 import { extraHealth, WAVE_TIMING, WAVES, type Wave } from '../src/data/waves';
-import { abilityIn, burnAround, canSend, whyNotCast } from '../src/rules/abilities';
+import { cooldownOf, abilityIn, burnAround, canSend, whyNotCast } from '../src/rules/abilities';
 import { gainExperience, hurtMonster, provoke } from '../src/rules/combat';
 import { distance } from '../src/rules/geometry';
 import { nearestFit, fits, lanePoint } from '../src/rules/terrain';
@@ -841,7 +841,7 @@ describe('abilities', () => {
     const far = addMonster(world, 760, 350);
     for (const m of near) m.health = 99;
     step(world, [cast(Q)]);
-    for (const m of near) expect(m.health).toBe(99 - powered(H, ABILITIES.sweep.damage[0]!));
+    for (const m of near) expect(m.health).toBe(99 - Math.round(ABILITIES.sweep.damage[0]! * (1 + H.abilityPower) + ABILITIES.sweep.attackShare[0]! * H.damage));
     expect(far.health).toBe(M.health);
   });
 
@@ -2090,6 +2090,43 @@ describe('the six heroes with passives', () => {
     run(world, ABILITIES.dragon.buff.seconds[0]!);
     expect(abilityIn(hero, 0)!.id).toBe('cinder');
     expect(heroStats(hero).damage).toBe(base.damage);
+  });
+
+  it('what the dragon does costs nothing, and it is a dragon for at most half the time', () => {
+    const { world, hero } = ready('wyrmsworn', 4);
+    step(world, [cast(3)]);
+    hero.mana = 0;
+    expect(whyNotCast(hero, 0)).toBeNull();
+    expect(whyNotCast(hero, 1)).toBeNull();
+    const { dragon, sweep } = ABILITIES;
+    expect(dragon.buff.seconds).toEqual([18, 20, 30, 40]);
+    for (const rank of [0, 1, 2, 3]) for (const less of [0, 0.25, 0.5]) expect(cooldownOf(dragon, rank, less)).toBeGreaterThanOrEqual(2 * dragon.buff.seconds[rank]!);
+    expect(cooldownOf(sweep, 0, 0.5)).toBe(sweep.cooldownSeconds / 2);
+  });
+
+  it('Blood moon lets her shoot while she walks, and only then', () => {
+    const { world, hero } = ready('duskhunter');
+    hero.cooldown = 0;
+    const monster = still(world, 700, 350);
+    const walk = () => run(world, 0.8, [{ type: 'steer', heroId: 1, dx: -1, dy: 0 }]);
+    walk();
+    expect(monster.health).toBe(9999);
+    placeHero(world, 600, 350);
+    const { x } = hero;
+    step(world, [cast(3)]);
+    walk();
+    expect(monster.health).toBeLessThan(9999);
+    // As far as she would have come without shooting.
+    expect(x - hero.x).toBeCloseTo(heroStats(hero).speed * 0.8, -1);
+  });
+
+  it('counts the damage each hero does, but not beyond what was left', () => {
+    const { world, hero } = ready('duskhunter');
+    const monster = still(world, 700, 350);
+    monster.health = 5;
+    step(world, [cast(0, 700, 350)]);
+    expect(monster.health).toBe(0);
+    expect(hero.dealt).toBe(5);
   });
 
   it('the dragon can use its abilities even if Q and E were never learned', () => {

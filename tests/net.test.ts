@@ -25,6 +25,8 @@ class Screen implements Hooks {
   paceChanged = () => {};
   said: string[] = [];
   chatted = (from: string, text: string, mine: boolean) => this.said.push(`${mine ? '*' : ''}${from}: ${text}`);
+  pings: unknown[] = [];
+  pinged = (heroId: number, { x, y }: { x: number; y: number }) => this.pings.push([heroId, x, y]);
   over = (why: string) => (this.why = why);
 }
 
@@ -119,6 +121,19 @@ describe('the lobby', () => {
     guests[1]!.session.say('x'.repeat(5000));
     pass(15);
     expect(hostScreen.said.at(-1)).toBe(`Cy: ${'x'.repeat(LONGEST_CHAT)}`);
+  });
+
+  it('shows everyone a place that is pointed out, and who did it', () => {
+    const { host, hostScreen, guests, pass, begin } = table(['Ann', 'Bo', 'Cy']);
+    pass(10);
+    host.ping({ x: 1, y: 1 }); // No map yet.
+    begin(['bulwark', 'longshot', 'stormcaller']);
+    host.ping({ x: 5, y: 6 });
+    pass(10);
+    guests[1]!.session.ping({ x: 7, y: 8 });
+    guests[0]!.session.ping({ x: NaN, y: 8 });
+    pass(10);
+    for (const screen of [hostScreen, ...guests.map((g) => g.screen)]) expect(screen.pings).toEqual([[1, 5, 6], [3, 7, 8]]);
   });
 
   it('does not let one guest fill the screen', () => {

@@ -2,7 +2,7 @@ import type { Level, Point } from '../data/level';
 import { MONSTERS, monsterType, type MonsterType, type MonsterTypeId } from '../data/units';
 import { extraHealth, TOGETHER, WAVE_TIMING } from '../data/waves';
 import { burnAround, castIfInRange, continueDash, continueRide, keepUp, learn, slide, turnBeam, updateBuffs, updateZones, whyNotCast } from './abilities';
-import { endCharge, foes, heroFights, inReach, LOOKS_AGAIN, monsterFights, refill, updateArrows, updateSpits } from './combat';
+import { endCharge, foes, heroFights, inReach, LOOKS_AGAIN, monsterFights, refill, shootInPassing, updateArrows, updateSpits } from './combat';
 import { distance } from './geometry';
 import { castHelperSpell, sendHero, updateHelper } from './helper';
 import { buy, sell, useItem } from './items';
@@ -342,6 +342,7 @@ function updateHero(world: World, hero: Hero, events: GameEvent[]): void {
       break;
     }
   }
+  shootInPassing(world, hero, events);
 }
 
 /**

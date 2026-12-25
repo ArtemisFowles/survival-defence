@@ -2,7 +2,7 @@ import type { HeroTypeId } from '../data/units';
 import { MOST_PLAYERS } from '../data/waves';
 import { step } from '../rules/step';
 import { createWorld, type Command, type GameEvent, type World } from '../rules/world';
-import { cleanChat, cleanCommand, cleanName, isHero, type FromGuest, type FromHost, type Player } from './messages';
+import { cleanChat, cleanCommand, cleanName, cleanPlace, isHero, type FromGuest, type FromHost, type Player } from './messages';
 import { packed, sumOf, unpacked } from './same';
 
 // A game with several players, from the host's side and from a guest's. Neither knows how messages travel,
@@ -28,6 +28,8 @@ export interface Hooks {
   paceChanged(paused: boolean, speed: number): void;
   /** Someone said something, perhaps the player here. */
   chatted(from: string, text: string, mine: boolean): void;
+  /** Someone pointed out a place, perhaps the player here. */
+  pinged(heroId: number, at: { x: number; y: number }): void;
   /** Nothing more will come: for a guest, why. */
   over(why: string): void;
 }
@@ -40,7 +42,7 @@ export const GIVE_UP_AFTER = 20_000;
 const SAY_SOMETHING_AFTER = 2000;
 /** A guest can send no more than this in one message. */
 const MOST_COMMANDS = 60;
-/** Nor say more than so many things in so many milliseconds. */
+/** Nor say or point out more than so many things in so many milliseconds. */
 const MOST_CHAT = 6;
 const CHAT_WITHIN = 6000;
 
@@ -131,6 +133,27 @@ export class HostSession {
   /** Says something to everyone, at any time. */
   say(text: string): void {
     this.passOn(this.mine.name, text, null);
+  }
+
+  /** Points out a place to everyone. */
+  ping(at: { x: number; y: number }): void {
+    this.pointOut(1, at);
+  }
+
+  private pointOut(heroId: number, raw: { x?: unknown; y?: unknown }): void {
+    const at = cleanPlace(raw);
+    if (!at || !this.world) return;
+    this.hooks.pinged(heroId, at);
+    this.tellAll({ t: 'ping', heroId, ...at });
+  }
+
+  /** Whether a guest has been quiet enough to be passed on. */
+  private maySay(guest: Guest): boolean {
+    const now = this.now();
+    guest.said = guest.said.filter((at) => now - at < CHAT_WITHIN);
+    if (guest.said.length >= MOST_CHAT) return false;
+    guest.said.push(now);
+    return true;
   }
 
   private passOn(from: string, raw: unknown, by: Guest | null): void {
@@ -232,14 +255,12 @@ export class HostSession {
         guest.player.ready = true;
         this.tellLobby();
         return;
-      case 'chat': {
-        const now = this.now();
-        guest.said = guest.said.filter((at) => now - at < CHAT_WITHIN);
-        if (guest.said.length >= MOST_CHAT) return;
-        guest.said.push(now);
-        this.passOn(guest.player.name, message.text, guest);
+      case 'chat':
+        if (this.maySay(guest)) this.passOn(guest.player.name, message.text, guest);
         return;
-      }
+      case 'ping':
+        if (guest.heroId && this.maySay(guest)) this.pointOut(guest.heroId, message);
+        return;
       case 'commands': {
         if (!this.world || !guest.heroId || !Array.isArray(message.commands)) return;
         for (const raw of message.commands.slice(0, MOST_COMMANDS)) {
@@ -330,6 +351,10 @@ export class GuestSession {
     this.link.send({ t: 'chat', text });
   }
 
+  ping({ x, y }: { x: number; y: number }): void {
+    this.link.send({ t: 'ping', x, y });
+  }
+
   command(command: Command): void {
     this.sending.push(command);
   }
@@ -416,6 +441,11 @@ export class GuestSession {
       case 'chat': {
         const text = cleanChat(message.text);
         if (text) this.hooks.chatted(cleanName(message.from, 'Someone'), text, message.yours === true);
+        return;
+      }
+      case 'ping': {
+        const at = cleanPlace(message);
+        if (at) this.hooks.pinged(message.heroId, at);
         return;
       }
       case 'pace':

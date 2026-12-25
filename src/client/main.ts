@@ -13,6 +13,7 @@ import { knock, openDoor, type Door } from '../net/peers';
 import { GuestSession, HostSession, type Hooks, type Session } from '../net/session';
 import { Bot, GUARDS } from './bot';
 import { Chat } from './chat';
+import { HERO_COLOURS } from './herocolours';
 import { startHeartbeat } from './heartbeat';
 import { LoadingScreen } from './loading';
 import { Lobby, StartScreen, TeamPanel } from './lobby';
@@ -21,6 +22,7 @@ import { activeOnHit, itemOf, shopNear } from '../rules/items';
 import { padUnder, reachable, step } from '../rules/step';
 import { HelperBar } from './helperbar';
 import { ABILITY_KEYS, Input, ULTIMATE_KEY, type Caster } from './input';
+import { DamageMeter, short } from './meter';
 import { Minimap } from './minimap';
 import { AbilityBar, AttributePanel, buildHeroChoice, describeUnderWay, seatName, setText } from './panel';
 import { Renderer, type AimPreview } from './render';
@@ -96,6 +98,7 @@ const sound = new SoundPlayer();
 const purse = new PurseWatcher();
 const renderer = startRenderer();
 const minimap = new Minimap(element('minimap') as HTMLCanvasElement);
+const meter = new DamageMeter(element('meter'));
 const shop = new ShopPanel(element('shop'), element('shop-gold'), element('shop-tabs'), element('goods'), me, send);
 const testMenu = new TestMenu(element('test'), me, send, renderer, chooseAgain, (times) => (session?.isHost ? session.setPace({ speed: times }) : (speed = times)));
 const itemBar = new ItemBar(element('items'), ITEM_SLOTS, me, send);
@@ -203,7 +206,10 @@ function togglePause(): void {
 
 /** Every bot, then each of several by itself, then none. */
 function nextPing(): void {
-  if (bots.length === 0 || !accepting()) return;
+  if (!accepting()) return;
+  // With others it only points out a place.
+  if (session) return aimPing(input.pinging ? null : []);
+  if (bots.length === 0) return;
   const all = bots.map((bot) => bot.heroId);
   const choices = all.length > 1 ? [all, ...all.map((id) => [id])] : [all];
   const now = input.pinging?.join();
@@ -214,16 +220,24 @@ function aimPing(ids: readonly number[] | null): void {
   if (!accepting()) return;
   input.aimPing(ids);
   if (!ids) hintUntil = 0;
-  else say(`${touch.on ? 'Tap' : 'Click'} the place ${ids.length > 1 ? 'your bots are' : `${names.get(ids[0]!)} is`} to guard`, 4000);
+  else say(`${touch.on ? 'Tap' : 'Click'} the place ${ids.length === 0 ? 'to point out' : ids.length > 1 ? 'your bots are to guard' : `${names.get(ids[0]!)} is to guard`}`, 4000);
 }
 
 /** Sends bots to guard a place, until they are sent elsewhere. */
 function ping(ids: readonly number[], at: Point): void {
   if (!accepting()) return;
   const spot = reachable(world, 17, at);
-  for (const bot of bots) if (ids.includes(bot.heroId)) bot.guard(world, spot);
   hintUntil = 0;
-  renderer.ping(spot);
+  if (session) return session.ping(spot);
+  for (const bot of bots) if (ids.includes(bot.heroId)) bot.guard(world, spot);
+  // In the colour of the one that is sent, or of the player for both.
+  showPing(ids.length === 1 ? ids[0]! : me, spot);
+}
+
+function showPing(heroId: number, at: Point): void {
+  const hero = world.heroes.find((h) => h.id === heroId);
+  if (!hero || choosing) return;
+  renderer.ping(at, HERO_COLOURS[hero.type], names.get(heroId) ?? 'You');
   sound.play('ping');
 }
 
@@ -415,6 +429,7 @@ const hooks: Hooks = {
     paused = stopped;
     speed = times;
   },
+  pinged: showPing,
   chatted: (from, text, mine) => chat.add(from, text, mine),
   over: (why) => leaveGame(why),
 };
@@ -455,6 +470,8 @@ function begin(next: World, hero: number, called: ReadonlyMap<number, string>): 
   const { type } = myHero();
   renderer.reset();
   purse.reset();
+  meter.reset();
+  renderer.pings = [];
   abilityBar.build(HEROES[type].abilities);
   input.cancelAim();
   shop.toggle(false);
@@ -599,7 +616,7 @@ function monsterFor(slot: number, hovered: number | null, at: Point): number | n
 /** The circle to show while choosing where to cast. */
 function aimPreview(): AimPreview | null {
   const at = input.pointer;
-  if (input.pinging) return { heroId: me, range: null, radius: GUARDS, at };
+  if (input.pinging) return { heroId: me, range: null, radius: session ? 60 : GUARDS, at };
   const helperSlot = input.aimedSlot('helper');
   if (helperSlot !== null) {
     return { heroId: me, range: null, radius: HELPER.spells[helperSlot]!.radius ?? 0, at };
@@ -703,14 +720,14 @@ let lastWritten = 0;
 function draw(dt: number): void {
   if (!choosing) renderer.look(input.looking);
   element('camera').setAttribute('aria-pressed', String(renderer.locked));
-  renderer.posts = bots.flatMap(({ guarding, heroId }) => (guarding ? { at: guarding, name: names.get(heroId) ?? '' } : []));
+  renderer.posts = bots.flatMap(({ guarding, heroId }) => (guarding ? { at: guarding, name: names.get(heroId) ?? '', colour: HERO_COLOURS[world.heroes.find((h) => h.id === heroId)!.type] } : []));
   renderer.draw(world, alpha(), dt, input.hovered, aimPreview());
   explain();
   // Words and the small map need not change with every frame.
   const now = performance.now();
   if (now - lastWritten < WRITE_EVERY) return;
   lastWritten = now;
-  minimap.draw(world, renderer.view(), me, bots.flatMap((bot) => bot.guarding ?? []));
+  minimap.draw(world, renderer.view(), me, renderer.posts, renderer.pings);
   updateText();
 }
 
@@ -754,8 +771,9 @@ function updateText(): void {
   attributePanel.update(hero);
   shop.update(world, hero);
   testMenu.update(world, hero.type, speed, session !== null && !session.isHost);
-  if (session) team.update(world, me, names);
-  else if (bots.length > 0) team.update(world, me, names, { guarding: new Set(bots.filter((bot) => bot.guarding).map((bot) => bot.heroId)), pinging: input.pinging ?? [] });
+  meter.update(world, me, names);
+  if (session) team.update(world, me, names, input.pinging);
+  else if (bots.length > 0) team.update(world, me, names, input.pinging, new Set(bots.filter((bot) => bot.guarding).map((bot) => bot.heroId)));
   else team.hide();
   itemBar.update(world, hero, shop.open);
   element('shop-button').classList.toggle('near', shopNear(world, hero) !== null);
@@ -806,7 +824,7 @@ function showEnd(): void {
       ? `All ${world.waves.length} waves beaten with ${world.lives} lives left.`
       : `You lost your last life in wave ${world.wave} of ${world.waves.length}.`,
   );
-  const facts = { Hero: HEROES[hero.type].name, Time: clock(), Kills: world.kills, Leaks: world.leaks, Level: hero.level, Deaths: hero.deaths };
+  const facts = { Hero: HEROES[hero.type].name, Time: clock(), Damage: short(hero.dealt), Kills: world.kills, Leaks: world.leaks, Level: hero.level, Deaths: hero.deaths };
   ui.endFacts.replaceChildren(
     ...Object.entries(facts).map(([label, value]) => {
       const pair = document.createElement('div');

@@ -48,7 +48,8 @@ import { HEROES, MONSTERS, monsterType, type MonsterTypeId, type HeroTypeId } fr
 import { beamOf, beamTarget, DASH_TICKS } from '../rules/abilities';
 import { distance } from '../rules/geometry';
 import { clearLine, fits } from '../rules/terrain';
-import { formOf, guardStats, heroStats, monsterStats } from '../rules/stats';
+import { PING_LASTS, type Ping } from './herocolours';
+import { formOf, guardStats, heroStats, monsterStats, shootsMoving } from '../rules/stats';
 import { routeOfWave } from '../rules/step';
 import { goalOf, TICKS_PER_SECOND, type GameEvent, type Hero, type Monster, type Unit, type World, type Zone } from '../rules/world';
 import { abilityIcon } from './abilityicons';
@@ -707,10 +708,16 @@ export class Renderer {
     this.effects.mark(p, kind === 'moveMark' ? COLOURS.good : COLOURS.bad);
   }
 
-  /** Bots are sent somewhere. */
-  ping(p: Point): void {
-    this.effects.mark(p, COLOURS.good);
-    this.effects.wave(p, '#2c7a45', 130);
+  /** Places pointed out a moment ago. */
+  pings: Ping[] = [];
+
+  /** Someone points out a place, or sends bots there. */
+  ping(at: Point, colour: string, name: string): void {
+    // One for each player is enough to look at.
+    this.pings = [...this.pings.filter((p) => p.name !== name || p.colour !== colour), { at, colour, name, since: performance.now() }];
+    this.effects.mark(at, colour);
+    // Dark, as the glow brightens it.
+    this.effects.wave(at, `#${new Color(colour).multiplyScalar(0.3).getHexString()}`, 130);
   }
 
   /** Call just before each tick. */
@@ -726,7 +733,9 @@ export class Renderer {
     const { effects } = this;
     for (const u of [...world.heroes, ...world.guards, ...world.monsters]) {
       const was = this.previous.get(u.id);
-      if (was && distance(was, u) > 0.3 && !this.casting(u.id)) this.facing.set(u.id, Math.atan2(u.y - was.y, u.x - was.x));
+      // One that shoots as it walks looks at what it shoots.
+      const shooting = 'buffs' in u && shootsMoving(u) && (this.figures.get(u.id)?.sinceAttack ?? 9) < 0.45;
+      if (was && distance(was, u) > 0.3 && !shooting && !this.casting(u.id)) this.facing.set(u.id, Math.atan2(u.y - was.y, u.x - was.x));
     }
     this.countBeams(world);
     for (const e of events) {
@@ -1937,7 +1946,7 @@ export class Renderer {
   names: ReadonlyMap<number, string> = new Map();
 
   /** Places bots were sent to guard, and which. */
-  posts: readonly { at: Point; name: string }[] = [];
+  posts: readonly { at: Point; name: string; colour: string }[] = [];
 
   /** Whether rain is drawn, which it is not in the simplest pictures. */
   get raining(): boolean {
@@ -1980,12 +1989,12 @@ export class Renderer {
       pen.stroke();
       pen.fill();
     }
-    this.posts.forEach(({ at, name }, i) => {
+    this.posts.forEach(({ at, name, colour }, i) => {
       // Several at one place share a flag, with their names one over the other.
       const above = this.posts.slice(0, i).filter((p) => p.at.x === at.x && p.at.y === at.y).length;
       const foot = this.onScreen(at, 0);
-      if (above === 0) this.drawFlag(foot);
-      this.write(name, foot.x + 8, foot.y - 46 - above * 16, 13, COLOURS.mate, 1);
+      if (above === 0) this.drawFlag(foot, colour);
+      this.write(name, foot.x + 8, foot.y - 46 - above * 16, 13, colour, 1);
     });
     for (const g of world.guards) {
       bar(g, SUMMONS[g.kind].radius + 4, g.health / guardStats(g).health, 'friend');
@@ -2007,6 +2016,8 @@ export class Renderer {
       if (h.id === this.me) this.drawUnderWay(world, h, over);
       else this.write(this.names.get(h.id) ?? '', over.x, over.y - 10, 15, COLOURS.mate, 1);
     }
+    this.pings = this.pings.filter((p) => performance.now() - p.since < PING_LASTS);
+    for (const p of this.pings) this.drawPing(p);
     for (const w of this.words) w.age += dt;
     this.words = this.words.filter((w) => w.age < w.life);
     for (const w of this.words) {
@@ -2020,17 +2031,63 @@ export class Renderer {
     }
   }
 
-  private drawFlag({ x, y }: Point): void {
+  /** Rings on the ground with an arrow over them, or an arrow at the edge of the screen for a place out of sight. */
+  private drawPing({ at, colour, name, since }: Ping): void {
+    const { pen } = this;
+    const age = performance.now() - since;
+    const { w, h } = this.page;
+    const spot = this.onScreen(at, 0);
+    pen.globalAlpha = Math.min(1, (PING_LASTS - age) / 800);
+    // Clear of the bars at the top and the foot.
+    const edge = { left: 40, right: w - 40, top: 90, bottom: h - (h < 500 ? 70 : 230) };
+    const [x, y] = [Math.min(edge.right, Math.max(edge.left, spot.x)), Math.min(edge.bottom, Math.max(edge.top, spot.y))];
+    const seen = spot.x > 0 && spot.x < w && spot.y > 0 && spot.y < h;
+    const outlined = (path: () => void, fill: boolean) => {
+      pen.beginPath();
+      path();
+      pen.strokeStyle = '#000';
+      pen.lineWidth = 6;
+      pen.stroke();
+      pen.strokeStyle = pen.fillStyle = colour;
+      pen.lineWidth = 3;
+      if (fill) pen.fill();
+      else pen.stroke();
+    };
+    if (seen) {
+      for (const lag of [0, 0.5]) {
+        const t = (age / 1100 + lag) % 1;
+        const size = (14 + 46 * t) * this.zoom;
+        pen.globalAlpha = Math.min(1, (PING_LASTS - age) / 800) * (1 - t);
+        outlined(() => pen.ellipse(spot.x, spot.y, size, size * 0.7, 0, 0, Math.PI * 2), false);
+      }
+      pen.globalAlpha = Math.min(1, (PING_LASTS - age) / 800);
+    }
+    const way = seen ? Math.PI / 2 : Math.atan2(spot.y - y, spot.x - x);
+    const bob = Math.abs(Math.sin(age / 200)) * 9;
+    const tip = seen ? { x: spot.x, y: spot.y - 8 - bob } : { x: x - Math.cos(way) * bob, y: y - Math.sin(way) * bob };
+    const corner = (back: number, side: number): [number, number] => [tip.x - Math.cos(way) * back - Math.sin(way) * side, tip.y - Math.sin(way) * back + Math.cos(way) * side];
+    outlined(() => {
+      pen.moveTo(tip.x, tip.y);
+      pen.lineTo(...corner(26, 15));
+      pen.lineTo(...corner(26, -15));
+      pen.closePath();
+    }, true);
+    const [nameX, nameY] = seen ? [spot.x, spot.y - 50] : corner(44, 0);
+    this.write(name, nameX, nameY, 17, colour, pen.globalAlpha);
+    pen.globalAlpha = 1;
+  }
+
+  private drawFlag({ x, y }: Point, colour: string): void {
     const { pen } = this;
     pen.lineWidth = 4;
     pen.strokeStyle = '#000';
-    pen.fillStyle = COLOURS.mate;
+    pen.fillStyle = colour;
     pen.beginPath();
     pen.moveTo(x, y);
     pen.lineTo(x, y - 38);
     pen.stroke();
     pen.lineWidth = 2;
-    pen.strokeStyle = COLOURS.mate;
+    pen.strokeStyle = colour;
     pen.stroke();
     pen.beginPath();
     pen.moveTo(x, y - 38);

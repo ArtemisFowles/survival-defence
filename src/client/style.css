@@ -2386,3 +2386,92 @@ main:has(#end:not([hidden])) ~ footer {
 #corner [hidden] {
   display: none;
 }
+
+/* Who has done how much, over the small map. */
+#meter {
+  position: absolute;
+  right: 16px;
+  bottom: 322px;
+  z-index: 1;
+  width: 236px;
+  font: 14px/1.2 var(--text);
+}
+#meter .head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  width: 100%;
+  padding: 3px 8px;
+  border: 0;
+  background: #0c0d10c0;
+  color: var(--dim);
+  font: inherit;
+  cursor: pointer;
+}
+#meter > div {
+  display: grid;
+  gap: 2px;
+  padding-top: 2px;
+}
+#meter.folded > div,
+#meter.folded .head small {
+  display: none;
+}
+#meter .row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 52px;
+  gap: 6px;
+  align-items: baseline;
+  padding: 3px 8px;
+  background: #0c0d10b0;
+  text-shadow: 0 0 3px #000, 0 1px 2px #000;
+}
+#meter .row > * {
+  position: relative;
+}
+#meter .row i {
+  position: absolute;
+  inset: 0;
+  opacity: 0.45;
+  transform-origin: 0 0;
+}
+#meter b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#meter .row small {
+  color: #d6d0c2;
+  text-align: right;
+}
+@media (max-width: 1330px) {
+  #meter {
+    bottom: 416px;
+  }
+}
+@media (max-width: 720px) {
+  #meter {
+    display: none;
+  }
+}
+.touch #meter {
+  display: block;
+  top: 122px;
+  right: var(--right);
+  bottom: auto;
+  width: 112px;
+  font-size: 10px;
+}
+.touch #meter .head {
+  padding: 1px 4px;
+}
+.touch #meter .row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px;
+  padding: 1px 4px;
+}
+.touch #meter small {
+  display: none;
+}

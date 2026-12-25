@@ -203,6 +203,8 @@ export interface Hero extends Unit {
   chosenOnHit: ItemId | null;
   helper: Helper;
   deaths: number;
+  /** Health taken off monsters so far, by it and by those it called to fight. */
+  dealt: number;
 }
 
 /** Called by a helper or a hero to hold a spot for a while. */
@@ -425,5 +427,6 @@ function newHero(id: number, type: HeroTypeId, at: Point): Hero {
     chosenOnHit: null,
     helper: { mana: HELPER.mana, cooldowns: HELPER.spells.map(() => 0) },
     deaths: 0,
+    dealt: 0,
   };
 }

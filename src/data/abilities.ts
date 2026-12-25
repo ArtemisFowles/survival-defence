@@ -139,7 +139,7 @@ export interface Ability {
   /** Ready again this soon if it killed something. */
   againAfterKill?: number;
   /** Adds these for a while, just as an item would. */
-  buff?: { seconds: number[]; stats: AbilityStats[] };
+  buff?: { seconds: number[]; stats: AbilityStats[]; /** The hero's attacks go on while it walks. */ onTheMove?: true };
   /** The buff goes to everyone on the hero's side in the area. Those called to fight only gain its healing. */
   shared?: true;
   /** For as long as the buff lasts. */
@@ -162,7 +162,8 @@ export const ABILITIES = {
     cooldownSeconds: 5,
     levelNeeded: BASIC,
     radius: 105,
-    damage: [37, 45, 52, 105, 135, 200, 255, 320],
+    damage: [23, 27, 30, 77, 99, 156, 203, 259],
+    attackShare: [0.5, 0.55, 0.6, 0.7, 0.8, 0.9, 1, 1.1],
   },
   stomp: {
     name: 'Stomp',
@@ -341,7 +342,8 @@ export const ABILITIES = {
     cooldownSeconds: 70,
     levelNeeded: ULTIMATE,
     radius: 150,
-    damage: [35, 50, 65, 90],
+    damage: [28, 40, 51, 72],
+    attackShare: [0.25, 0.3, 0.35, 0.4],
     pulses: { count: 12, everySeconds: 0.3, follows: true },
     buff: { seconds: [3.6, 3.6, 3.6, 3.6], stats: [{ speed: 60, lifeSteal: 0.2 }, { speed: 60, lifeSteal: 0.25 }, { speed: 60, lifeSteal: 0.3 }, { speed: 60, lifeSteal: 0.36 }] },
   },
@@ -450,7 +452,8 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 210,
     line: { width: 170 },
-    damage: [36, 44, 50, 104, 134, 196, 252, 320],
+    damage: [25, 30, 32, 80, 103, 157, 205, 264],
+    attackShare: [0.5, 0.55, 0.6, 0.7, 0.8, 0.9, 1, 1.1],
   },
   challenge: {
     name: 'Challenge',
@@ -482,12 +485,12 @@ export const ABILITIES = {
   },
   dragon: {
     name: 'Dragon form',
-    text: 'Become a dragon. Attacks turn to fireballs that burst among the crowd, your burning reaches twice as far, and Q and E become Fire breath and Wing beat.',
+    text: 'Become a dragon. Attacks turn to fireballs that burst among the crowd, your burning reaches twice as far, and Q and E become Fire breath and Wing beat, which cost nothing.',
     mana: 100,
     cooldownSeconds: 80,
     levelNeeded: ULTIMATE,
     buff: {
-      seconds: [18, 20, 22, 24],
+      seconds: [18, 20, 30, 40],
       stats: [
         { damage: 25, cleave: 0.6, toughness: 0.15, speed: 30, healthPerSecond: 8 },
         { damage: 45, cleave: 0.8, toughness: 0.2, speed: 40, healthPerSecond: 13 },
@@ -500,7 +503,7 @@ export const ABILITIES = {
   breath: {
     name: 'Fire breath',
     text: 'Burns everything in a long, wide line.',
-    mana: 15,
+    mana: 0,
     cooldownSeconds: 4,
     levelNeeded: ULTIMATE,
     castRange: 380,
@@ -510,7 +513,7 @@ export const ABILITIES = {
   wings: {
     name: 'Wing beat',
     text: 'Leaps to a place on beating wings, stunning what it lands on. Can clear walls.',
-    mana: 15,
+    mana: 0,
     cooldownSeconds: 7,
     levelNeeded: ULTIMATE,
     castRange: 400,
@@ -529,7 +532,8 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 170,
     radius: 120,
-    damage: [36, 45, 51, 103, 135, 200, 255, 320],
+    damage: [22, 28, 29, 75, 99, 156, 203, 259],
+    attackShare: [0.5, 0.55, 0.6, 0.7, 0.8, 0.9, 1, 1.1],
   },
   undertow: {
     name: 'Undertow',
@@ -604,12 +608,13 @@ export const ABILITIES = {
   },
   bloodmoon: {
     name: 'Blood moon',
-    text: 'The hunt is on: you shoot and move much faster, and every arrow heals you.',
+    text: 'The hunt is on: you shoot and move much faster, you shoot while moving, and every arrow heals you.',
     mana: 90,
     cooldownSeconds: 70,
     levelNeeded: ULTIMATE,
     buff: {
       seconds: [9, 10, 11, 12],
+      onTheMove: true,
       stats: [
         { attackSpeed: 0.8, speed: 40, lifeSteal: 0.1 },
         { attackSpeed: 1.2, speed: 50, lifeSteal: 0.14 },
@@ -628,7 +633,8 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 270,
     line: { width: 80 },
-    damage: [36, 46, 52, 108, 140, 205, 265, 330],
+    damage: [28, 35, 38, 89, 114, 173, 225, 282],
+    attackShare: [0.5, 0.55, 0.6, 0.7, 0.8, 0.9, 1, 1.1],
   },
   tailwind: {
     name: 'Tailwind',

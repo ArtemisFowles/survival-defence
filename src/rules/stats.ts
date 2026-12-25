@@ -24,6 +24,9 @@ export function formOf(buffs: Hero['buffs']): { form: Form; rank: number } | nul
   return null;
 }
 
+/** Whether a hero shoots without standing still for it. */
+export const shootsMoving = (hero: Pick<Hero, 'buffs'>): boolean => hero.buffs.some(({ ability }) => (ABILITIES[ability] as Ability).buff?.onTheMove);
+
 /**
  * Several sources of cooldown reduction together. One alone counts in full, and each more
  * closes a share of the gap that is left, so they never pass the most there can be.

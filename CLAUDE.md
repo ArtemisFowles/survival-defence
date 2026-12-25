@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.32.0**, on `main`: chat, pings on the ground for bots, and bots that hold the junction.
+- Version **0.33.0**, on `main`: a dragon for half the time with free abilities, shooting on the move in Blood moon, a damage meter, pings between players, and attack damage in every close fighter's area attack. Waiting for the owner to try it with a friend.
+  0.32.0 was: chat, pings on the ground for bots, and bots that hold the junction.
   0.31.2 was: no more hiss of rain, and a sound for each weapon.
   0.31.1 was: stronger Tangling roots from rank 4.
   0.31.0 was: treants that taunt, hunt spiders and can be sent elsewhere, Regrowth by share of health, 10 seconds to give an item back, and a question before the page is left. Waiting for the owner to try it with 0.30.0 and 0.29.
@@ -51,7 +52,7 @@ and what went wrong before. Update it when any of that changes.
 - **If a decision would be hard to undo later, ask first.** Otherwise choose, and say what you chose.
 - All numbers are starting guesses. They often leave the exact ones to you.
 - Notes are often dictated, so names come out wrong: "Worm Swan" is Wyrmsworn, "Dust Hunter" is Duskhunter,
-  "Tidebringer" is Tidebreaker. Say which one you took it to mean.
+  "Tidebringer" is Tidebreaker, "Dustbringer" was taken to be Duskhunter. Say which one you took it to mean.
 - Plain language. They direct the design and do not read the code.
 - Push everything straight to `main`. The owner will say when to make a backup branch. No pull requests unless asked. Save each version they are to test in `builds/`.
 - The repository is public: no personal details in it.
@@ -70,6 +71,12 @@ More monsters means more gold to share, as asked. They are also sturdier, as a s
 at about wave 18 and fours at 20 to 27, against 8 to 18 alone. The simulated team always fights side by side, which real players may not.
 
 **Chat** (0.32.0, as asked): Enter to type and Enter to send, in the lobby and in the game, only with others (`chat.ts`). The host passes everything on, cleans it and lets a guest say six things in six seconds. It is no part of the rules.
+
+**Pings between players** (0.33.0, as asked): G or the Ping button, then a click on the ground or the small map, shows everyone the place for 6 seconds, in the colour of the hero (`HERO_COLOURS`), with an arrow at the edge of the screen
+if it is out of sight. The host passes them on, and they count with chat towards six in six seconds. No part of the rules. Bots' flags and names have those colours too.
+
+**Damage meter** (0.33.0, as asked): `meter.ts`, above the small map, a click on its head folds it. `hero.dealt` counts health really taken, not what a last blow did beyond it, and includes treants and guards, burning and thorns.
+The second number is damage a second over the last 10. On phones only the totals.
 
 **Bots** (0.30.0, as asked): one or two beside a single player, never three, each with a hero the player picks on the choice screen. They act by themselves and need not follow the player.
 - `src/client/bot.ts` looks at the world and gives ordinary commands, so the rules know nothing of it. It must walk to shops and pay. A bot counts as a player in `TOGETHER`: our choice, to be judged by the owner.
@@ -217,7 +224,16 @@ Each next monster is chosen on arrival. Nothing can hurt or stop Windlancer for 
 
 **Noticing.** A hero in the middle half of the path's width must be noticed; right at the edge monsters may run past. So all notice from 200 (`NOTICES`).
 
-**Dragon form** attacks from afar and burns twice as far out, as asked. Skill points wait until it ends.
+**Dragon form** attacks from afar and burns twice as far out, as asked. Skill points wait until it ends. Since 0.33.0, as asked, its two abilities cost nothing and it lasts 18, 20, 30 and 40 seconds (was up to 24) of 80.
+The owner is wary of free spells for too much of the time, so it can never be up for more than half: cooldown items stop helping there (`cooldownOf`). That is our addition. The damage of the two was left alone. If too strong, start there.
+With items the simulated Wyrmsworn loses at waves 21, 23, 21 and 30 over seeds 1 to 4, against 23, 23, 21 and 22 before. Those runs hardly reach the last rank, which comes at level 18.
+
+**Blood moon** (0.33.0, as asked) lets Duskhunter shoot while she walks (`onTheMove`, `shootInPassing()`): at the one she shot last, else the closest in reach. The simulated player never walks and shoots, so its results say nothing about this.
+
+**Attack damage in close fighters' area attacks** (0.33.0, as asked): Cinder cleave, Sweep, Anchor drop and Skewer add 50% of attack damage at rank 1 to 110% at rank 8, and Nightblade's ultimate 25 to 40% a cut. Their own damage came down so that
+without items they do what they did, at the level each rank is learned. With items they do 10 to 25% more, up to about 1500 for the strongest build at wave 46, where a devil has 1900, so none kills in one there. Stomp, Quake, Maelstrom, Storm ride and Fan of knives were left alone, as they are not blade sweeps.
+On seeds 1 and 2 with items Bulwark went from losing at waves 17 and 23 to 20 and 23, Tidebreaker 17 and 17 to 20 and 20, Windlancer 17 and 17 to 21 and 21. Nightblade went from 25 to 22 on average over twelve seeds, though the ultimate
+does as much or more when measured alone. That is chance: one more point of damage on the *old* ultimate cost three waves too. **So a difference of three or four waves in `balance.sh` means nothing by itself**: nudge a number by a point and see whether that swings as far, and measure the ability alone.
 
 **Cleave items** are for close fighters only, the best one counts, and it adds to the hero's own. They do not take the place of an on-hit effect.
 
@@ -287,7 +303,7 @@ Each hero has a weapon (`WEAPONS`) with a sound for the swing or shot and one fo
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 288 tests at 0.32.0
+    npm test                          # 292 tests at 0.33.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"

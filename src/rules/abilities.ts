@@ -22,6 +22,12 @@ export function abilityIn(hero: Hero, slot: number): { id: AbilityId; ability: A
   return id && { id, ability: ABILITIES[id], rank: hero.abilities[slot]?.rank ?? 0 };
 }
 
+/** Seconds until an ability is ready again. Another form can never be kept up for more than half the time, as what it can do is free. */
+export function cooldownOf(ability: Ability, rank: number, reduction: number): number {
+  const seconds = ability.cooldownSeconds * (1 - reduction);
+  return ability.form ? Math.max(seconds, ability.buff!.seconds[rank]! * 2) : seconds;
+}
+
 /** Why an ability cannot be learned or improved now, or null if it can. */
 export function whyNotLearn(hero: Hero, slot: number): string | null {
   const id = HEROES[hero.type].abilities[slot];
@@ -109,7 +115,7 @@ export function castIfInRange(
 
   hero.mana -= ability.mana;
   const { cooldownReduction } = heroStats(hero);
-  state.cooldown = toTicks(ability.cooldownSeconds * (1 - cooldownReduction));
+  state.cooldown = toTicks(cooldownOf(ability, rank, cooldownReduction));
   events.push({ type: 'cast', heroId: hero.id, ability: id, ...centre, from });
   helpCaster(world, hero, id, rank, centre);
 

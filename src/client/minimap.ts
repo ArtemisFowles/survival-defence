@@ -1,6 +1,7 @@
 import { MONSTERS, monsterType } from '../data/units';
 import type { Level, Point } from '../data/level';
 import { goalOf, type World } from '../rules/world';
+import type { Ping } from './herocolours';
 
 /** The whole map in the corner: red dots for monsters, blue for your hero, green for the others. */
 export class Minimap {
@@ -20,8 +21,8 @@ export class Minimap {
     };
   }
 
-  /** `view` is the outline of the ground now on screen, and `posts` the places bots were sent to guard. */
-  draw(world: World, view: readonly Point[], me: number, posts: readonly Point[] = []): void {
+  /** `view` is the outline of the ground now on screen, and `posts` the places bots were sent to guard. `pings` are the places just pointed out. */
+  draw(world: World, view: readonly Point[], me: number, posts: readonly { at: Point; colour: string }[], pings: readonly Ping[]): void {
     const { canvas, ctx } = this;
     const ratio = window.devicePixelRatio || 1;
     const w = Math.round(canvas.clientWidth * ratio);
@@ -51,12 +52,19 @@ export class Minimap {
       dot(hero, '#ffffff', 5.5);
       dot(hero, hero.id === me ? '#1f7bff' : '#2fae55', 4);
     }
-    for (const p of posts) {
+    const ring = (p: Point, colour: string, size: number, thick: number) => {
       ctx.beginPath();
-      ctx.arc(p.x * scale, p.y * scale, 8 * ratio, 0, Math.PI * 2);
-      ctx.strokeStyle = '#8fe0a4';
-      ctx.lineWidth = 2 * ratio;
+      ctx.arc(p.x * scale, p.y * scale, size * ratio, 0, Math.PI * 2);
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = thick * ratio;
       ctx.stroke();
+    };
+    for (const { at, colour } of posts) ring(at, colour, 8, 2);
+    for (const { at, colour, since } of pings) {
+      dot(at, colour, 3.5);
+      const t = ((performance.now() - since) / 900) % 1;
+      ring(at, '#000', 5 + 15 * t, 5 * (1 - t) + 1);
+      ring(at, colour, 5 + 15 * t, 3 * (1 - t) + 0.5);
     }
     ctx.strokeStyle = '#fffc';
     ctx.lineWidth = 1.5 * ratio;
