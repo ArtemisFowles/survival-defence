@@ -199,6 +199,8 @@ export interface Guard extends Unit {
   /** Its hero's level, and the strength of the monsters, when it was called. */
   heroLevel: number;
   strength: number;
+  /** What it has from its hero on top: damage, health, and how many times as fast it attacks. */
+  gift: { damage: number; health: number; pace: number };
   post: Point;
   /** Health gained each tick, and for how many more. */
   mending: { perTick: number; ticksLeft: number } | null;

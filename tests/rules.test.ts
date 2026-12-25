@@ -1763,6 +1763,22 @@ describe('the newer heroes', () => {
     expect(monster.health).toBeLessThan(9999);
   });
 
+  it('treants gain half of what their hero has, items and all, so that damage, health and speed serve better than intellect', () => {
+    const treant = (...ids: ItemId[]) => {
+      const { world, hero } = ready('wildkeeper');
+      hero.abilities[2]!.rank = 1;
+      hero.items = [...ids.map((id) => ({ id, count: 1 })), ...Array(6 - ids.length).fill(null)];
+      step(world, [cast(2, 760, 350)]);
+      return guardStats(world.guards[0]!);
+    };
+    const bare = treant();
+    expect(treant('warforgedBlade').damage).toBe(bare.damage + ITEMS.warforgedBlade.stats.damage / 2);
+    expect(treant('titanHide').health - bare.health).toBeCloseTo(ITEMS.titanHide.stats.health / 2, -1);
+    expect(treant('tempestGloves').secondsPerAttack).toBeLessThan(bare.secondsPerAttack * 0.7);
+    const each = (s: { damage: number; secondsPerAttack: number }) => s.damage / s.secondsPerAttack;
+    expect(each(treant('twinCleaver'))).toBeGreaterThan(1.2 * each(treant('blazingOrb')));
+  });
+
   it('Grasping roots hold at once and keep crushing', () => {
     const { world, base } = ready('wildkeeper');
     const monster = Object.assign(addMonster(world, 900, 350), { health: 9999 });
@@ -2336,8 +2352,14 @@ describe('the grand shop', () => {
     }
   });
 
-  it('dearer healing potions heal more for the gold', () => {
-    const [small, strong, great] = (['healingPotion', 'strongHealingPotion', 'greatHealingPotion'] as const).map((id) => ITEMS[id].potion.health / ITEMS[id].gold);
+  it.each([
+    ['healingPotion', 'strongHealingPotion', 'greatHealingPotion'],
+    ['manaPotion', 'strongManaPotion', 'greatManaPotion'],
+  ] as const)('dearer potions give more for the gold: %s', (...three) => {
+    const [small, strong, great] = three.map((id) => {
+      const { potion, gold } = ITEMS[id] as Item;
+      return ((potion!.health ?? 0) + (potion!.mana ?? 0)) / gold;
+    });
     expect(strong!).toBeGreaterThan(small!);
     expect(great!).toBeGreaterThan(strong!);
   });
@@ -2396,7 +2418,7 @@ describe('the grand shop', () => {
   it('charges twelve times as much for the grander kind of an item', () => {
     const pairs: [ItemId, ItemId][] = [
       ['ironBlade', 'warforgedBlade'], ['thickHide', 'titanHide'], ['lightBoots', 'skywardBoots'], ['hourglass', 'greatHourglass'],
-      ['manaPotion', 'greatManaPotion'], ['splitter', 'worldSplitter'], ['thirstingBlade', 'vampireBlade'], ['deepRobe', 'archmageRobe'],
+      ['splitter', 'worldSplitter'], ['thirstingBlade', 'vampireBlade'], ['deepRobe', 'archmageRobe'],
       ['threefoldRing', 'crownOfThree'], ['frostEdge', 'winterEdge'], ['stormRod', 'thunderRod'], ['hexKnife', 'doomKnife'], ['sageBand', 'timelessCrown'], ['kindledOrb', 'sunheartOrb'],
       ['ringMail', 'dragonMail'], ['moonDew', 'moonWell'], ['towerShield', 'castleShield'], ['thornMail', 'mailOfSpikes'], ['reapingAxe', 'greatScythe'], ['tigerFang', 'direFang'],
     ];

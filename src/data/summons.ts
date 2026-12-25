@@ -10,6 +10,8 @@ export interface Summon extends UnitStats {
    * as it does theirs, or with the level of the hero that called it.
    */
   grows: 'withMonsters' | { healthPerHeroLevel: number; damagePerHeroLevel: number };
+  /** The share it gets of its hero's attack damage, health and extra attack speed when called, items and all. */
+  takesAfterHero?: number;
 }
 
 export const SUMMONS = {
@@ -36,6 +38,7 @@ export const SUMMONS = {
     noticeRange: 170,
     lastsSeconds: 20,
     grows: { healthPerHeroLevel: 32, damagePerHeroLevel: 3.5 },
+    takesAfterHero: 0.5,
   },
 } satisfies Record<string, Summon>;
 

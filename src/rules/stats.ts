@@ -155,8 +155,8 @@ export function monsterStats(
   };
 }
 
-/** A guard's numbers, from its hero's level and the strength of the monsters when it was called. */
-export function guardStats({ kind, heroLevel, strength }: Pick<Guard, 'kind' | 'heroLevel' | 'strength'>): Summon {
+/** A guard's numbers, from its hero and the strength of the monsters when it was called. */
+export function guardStats({ kind, heroLevel, strength, gift }: Pick<Guard, 'kind' | 'heroLevel' | 'strength'> & Partial<Pick<Guard, 'gift'>>): Summon {
   const base: Summon = SUMMONS[kind];
   const { grows } = base;
   const grown =
@@ -166,5 +166,10 @@ export function guardStats({ kind, heroLevel, strength }: Pick<Guard, 'kind' | '
           health: base.health + grows.healthPerHeroLevel * (heroLevel - 1),
           damage: base.damage + grows.damagePerHeroLevel * (heroLevel - 1),
         };
-  return { ...base, health: Math.round(grown.health), damage: Math.round(grown.damage) };
+  return {
+    ...base,
+    health: Math.round(grown.health) + (gift?.health ?? 0),
+    damage: Math.round(grown.damage) + (gift?.damage ?? 0),
+    secondsPerAttack: base.secondsPerAttack / (gift?.pace ?? 1),
+  };
 }

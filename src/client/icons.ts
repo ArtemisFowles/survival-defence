@@ -164,6 +164,7 @@ const PICTURES = {
 /** Things from the middle shop look like the plain ones they are made from, in cold light, rimmed with silver and marked with two gems. */
 const MIDDLE: Partial<Record<ItemId, keyof typeof PICTURES>> = {
   strongHealingPotion: 'healingPotion',
+  strongManaPotion: 'manaPotion',
   warHammer: 'giantHammer',
   kestrelCloak: 'hawkCloak',
   runedRobe: 'deepRobe',

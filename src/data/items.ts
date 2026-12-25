@@ -218,6 +218,7 @@ export const ITEMS = {
   // --- The middle shop: every basic combined item made about three times as strong ---
   // Each is made from the plain one, so it needs no further slot and nothing is lost by selling.
   strongHealingPotion: { name: 'Strong healing potion', stock: 'middle', gold: 100, potion: { health: 500 } },
+  strongManaPotion: { name: 'Strong mana potion', stock: 'middle', gold: 90, potion: { mana: 330 } },
 
   warHammer: {
     name: 'War hammer',
@@ -348,7 +349,7 @@ export const ITEMS = {
   // Speed, armour, leech, slows and cooldowns cannot sensibly be ten times as strong, so
   // items with those have more of something else.
   greatHealingPotion: { name: 'Great healing potion', stock: 'grand', gold: 200, potion: { health: 1500 } },
-  greatManaPotion: { name: 'Great mana potion', stock: 'grand', gold: 420, potion: { mana: 1000 } },
+  greatManaPotion: { name: 'Great mana potion', stock: 'grand', gold: 175, potion: { mana: 1000 } },
 
   warforgedBlade: { name: 'Warforged blade', stock: 'grand', gold: 1800, stats: { damage: 60 } },
   titanHide: { name: 'Titan hide', stock: 'grand', gold: 1680, stats: { health: 675 } },

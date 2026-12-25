@@ -399,7 +399,7 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 340,
     line: { width: 120 },
-    damage: [3, 4, 5, 8, 11, 14, 18, 24],
+    damage: [4, 5, 7, 10, 13, 17, 21, 24],
     slow: { toSpeed: 0.5, seconds: [1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2] },
     pulses: { count: 11, everySeconds: 1 },
   },
@@ -419,7 +419,7 @@ export const ABILITIES = {
   },
   treants: {
     name: 'Wake the wood',
-    text: 'Calls treants to hold a spot. They grow stronger with your level.',
+    text: 'Calls treants to hold a spot. They grow stronger with your level, and gain half of your attack damage, health and attack speed, items included.',
     mana: 75,
     cooldownSeconds: 30,
     levelNeeded: BASIC,

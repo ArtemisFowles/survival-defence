@@ -4,7 +4,8 @@ import { MOST_COOLDOWN_REDUCTION } from '../data/items';
 import { SUMMONS } from '../data/summons';
 import { HEROES, type HeroTypeId } from '../data/units';
 import { abilityIn, whyNotCast, whyNotLearn } from '../rules/abilities';
-import { heroStats, type HeroStats } from '../rules/stats';
+import { guardStats, heroStats, type HeroStats } from '../rules/stats';
+import { giftOf } from '../rules/summons';
 import { TICKS_PER_SECOND, type Hero } from '../rules/world';
 import type { UnderWay } from './underway';
 import { abilityIcon } from './abilityicons';
@@ -37,6 +38,16 @@ function growing(values: (number | string)[], rank?: number): string {
   const last = values.length - 1;
   const [now, then] = rank === undefined ? [values[0], values[last]] : [values[Math.min(last, Math.max(0, rank - 1))], values[Math.min(last, rank)]];
   return now === then ? String(now) : `${now} ${rank === undefined ? 'to' : '→'} ${then}`;
+}
+
+/** What those an ability calls would be like now, or nothing if it calls none. */
+function summoned(hero: Hero, slot: number): string {
+  const { ability, rank } = abilityIn(hero, slot)!;
+  if (!ability.summon) return '';
+  const { kind, older } = ability.summon;
+  const heroLevel = hero.level + (older?.[Math.max(0, rank - 1)] ?? 0);
+  const { damage, health, secondsPerAttack } = guardStats({ kind, heroLevel, strength: 1, gift: giftOf(hero, kind) });
+  return `Each now: ${damage} damage, ${(1 / secondsPerAttack).toFixed(1)} times a second, ${health} health`;
 }
 
 /** What an ability does, in words, with a hero's ability power counted in. See `growing()` for `rank`. */
@@ -205,13 +216,15 @@ export class AbilityBar {
     if (now.some((id, slot) => id !== this.ids[slot])) this.build(now);
     const { abilityPower, cooldownReduction, fury } = heroStats(hero);
     this.root.classList.toggle('fury', fury !== undefined);
-    const shown = `${abilityPower} ${cooldownReduction} ${hero.abilities.map((a) => a.rank)}`;
+    const called = now.map((_, slot) => summoned(hero, slot));
+    const shown = `${abilityPower} ${cooldownReduction} ${hero.abilities.map((a) => a.rank)} ${called}`;
     if (shown !== this.shown) {
       this.shown = shown;
       this.slots.forEach((ui, slot) => {
         ui.facts.replaceChildren();
         const { ability, rank } = abilityIn(hero, slot)!;
         for (const line of facts(ability, abilityPower, cooldownReduction, fury ? 'Fury' : 'Mana', rank)) make('div', '', ui.facts, line);
+        if (called[slot]) make('div', '', ui.facts, called[slot]);
       });
     }
     this.slots.forEach((ui, slot) => {

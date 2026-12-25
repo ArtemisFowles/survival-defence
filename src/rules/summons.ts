@@ -1,11 +1,23 @@
 import type { Point } from '../data/level';
-import { SUMMONS, type SummonId } from '../data/summons';
+import { SUMMONS, type Summon, type SummonId } from '../data/summons';
+import { HEROES } from '../data/units';
 import { guardFights, inReach } from './combat';
 import { distance } from './geometry';
 import { walkTowards } from './movement';
-import { guardStats, monsterStats } from './stats';
+import { guardStats, heroStats, monsterStats } from './stats';
 import { clearLine } from './terrain';
 import { toTicks, waveStrength, type GameEvent, type Guard, type Hero, type World } from './world';
+
+/** What one would have from its hero, if called now. */
+export function giftOf(hero: Hero, kind: SummonId): Guard['gift'] {
+  const own = heroStats(hero);
+  const share = (SUMMONS[kind] as Summon).takesAfterHero ?? 0;
+  return {
+    damage: Math.round(own.damage * share),
+    health: Math.round(own.health * share),
+    pace: 1 + share * (HEROES[hero.type].secondsPerAttack / own.secondsPerAttack - 1),
+  };
+}
 
 export function callSummon(world: World, hero: Hero, kind: SummonId, place: Point, older = 0): Guard {
   const guard: Guard = {
@@ -14,6 +26,7 @@ export function callSummon(world: World, hero: Hero, kind: SummonId, place: Poin
     heroId: hero.id,
     heroLevel: hero.level + older,
     strength: waveStrength(world),
+    gift: giftOf(hero, kind),
     ...place,
     post: { ...place },
     mending: null,
