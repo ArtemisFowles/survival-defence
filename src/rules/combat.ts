@@ -2,7 +2,7 @@ import { ABILITIES, CLEAVE_REACH, EXTRA_ARROW, type Ability } from '../data/abil
 import { experienceForNextLevel } from '../data/levelling';
 import { MONSTERS, monsterType, type UnitStats } from '../data/units';
 import { CRITICAL_DAMAGE, type OnHit } from '../data/items';
-import { TOGETHER } from '../data/waves';
+import { setOf, TOGETHER } from '../data/waves';
 import type { Point } from '../data/level';
 import { distance, pointAlong } from './geometry';
 import { activeOnHit, itemOf, leaveSpoils } from './items';
@@ -128,14 +128,15 @@ function strikeFoe(world: World, foe: Foe, by: Monster | undefined, damage: numb
     events.push({ type: 'hurt', targetId: foe.unit.id, damage });
     return;
   }
-  const { evasion, armour, thorns, abilityPower } = heroStats(foe.unit);
+  const { evasion, armour, thorns, thornsShare, abilityPower } = heroStats(foe.unit);
   if (evasion > 0 && nextRandom(world) < evasion) {
     events.push({ type: 'evaded', heroId: foe.unit.id });
     return;
   }
   // Armour is only for attacks. Whatever else may come to hurt a hero should go straight to hurtHero.
   hurtHero(world, foe.unit, (damage * 100) / (100 + armour), events);
-  if (thorns > 0 && by) hurtMonster(world, foe.unit, by, Math.round(thorns * (1 + abilityPower)), events);
+  const back = Math.round(thorns * (1 + abilityPower) + thornsShare * damage);
+  if (back > 0 && by) hurtMonster(world, foe.unit, by, back, events);
 }
 
 /** What has been spat flies until it reaches its target, or until that is gone or out of sight. */
@@ -279,7 +280,7 @@ export function hurtMonster(
   const { mana, manaPerKill } = heroStats(hero);
   if (hero.respawnIn === 0) hero.mana = Math.min(mana, hero.mana + manaPerKill);
   for (const one of world.heroes) gainExperience(one, type.experience * share, events);
-  if (type.boss) leaveSpoils(world, events);
+  if (type.boss) leaveSpoils(world, setOf(monster.wave), events);
   return damage;
 }
 

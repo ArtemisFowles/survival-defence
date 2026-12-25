@@ -24,6 +24,7 @@ const DESCRIBE: { [K in keyof Required<ItemStats>]: (n: number) => string } = {
   abilityPower: (n) => `${percent(n)} ability damage`,
   armour: (n) => `+${n} armour`,
   thorns: (n) => `deals ${n} damage back to whoever attacks you`,
+  thornsShare: (n) => `and ${Math.round(n * 100)}% of the blow as it was before armour`,
   cooldownReduction: (n) => `abilities ready ${Math.round(n * 100)}% sooner (less with others like it, 50% at most)`,
 };
 
@@ -75,12 +76,33 @@ function owned(hero: Hero, id: ItemId): boolean[] {
   });
 }
 
+const KEPT = 'survival-defence.shop';
+/** Browsers may refuse to keep anything, which only means that it starts in its usual place next time. */
+function remember(spot: { x: number; y: number } | null): void {
+  try {
+    if (spot) localStorage.setItem(KEPT, JSON.stringify(spot));
+    else localStorage.removeItem(KEPT);
+  } catch {
+    // As above.
+  }
+}
+function remembered(): { x: number; y: number } | null {
+  try {
+    const { x, y } = JSON.parse(localStorage.getItem(KEPT) ?? '{}') as { x?: unknown; y?: unknown };
+    return Number.isFinite(x) && Number.isFinite(y) ? { x: x as number, y: y as number } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Everything there is to buy, a page for each shop: only pictures and prices, with the rest on a card for the one pointed at. */
 export class ShopPanel {
   private readonly pages = new Map<Stock, { tab: HTMLElement; page: HTMLElement }>();
   private readonly tiles: Tile[] = [];
   private readonly card: HTMLElement;
   private shown: Tile | null = null;
+  /** Where the player put it, on the page, or null for its usual place. */
+  private spot = remembered();
   /** What the card says, to write it again only when that changes. */
   private written = '';
 
@@ -113,6 +135,56 @@ export class ShopPanel {
       if (!(e.target as Element).closest('.good')) this.look(null);
     });
     this.show('basic');
+    this.makeMovable(root.querySelector<HTMLElement>('.head')!);
+  }
+
+  /** Can be drawn along by its top edge, and stays where it was put. A double click there sends it back. */
+  private makeMovable(head: HTMLElement): void {
+    const { root } = this;
+    const onButton = (e: Event) => (e.target as Element).closest('button') !== null;
+    head.title = 'Drag to move the shop. Double-click to put it back';
+    let held: { x: number; y: number } | null = null;
+    head.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || onButton(e) || document.body.classList.contains('touch')) return;
+      e.preventDefault();
+      const box = root.getBoundingClientRect();
+      held = { x: e.clientX - box.left, y: e.clientY - box.top };
+      head.setPointerCapture(e.pointerId);
+      this.look(null);
+    });
+    head.addEventListener('pointermove', (e) => {
+      if (!held) return;
+      this.spot = { x: e.clientX - held.x, y: e.clientY - held.y };
+      this.settle();
+    });
+    const drop = () => {
+      if (held && this.spot) remember(this.spot);
+      held = null;
+    };
+    head.addEventListener('pointerup', drop);
+    head.addEventListener('pointercancel', drop);
+    head.addEventListener('dblclick', (e) => {
+      if (onButton(e)) return;
+      this.spot = null;
+      remember(null);
+      this.settle();
+    });
+    window.addEventListener('resize', () => this.settle());
+  }
+
+  /** Puts it where the player wants it, but never off the screen, or in its usual place. */
+  private settle(): void {
+    const { root, spot } = this;
+    root.classList.toggle('moved', spot !== null);
+    if (!spot || document.body.classList.contains('touch')) {
+      root.style.left = root.style.top = root.style.right = '';
+      return;
+    }
+    const around = root.parentElement!.getBoundingClientRect();
+    const within = (at: number, size: number, room: number) => Math.max(4, Math.min(at, room - size - 4));
+    root.style.right = 'auto';
+    root.style.left = `${within(spot.x - around.left, root.offsetWidth, around.width)}px`;
+    root.style.top = `${within(spot.y - around.top, root.offsetHeight, innerHeight - around.top)}px`;
   }
 
   private show(stock: Stock): void {
@@ -121,6 +193,8 @@ export class ShopPanel {
       page.hidden = name !== stock;
       tab.setAttribute('aria-pressed', String(name === stock));
     }
+    // Pages differ in height.
+    if (this.open) this.settle();
   }
 
   private fill(page: HTMLElement, all: ItemId[]): void {
@@ -210,16 +284,19 @@ export class ShopPanel {
     this.place(button);
   }
 
-  /** Beside the shop if there is room, or else over it, clear of the item. */
+  /** Under the shop if that is clear of the bars, or else over the half of it the item is not in. Never beside it, as that is where the fight is. */
   private place(button: HTMLElement): void {
     const { card } = this;
     card.style.cssText = '';
     if (document.body.classList.contains('touch')) return; // The style sheet has a place for it.
-    const [shop, item, size] = [this.root, button, card].map((el) => el.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect];
-    const beside = shop.right + 10 + size.width < innerWidth;
-    const left = beside ? shop.right + 10 : Math.min(innerWidth - size.width - 10, item.left);
-    const top = beside ? Math.min(item.top, shop.bottom - size.height) : item.top - size.height - 8 > 0 ? item.top - size.height - 8 : item.bottom + 8;
-    Object.assign(card.style, { left: `${left}px`, top: `${Math.max(8, top)}px` });
+    const [shop, item] = [this.root, button].map((el) => el.getBoundingClientRect()) as [DOMRect, DOMRect];
+    const width = shop.width - 20;
+    card.style.width = `${width}px`;
+    const { height } = card.getBoundingClientRect();
+    const under = shop.bottom + 8 + height < innerHeight - 180;
+    const upper = item.top + item.height / 2 < shop.top + shop.height / 2;
+    const top = under ? shop.bottom + 8 : upper ? Math.max(item.bottom + 8, shop.bottom - height - 8) : Math.min(item.top - height - 8, shop.top + 8);
+    Object.assign(card.style, { left: `${shop.left + 10}px`, top: `${Math.max(8, top)}px` });
   }
 
   /** Whether an item can be bought, telling apart what is wrong: gold first, as that is what takes time. */
@@ -239,6 +316,7 @@ export class ShopPanel {
   /** Opens at the shop the hero is standing by, if it is by one, and points out some of its goods if a stall was chosen. */
   toggle(open = !this.open, near: Stock | null = null, wares?: Wares): void {
     this.root.hidden = !open;
+    if (open) this.settle();
     this.look(null);
     if (!open || !near) return;
     this.show(near);

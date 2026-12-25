@@ -9,7 +9,7 @@ const TRAITS = ['cleave', 'moreTargets', 'extraArrow', 'burn', 'evasion', 'abili
 
 export type HeroStats = HeroType &
   Required<
-    Pick<AbilityStats, 'healthPerSecond' | 'lifeSteal' | 'abilityPower' | 'armour' | 'thorns' | 'cooldownReduction' | 'critChance' | 'toughness' | (typeof TRAITS)[number]>
+    Pick<AbilityStats, 'healthPerSecond' | 'lifeSteal' | 'abilityPower' | 'armour' | 'thorns' | 'thornsShare' | 'cooldownReduction' | 'critChance' | 'toughness' | (typeof TRAITS)[number]>
   > & {
     /** How far out from its body `burn` reaches. */
     burnRadius: number;
@@ -137,6 +137,7 @@ export function heroStats({
     abilityPower,
     armour: (base.arrowSpeed ? 0 : CLOSE_ARMOUR) + added('armour'),
     thorns: added('thorns'),
+    thornsShare: added('thornsShare'),
     toughness: Math.min(MOST_TOUGHNESS, fromAbilities('toughness')),
   };
 }

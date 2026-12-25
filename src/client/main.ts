@@ -693,7 +693,7 @@ function played(world: World, events: GameEvent[]): void {
     if (e.type === 'heroDied' && e.heroId !== me) tell(`${names.get(e.heroId) ?? 'An ally'} has died`);
     if (e.type === 'spoils' && e.heroId === me) {
       sound.play('learned');
-      tell(`The boss dropped: ${ITEMS[e.item].name}`);
+      tell(e.gold ? `No room for the ${ITEMS[e.item].name} the boss dropped: ${e.gold} gold instead` : `The boss dropped: ${ITEMS[e.item].name}`);
     }
     if (e.type === 'gameOver') showEnd();
   }

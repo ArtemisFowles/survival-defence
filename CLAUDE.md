@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.33.0**, on `main`: a dragon for half the time with free abilities, shooting on the move in Blood moon, a damage meter, pings between players, and attack damage in every close fighter's area attack. Waiting for the owner to try it with a friend.
+- Version **0.34.0**, on `main`: thorns that return a share of the blow, richer boss rewards, a shop on the right that can be moved, and wraiths before spiders.
+  0.33.0 was: a dragon for half the time with free abilities, shooting on the move in Blood moon, a damage meter, pings between players, and attack damage in every close fighter's area attack. The owner is trying it with a friend.
   0.32.0 was: chat, pings on the ground for bots, and bots that hold the junction.
   0.31.2 was: no more hiss of rain, and a sound for each weapon.
   0.31.1 was: stronger Tangling roots from rank 4.
@@ -107,7 +108,7 @@ to 240/360/480, with a stun of 1.5 to 2.5 seconds. That did not make the simulat
 Berserker's poor showing was the simulated player's fault: played properly he lasts to waves 18 to 23 without items.
 When heroes all survive, set `HP=1.6 DMG=1.6` on the balance run to tell them apart. If a hero does badly, check first that the simulated player plays it sensibly.
 
-**Waves** (0.20.0, as asked): every wave is many of one kind, nine kinds in turn, then a boss alone, five times over. Later sets are the same models recoloured and
+**Waves** (0.20.0, as asked): every wave is many of one kind, nine kinds in turn (since 0.34.0 boars, then wraiths, then spiders, as asked), then a boss alone, five times over. Later sets are the same models recoloured and
 resized (`dress.ts`), by looks only: the size used by the rules never changes. The first set has 8 to 32 a wave, by how tough the kind is. Later sets have up to 1.6 times as many;
 the rest of the growth is in strength (`tougher()`) and pay (`rewardOf()`), to spare the frame rate. **Special abilities for monsters are wanted later, not yet.**
 
@@ -136,6 +137,8 @@ in the same slot. All seventeen have it since 0.29.0. It mirrors the grand shop,
 On seed 1 with items it took Longshot from wave 21 to 23, Soulbinder from 22 to 30 and Frostweaver from 27 to past 30. Stormcaller went from 27 to 26, and the rest did not move.
 The **shop panel** must fit on one screen without scrolling, as it is used in the middle of a fight: pictures and prices only, with a card for the item pointed at. Checked at
 1366×768, 1000×700 and an 839×345 phone. A 740×340 phone scrolls by a row. On touch the first tap shows the card, which has the button to buy.
+Since 0.34.0 it is on the right, as the others' panels hid it on the left. About 508 wide so that the hero stays in view, 534 high to end above the bars at 768. It can be dragged by its top edge, is remembered, and a double click there puts it back.
+The card for an item lies under it, or over the half the item is not in. On windows wider than 1330 but under 930 high the small map shrinks beneath it. On narrower ones the shop covers the map. The phone's shop is as it was.
 Green means there is gold enough, near the shop or not. Rank shows as edge, light and gems (`itemIcon`).
 
 **Items** (0.29.0, as asked). All bonuses came down by a quarter, on-hit effects and tomes included, as the owner's Nightblade could not be killed at level 21. Only the Thirsting blade was left as it was, by request.
@@ -182,7 +185,8 @@ on whoever hurts it from further away, or an archer beyond 200 could still stand
 10 seconds of rest, whether or not it lands. The heavy blow only comes at the end of a charge.
 
 **Boss timing** (0.25.0). 160 seconds let players lead a boss about without being punished, so it is 50, as for other waves (47 to 54). Still 20 once it is dead.
-**Spoils**: a boss leaves each hero with a free slot one random basic item of about 150 gold that suits it (`SPOILS`).
+**Spoils** (0.34.0, as asked): the first two bosses leave each hero one random basic item of about 150 gold that suits it (`SPOILS`), the third a combined one (`RICH_SPOILS`), the fourth the middle shop's version of one. The last boss ends the game.
+Our addition: a hero without a free slot gets what it would sell for, as by the fourth boss most are full.
 
 **Balance at 0.25.0**, with items on seed 1: most heroes lose at waves 17 to 27, Wildkeeper and Soulbinder get past 30, Duskhunter falls at 10. Duskhunter is no worse than before:
 on seeds 2 to 5 the simulated one falls at waves 7 to 13, and at 7 to 17 in 0.24.0. Find out whether that is the hero or how it is played before changing any numbers.
@@ -245,7 +249,9 @@ Burning scales, and small hits being rounded down, not armour. Damage to heroes 
 
 **Critical hits** do double damage, on attacks only. The chance comes from two items so far.
 
-**Thorns** come from items, and answer every attack that lands, spitters' included. An evaded attack gives none. Challenge makes
+**Thorns** come from items, and answer every attack that lands, spitters' included. Since 0.34.0, as asked, they give back a share of the blow besides a fixed amount: 30, 70 and 130% for the three mails (`thornsShare`), with 4, 12 and 35 fixed
+(was 9, 29 and 90). The share is of the blow *before* armour, our choice, or armour would weaken thorns on the very heroes meant to have them, and ability power only raises the fixed part. Bosses take 1.2 to 2.1 times what they did, ordinary
+monsters less early on and up to 1.35 times late. With shields and thorns, over six seeds, Wyrmsworn went from losing at wave 28.7 to 31.5 on average, and Bulwark from 21.5 to 24.3. An evaded attack gives none. Challenge makes
 monsters hit half as hard but 50% faster so that thorns do more.
 
 **On-hit effects.** Lifesteal works on every monster an attack reaches (cleaves, extra arrows). The others only come from the main
@@ -303,7 +309,7 @@ Each hero has a weapon (`WEAPONS`) with a sound for the swing or shot and one fo
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 292 tests at 0.33.0
+    npm test                          # 292 tests at 0.34.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"

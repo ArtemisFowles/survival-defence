@@ -72,7 +72,8 @@ export type GameEvent =
   | { type: 'pulled'; heroId: number; monsterId: number; ability: AbilityId }
   | { type: 'monsterKilled'; monsterId: number; x: number; y: number }
   /** Something a boss left for a hero. */
-  | { type: 'spoils'; heroId: number; item: ItemId }
+  /** `gold` in place of the item, for a hero with no room for it. */
+  | { type: 'spoils'; heroId: number; item: ItemId; gold?: number }
   | { type: 'leak'; monsterId: number }
   | { type: 'waveStarted'; wave: number }
   | { type: 'levelUp'; heroId: number; level: number }

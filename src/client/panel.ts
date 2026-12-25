@@ -321,7 +321,7 @@ export class AttributePanel {
     this.line('From abilities', stats.toughness > 0 ? `all damage ${whole(stats.toughness)} less` : null);
     this.line('Evasion', stats.evasion > 0 ? `${whole(stats.evasion)} of attacks miss` : null);
     this.line('Survives', `${withstands(stats)} damage${withstands(stats) > withstands(bare) ? `, ${withstands(bare)} unaided` : ''}`);
-    this.line('Thorns', stats.thorns > 0 ? String(Math.round(stats.thorns * (1 + stats.abilityPower))) : null);
+    this.line('Thorns', stats.thorns > 0 ? `${Math.round(stats.thorns * (1 + stats.abilityPower))}, and ${whole(stats.thornsShare)} of the blow` : null);
     this.line('Health a second', stats.healthPerSecond.toFixed(1));
     this.line('Mana a second', stats.fury ? null : stats.manaPerSecond.toFixed(1));
     this.line('Movement speed', String(Math.round(stats.speed)));

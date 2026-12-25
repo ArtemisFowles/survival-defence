@@ -1,5 +1,5 @@
 import { ATTRIBUTE_IDS } from '../data/attributes';
-import { ITEMS, ITEM_SLOTS, POTIONS_PER_SLOT, RETURN_SECONDS, SELL_FRACTION, SPOILS, type Item, type ItemId } from '../data/items';
+import { ITEMS, ITEM_SLOTS, POTIONS_PER_SLOT, RETURN_SECONDS, RICH_SPOILS, SELL_FRACTION, SPOILS, type Item, type ItemId } from '../data/items';
 import type { Shop, Stock } from '../data/level';
 import { HEROES, type HeroType } from '../data/units';
 import { distance } from './geometry';
@@ -100,14 +100,27 @@ export function buy(world: World, hero: Hero, id: ItemId): void {
   now.fresh = [...(now.fresh ?? []).filter((p) => p.until > world.tick), purchase];
 }
 
-/** Leaves every hero with a free slot a basic item that suits it, picked at random. */
-export function leaveSpoils(world: World, events: GameEvent[]): void {
+/** What a boss may leave a hero: basic items from the first two, a combined one from the third and one of the middle shop's from then on. Sets count from 0. */
+export function spoilsFor({ type }: Pick<Hero, 'type'>, set: number): ItemId[] {
+  const { primary, arrowSpeed }: HeroType = HEROES[type];
+  const from = set < 2 ? SPOILS : RICH_SPOILS;
+  const choice: ItemId[] = [...from[primary], ...(arrowSpeed ? [] : from.close)];
+  if (set < 3) return choice;
+  return choice.map((id) => (Object.keys(ITEMS) as ItemId[]).find((other) => stockOf(other) === 'middle' && partsOf(other).includes(id))!);
+}
+
+/** Leaves every hero an item that suits it, picked at random, or what it would sell for if there is no free slot. */
+export function leaveSpoils(world: World, set: number, events: GameEvent[]): void {
   for (const hero of world.heroes) {
-    const slot = hero.items.indexOf(null);
-    if (slot < 0) continue;
-    const { primary, arrowSpeed }: HeroType = HEROES[hero.type];
-    const choice: readonly ItemId[] = [...SPOILS[primary], ...(arrowSpeed ? [] : SPOILS.close)];
+    const choice = spoilsFor(hero, set);
     const id = choice[Math.floor(nextRandom(world) * choice.length)]!;
+    const slot = hero.items.indexOf(null);
+    if (slot < 0) {
+      const gold = sellPrice(id);
+      hero.gold += gold;
+      events.push({ type: 'spoils', heroId: hero.id, item: id, gold });
+      continue;
+    }
     changeItems(hero, () => (hero.items[slot] = { id, count: 1 }));
     events.push({ type: 'spoils', heroId: hero.id, item: id });
   }

@@ -7,12 +7,12 @@ import { LEVEL, type Level } from '../src/data/level';
 import { experienceForNextLevel } from '../src/data/levelling';
 import { guardStats, heroStats, monsterStats } from '../src/rules/stats';
 import { HEROES, MONSTERS, type HeroTypeId, type MonsterTypeId } from '../src/data/units';
-import { extraHealth, WAVE_TIMING, WAVES, type Wave } from '../src/data/waves';
+import { extraHealth, setOf, WAVE_TIMING, WAVES, type Wave } from '../src/data/waves';
 import { cooldownOf, abilityIn, burnAround, canSend, whyNotCast } from '../src/rules/abilities';
 import { gainExperience, hurtMonster, provoke } from '../src/rules/combat';
 import { distance } from '../src/rules/geometry';
 import { nearestFit, fits, lanePoint } from '../src/rules/terrain';
-import { activeOnHit, fullPrice, partsOf, priceFor, shopNear, stockOf, whyNotBuy } from '../src/rules/items';
+import { activeOnHit, fullPrice, partsOf, priceFor, sellPrice, shopNear, spoilsFor, stockOf, whyNotBuy } from '../src/rules/items';
 import { step } from '../src/rules/step';
 import {
   createWorld,
@@ -613,6 +613,7 @@ describe('waves', () => {
     for (const kind of kinds) expect(kind).toHaveLength(1);
     const first = kinds.slice(0, 9).map(([kind]) => kind![0]);
     expect(new Set(first).size).toBe(9);
+    expect(first.slice(3, 6)).toEqual(['tusker', 'wraith', 'spitter']);
     kinds.forEach(([kind], i) => {
       const [type, count] = kind!;
       if (i % 10 < 9) expect(type).toBe(first[i % 10]);
@@ -675,23 +676,36 @@ describe('winning and losing', () => {
     expect(world.nextWaveIn / 30).toBeCloseTo(WAVE_TIMING.breakSeconds, 0);
   });
 
-  it('a boss leaves something fitting for everyone with room for it', () => {
-    const seen = new Set<string>();
-    for (let seed = 1; seed <= 30; seed++) {
-      const world = createWorld(seed, GROUND, undefined, ['bulwark', 'frostweaver', 'longshot']);
-      const [close, caster, full] = world.heroes as [Hero, Hero, Hero];
-      full.items = full.items.map(() => ({ id: 'oxBelt' as const, count: 1 }));
-      const boss = addMonster(world, 640, 350);
-      boss.type = 'overlord';
-      const events: GameEvent[] = [];
-      hurtMonster(world, close, boss, 1e9, events);
-      expect(events.filter((e) => e.type === 'spoils')).toHaveLength(2);
-      expect(['ironBlade', 'quickGloves', 'oxBelt', 'ringMail']).toContain(close.items[0]!.id);
-      expect(['glassCharm', 'moonDew', 'hourglass']).toContain(caster.items[0]!.id);
-      expect(full.items.every((held) => held!.id === 'oxBelt')).toBe(true);
-      seen.add(close.items[0]!.id);
+  it('a boss leaves something fitting for everyone, or gold for those without room', () => {
+    const left = (wave: number) => {
+      const seen = new Set<string>();
+      for (let seed = 1; seed <= 40; seed++) {
+        const world = createWorld(seed, GROUND, undefined, ['bulwark', 'frostweaver', 'longshot']);
+        const [close, caster, full] = world.heroes as [Hero, Hero, Hero];
+        full.items = full.items.map(() => ({ id: 'oxBelt' as const, count: 1 }));
+        const boss = Object.assign(addMonster(world, 640, 350), { type: 'overlord', wave });
+        const events: GameEvent[] = [];
+        const { gold } = full;
+        hurtMonster(world, close, boss, 1e9, events);
+        const spoils = events.flatMap((e) => (e.type === 'spoils' ? [e] : []));
+        expect(spoils).toHaveLength(3);
+        expect(spoils[2]!.gold).toBe(sellPrice(spoils[2]!.item));
+        expect(full.gold - gold).toBeGreaterThanOrEqual(spoils[2]!.gold!);
+        expect(full.items.every((held) => held!.id === 'oxBelt')).toBe(true);
+        expect(spoilsFor(caster, setOf(wave))).toContain(caster.items[0]!.id);
+        seen.add(close.items[0]!.id);
+      }
+      return [...seen].sort();
+    };
+    const basic = ['ironBlade', 'oxBelt', 'quickGloves', 'ringMail'];
+    expect(left(10)).toEqual(basic);
+    expect(left(20)).toEqual(basic);
+    expect(left(30)).toEqual(['giantHammer', 'reapingAxe', 'stoneHeart', 'thirstingBlade', 'thornMail', 'towerShield']);
+    expect(left(40)).toEqual(['barbedMail', 'bloodletter', 'harvestAxe', 'ironHeart', 'warHammer', 'wardenShield']);
+    for (const type of Object.keys(HEROES) as HeroTypeId[]) {
+      for (const id of spoilsFor({ type }, 2)) expect([stockOf(id), partsOf(id).length > 0]).toEqual(['basic', true]);
+      for (const id of spoilsFor({ type }, 3)) expect(stockOf(id)).toBe('middle');
     }
-    expect(seen.size).toBe(4);
   });
 
   it('a boss costs many lives, and the last one the game', () => {
@@ -2611,7 +2625,7 @@ describe('armour and thorns', () => {
       const world = quietWorld();
       const hero = placeHero(world, 600, 350);
       hero.items[0] = { id: 'mailOfSpikes', count: 1 };
-      const { armour, thorns, abilityPower, health } = heroStats(hero);
+      const { armour, thorns, thornsShare, abilityPower, health } = heroStats(hero);
       expect(armour).toBe(20 + ITEMS.mailOfSpikes.stats.armour); // 20 of it his own, as he fights close up.
       expect(ARCHER.armour).toBe(0);
       Object.assign(hero, { health, cooldown: 1e6 });
@@ -2619,7 +2633,8 @@ describe('armour and thorns', () => {
       const hurt: number[] = [];
       while (hurt.length === 0) for (const e of step(world)) if (e.type === 'hurt' && e.targetId === hero.id) hurt.push(e.damage);
       expect(hurt).toEqual([Math.round((MONSTERS[type].damage * 10 * 100) / (100 + armour))]);
-      expect(monster.health).toBe(9999 - Math.round(thorns * (1 + abilityPower)));
+      // A share of the whole blow, not of what armour let through.
+      expect(monster.health).toBe(9999 - Math.round(thorns * (1 + abilityPower) + thornsShare * MONSTERS[type].damage * 10));
     }
   });
 });

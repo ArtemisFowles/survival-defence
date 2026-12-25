@@ -28,6 +28,8 @@ export interface ItemStats extends Partial<Attributes> {
   armour?: number;
   /** Damage dealt back to whoever lands an attack on the hero. Grows with ability power. */
   thorns?: number;
+  /** And this fraction of the blow itself, as it was before armour softened it. Does not grow with ability power. */
+  thornsShare?: number;
 }
 
 /** Something extra that a hero's attacks do. Only one item's works at a time. */
@@ -76,6 +78,14 @@ export const SPOILS = {
   agility: ['ironBlade', 'quickGloves', 'hunterBand'],
   intellect: ['glassCharm', 'moonDew', 'hourglass'],
   close: ['ringMail'],
+} as const;
+
+/** The third boss leaves one of these instead, and the fourth what the middle shop makes of one. */
+export const RICH_SPOILS = {
+  strength: ['giantHammer', 'stoneHeart', 'thirstingBlade'],
+  agility: ['hawkCloak', 'splitter', 'thirstingBlade'],
+  intellect: ['deepRobe', 'sageBand', 'kindledOrb'],
+  close: ['thornMail', 'towerShield', 'reapingAxe'],
 } as const;
 
 export const ITEMS = {
@@ -190,7 +200,7 @@ export const ITEMS = {
     name: 'Thorn mail',
     gold: 150,
     parts: ['ringMail', 'oxBelt'],
-    stats: { strength: 7, armour: 23, thorns: 9 },
+    stats: { strength: 7, armour: 23, thorns: 4, thornsShare: 0.3 },
   },
 
   // Cleave and critical hits are never on one item, as together they are too much. Neither is an on-hit effect.
@@ -277,7 +287,7 @@ export const ITEMS = {
     stock: 'middle',
     gold: 1000,
     parts: ['thornMail'],
-    stats: { strength: 21, armour: 45, thorns: 29 },
+    stats: { strength: 21, armour: 45, thorns: 12, thornsShare: 0.7 },
   },
   blazingOrb: {
     name: 'Blazing orb',
@@ -474,7 +484,7 @@ export const ITEMS = {
     stock: 'grand',
     gold: 2150,
     parts: ['barbedMail', 'colossusBelt'],
-    stats: { strength: 75, armour: 90, thorns: 90 },
+    stats: { strength: 75, armour: 90, thorns: 35, thornsShare: 1.3 },
   },
   greatScythe: {
     name: 'Great scythe',

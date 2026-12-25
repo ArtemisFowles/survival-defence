@@ -147,7 +147,7 @@ or the minimap. Above the minimap is the damage each hero has done so far, and w
 Fifty waves, 50 lives, one life lost per monster that gets through. Each wave is a crowd of **one kind** of monster: nine kinds in turn,
 then **a boss alone on every tenth wave**. The same ten come five times over, each time in new colours, a little larger or smaller,
 more of them and tougher: as they are, then Frozen, Blighted, Shadow and Burning. Every boss is a creature of its own. The line at the top says what comes next.
-A boss that falls leaves everyone with a free slot a basic item that suits their hero. A boss that gets through costs 25 lives, and the dragon of wave 50 ends the game. A new wave
+A boss that falls leaves everyone an item that suits their hero: a basic one from the first two, a combined one from the third and one of the middle shop's from the fourth, or what it would sell for if there is no free slot. A boss that gets through costs 25 lives, and the dragon of wave 50 ends the game. A new wave
 starts 20 seconds after the last monster of the one before has appeared,
 whether or not it has been dealt with. A boss gets 50 seconds, or 20 from when it falls if that is sooner. Odd waves come from the left and go round
 the right of the loop; even waves come from the right and go round the left. Kills give gold, to spend at the row of stalls just above the goal, which can be reached from the corridor on their other side too, or, for
@@ -184,7 +184,7 @@ only the best one carried works, and it adds to what the hero can do already. Ne
 
 Small pictures over a hero's or monster's health bar show what is at work on it and for how many more seconds. Point at one to read what it does.
 
-**Armour** softens attacks: with 100 of it they do half damage, with 200 a third. Heroes who fight close up have 20 by themselves. **Thorns** hurt whoever lands an attack on the hero.
+**Armour** softens attacks: with 100 of it they do half damage, with 200 a third. Heroes who fight close up have 20 by themselves. **Thorns** hurt whoever lands an attack on the hero, by a fixed amount and a share of the blow as it was before armour.
 Both come from items: no hero has any to start with. The numbers under C say how much of a hero's toughness was bought.
 
 The **Dev menu**, top right, has the hero's name beside it. It goes back to the choice of heroes, gives gold and levels, starts any wave and runs the game at two or three times its speed, for trying out the later game.
@@ -204,8 +204,8 @@ walled and units block each other.
 | 2. Hound | On four legs. Quick, and comes in packs |
 | 3. Skeleton | Sword and broken shield. Many of them |
 | 4. Tusker | On four legs. Plods along, then charges for up to 3 seconds, with a double-strength blow at the end. Then it cannot charge again for 10 |
-| 5. Spider | Attacks from a distance |
-| 6. Wraith | Frail and fast |
+| 5. Wraith | Frail and fast |
+| 6. Spider | Attacks from a distance |
 | 7. Beetle | Slow and hard to kill |
 | 8. Troll | Slower, harder to kill and hits hard |
 | 9. Golem | Huge and slow, and few. Cannot be dragged |
