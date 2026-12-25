@@ -50,6 +50,8 @@ export interface InputHooks {
   toggleStats(): void;
   /** Ties the camera to the hero, or lets it go. */
   toggleCamera(): void;
+  /** Calls the bots over. */
+  callHelp(): void;
   toggleSound(): void;
   toggleShop(): void;
   closeShop(): void;
@@ -248,6 +250,9 @@ export class Input {
         break;
       case 'p':
         hooks.togglePause();
+        break;
+      case 'g':
+        hooks.callHelp();
         break;
       case 'v':
         hooks.toggleCamera();

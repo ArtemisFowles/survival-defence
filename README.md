@@ -29,6 +29,13 @@ messages on where a network allows no direct connection. A very strict network c
 - You see what your friends carry under their health bars, and are told when one of them dies.
 - Only the host can pause or use the dev menu, whose gold and levels go to everyone.
 
+## Play with bots
+
+Choose **Single player**, then **Add a bot teammate**, once or twice, and click a face to say which hero it plays. Click **You** to choose your own.
+Bots fight, learn, shop and drink potions by themselves. **G**, or the button under their health bars, calls them to your side for 20 seconds.
+A bot counts as a player: there are more and sturdier monsters, gold and experience are shared, and there are 25 more lives.
+The game is still yours alone, so you can pause it.
+
 ## Run from source
 
 Needs [Node.js](https://nodejs.org) 22 or newer.
@@ -55,6 +62,7 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 | Tab | Switch Q, E, F and R between the hero and its helper. Movement stays with the hero |
 | Mouse wheel | See further, up to 30% wider, or come back in |
 | Arrow keys | Move the camera away from your hero |
+| G | Call your bots to help you |
 | V, or the button under the map | Bring the camera back to your hero, or let it go |
 | C | Show or hide your hero's numbers, such as damage, critical chance, lifesteal and cooldown reduction |
 | M | Sound on or off. The volume is in the bar at the top |
@@ -214,7 +222,7 @@ walled and units block each other.
   `combat.ts` the fighting, `abilities.ts` the casting, `items.ts` the shop, `helper.ts` the helper and `summons.ts` those it or a hero calls.
 - `tools/`: a simulated player for balance, a check for stuck crowds, stills, and a measure of how long a frame takes (`bench.cjs`). See [`CLAUDE.md`](CLAUDE.md), which also has the design decisions.
 - `src/net/`: playing together. `session.ts` is the host's side and a guest's, `peers.ts` finds the other browsers.
-- `src/client/`: drawing, mouse, keyboard and touch (`touch.ts`, with `autoaim.ts` choosing where abilities go). Reads the world and sends
+- `src/client/`: drawing, mouse, keyboard and touch (`touch.ts`, with `autoaim.ts` choosing where abilities go), and the bots (`bot.ts`). Reads the world and sends
   commands; never changes the world directly. `render.ts` draws each frame in 3D
   with [three.js](https://threejs.org). In `scene/`, `people.ts`, `newcomers.ts`, `monsters.ts` and `horde.ts`
   describe every figure as muscles, plates and cloth, `bodies.ts` has the parts they share, `sculpt.ts` turns that into one

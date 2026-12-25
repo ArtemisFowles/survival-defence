@@ -1598,6 +1598,98 @@ main:has(#end:not([hidden])) ~ footer {
   width: 100%;
   height: 100%;
 }
+#team .help {
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--iron);
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px #45484e;
+  color: var(--ink);
+  font: 16px/1.2 var(--text);
+  cursor: pointer;
+}
+#team .help kbd {
+  margin-right: 8px;
+}
+#team .help.coming {
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--gold);
+  color: var(--gold);
+}
+#team [hidden] {
+  display: none;
+}
+/* Who is coming along in a game without others: the player and up to two bots. */
+.seats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+.seats[hidden] {
+  display: none;
+}
+.seat {
+  display: flex;
+  background: #17191c;
+  box-shadow: inset 0 1px 0 #4a4d54, 0 0 0 1px #000;
+  border-radius: 3px;
+}
+.seat button,
+.seats .add {
+  min-height: 40px;
+  padding: 5px 14px;
+  border: 2px solid transparent;
+  border-radius: 3px;
+  background: none;
+  color: var(--ink);
+  font: 16px/1.2 var(--text);
+  cursor: pointer;
+}
+.seat button:hover,
+.seats .add:hover {
+  background: #2a2e34;
+}
+.seat small {
+  margin-right: 8px;
+  color: #8fe0a4;
+  font-size: inherit;
+}
+.seat .who[aria-pressed='true'] {
+  border-color: var(--gold);
+}
+.seat .away {
+  padding: 5px 12px;
+  color: var(--dim);
+  font-size: 20px;
+}
+.seats .add {
+  border: 2px dashed #6d6453;
+  color: var(--gold);
+}
+.seats .dim {
+  color: var(--dim);
+}
+.seats .dim:empty {
+  display: none;
+}
+.face {
+  position: relative;
+}
+.face .whose {
+  position: absolute;
+  top: 5px;
+  left: 6px;
+  padding: 1px 7px;
+  border-radius: 3px;
+  background: #0c0d10e0;
+  color: #8fe0a4;
+  font-size: 13px;
+}
+.face .whose:empty {
+  display: none;
+}
 #test.guest .open,
 #test.guest .body {
   display: none;

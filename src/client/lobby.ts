@@ -176,11 +176,20 @@ export class Lobby {
 export class TeamPanel {
   private readonly list: HTMLElement;
   private readonly leave: HTMLButtonElement;
+  private readonly help: HTMLButtonElement;
   private shown = '';
   private rows: { id: number; what: HTMLElement; fill: HTMLElement; carried: HTMLElement; shown: string }[] = [];
 
-  constructor(private readonly root: HTMLElement, onLeave: () => void) {
+  constructor(private readonly root: HTMLElement, onLeave: () => void, onHelp: () => void) {
     this.list = make('div', '', root);
+    this.help = make('button', 'help', root);
+    make('kbd', '', this.help, 'G');
+    make('span', '', this.help, 'Call for help');
+    this.help.title = 'Your bots leave what they are doing and fight beside you for 20 seconds';
+    this.help.addEventListener('click', () => {
+      this.help.blur();
+      onHelp();
+    });
     this.leave = make('button', 'plain', root, 'Leave game');
     let sure: ReturnType<typeof setTimeout> | undefined;
     this.leave.addEventListener('click', () => {
@@ -205,8 +214,12 @@ export class TeamPanel {
     this.shown = '';
   }
 
-  update(world: World, me: number, names: ReadonlyMap<number, string>): void {
+  /** `helping` holds the bots on their way to the player, or is left out in a game with others. */
+  update(world: World, me: number, names: ReadonlyMap<number, string>, helping?: ReadonlySet<number>): void {
     this.root.hidden = false;
+    this.leave.hidden = helping !== undefined;
+    this.help.hidden = helping === undefined;
+    this.help.classList.toggle('coming', !!helping?.size);
     const others = world.heroes.filter((h) => h.id !== me);
     const now = others.map((h) => `${h.id}${names.get(h.id)}`).join();
     if (this.shown !== now || others.length === 0) {
@@ -226,7 +239,7 @@ export class TeamPanel {
       const hero = world.heroes.find((h) => h.id === id);
       if (!hero) continue;
       const back = Math.ceil(hero.respawnIn / TICKS_PER_SECOND);
-      setText(what, `${HEROES[hero.type].name}, level ${hero.level}${back > 0 ? `, back in ${back}` : ''}`);
+      setText(what, `${HEROES[hero.type].name}, level ${hero.level}${back > 0 ? `, back in ${back}` : helping?.has(id) ? ', helping' : ''}`);
       fill.style.transform = `scaleX(${back > 0 ? 0 : hero.health / heroStats(hero).health})`;
       const items = hero.items.map((held) => held?.id ?? '').join();
       if (row.shown === items) continue;

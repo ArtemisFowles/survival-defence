@@ -11,6 +11,7 @@ import { heroStats } from '../rules/stats';
 import { createWorld, TICKS_PER_SECOND, type Command, type GameEvent, type World } from '../rules/world';
 import { knock, openDoor, type Door } from '../net/peers';
 import { GuestSession, HostSession, type Hooks, type Session } from '../net/session';
+import { Bot } from './bot';
 import { startHeartbeat } from './heartbeat';
 import { LoadingScreen } from './loading';
 import { Lobby, StartScreen, TeamPanel } from './lobby';
@@ -20,7 +21,7 @@ import { padUnder, reachable, step } from '../rules/step';
 import { HelperBar } from './helperbar';
 import { Input, type Caster } from './input';
 import { Minimap } from './minimap';
-import { AbilityBar, AttributePanel, buildHeroChoice, describeUnderWay, setText } from './panel';
+import { AbilityBar, AttributePanel, buildHeroChoice, describeUnderWay, seatName, setText } from './panel';
 import { Renderer, type AimPreview } from './render';
 import { titleOf } from './scene/dress';
 import { MODEL_IDS } from './scene/models';
@@ -85,6 +86,9 @@ let session: Session | null = null;
 let door: Door | null = null;
 let code = '';
 let names: ReadonlyMap<number, string> = new Map();
+/** Heroes picked for bots, which only come along when playing alone, and those now playing. */
+const botHeroes: HeroTypeId[] = [];
+let bots: Bot[] = [];
 /** How many times as fast as usual the game runs. Only the dev menu changes it. */
 let speed = 1;
 const sound = new SoundPlayer();
@@ -192,6 +196,16 @@ function togglePause(): void {
   else showHint('Only the host can pause');
 }
 
+/** Asks the bots to come and fight beside the player, wherever that is. */
+function callHelp(): void {
+  if (bots.length === 0 || !accepting()) return;
+  const hero = myHero();
+  if (hero.respawnIn > 0) return showHint('Your hero is dead');
+  for (const bot of bots) bot.call(world, me);
+  renderer.mark('moveMark', hero);
+  sound.play('learned');
+}
+
 /** Back to the hero, or free to look elsewhere. */
 function toggleCamera(): void {
   if (choosing) return;
@@ -258,6 +272,7 @@ const input = new Input(canvas, {
   togglePause,
   toggleStats: () => attributePanel.toggle(),
   toggleCamera,
+  callHelp,
   toggleSound: () => soundControl.toggle(),
 });
 
@@ -289,7 +304,7 @@ element('minimap').addEventListener('pointerdown', (e) => {
 // Everything is made while the loading screen is up, so that nothing has to be waited for later on,
 // above all not by friends in a game together. One piece at a time, so that the screen can show how far it is.
 const loading = new LoadingScreen(element('loading'));
-const showHeroAgain = buildHeroChoice(element('heroes'), (canvas, type) => loading.add('Calling the heroes', 2, () => renderer.portrait(canvas, type)), pickHero, () => session !== null);
+const showHeroAgain = buildHeroChoice(element('heroes'), (canvas, type) => loading.add('Calling the heroes', 2, () => renderer.portrait(canvas, type)), pickHero, () => session !== null, botHeroes);
 for (const says of ['Raising the walls', 'Growing the forest', 'Laying the stones', 'Hanging the lamps', 'Hanging the lamps']) loading.first(says, 5, () => renderer.build(world.level));
 loading.first('Lighting the fires', 25, () => draw(0));
 loading.first('Forging the iron', 8, () => makeFrame(document.querySelector('footer')!));
@@ -321,7 +336,10 @@ function pickHero(type: HeroTypeId): void {
 }
 
 function startGame(type: HeroTypeId): void {
-  begin(createWorld(Date.now(), undefined, undefined, type), 1, new Map());
+  const next = createWorld(Date.now(), undefined, undefined, [type, ...botHeroes]);
+  const company = next.heroes.slice(1);
+  begin(next, 1, new Map(company.map((h, i) => [h.id, seatName(i + 1)])));
+  bots = company.map((h, i) => new Bot(h.id, i, h.type));
   paused = false;
   speed = testMenu.speed;
 }
@@ -329,7 +347,7 @@ function startGame(type: HeroTypeId): void {
 // --- Playing with others ---
 
 const lobby = new Lobby(element('lobby'), () => session?.isHost && session.start(Date.now()), () => leaveGame());
-const team = new TeamPanel(element('team'), () => leaveGame());
+const team = new TeamPanel(element('team'), () => leaveGame(), callHelp);
 const start = new StartScreen(element('start'), {
   single: chooseHero,
   async host(name) {
@@ -395,6 +413,7 @@ function showStart(why = ''): void {
 
 function begin(next: World, hero: number, called: ReadonlyMap<number, string>): void {
   world = next;
+  bots = [];
   ui.news.replaceChildren();
   me = renderer.me = hero;
   names = renderer.names = called;
@@ -579,7 +598,7 @@ function playTick(): boolean {
   else if (session) return session.tick();
   else {
     renderer.beforeTick(world);
-    const events = step(world, waiting);
+    const events = step(world, [...waiting, ...bots.flatMap((bot) => bot.think(world))]);
     waiting = [];
     played(world, events);
   }
@@ -687,6 +706,8 @@ function updateText(): void {
   shop.update(world, hero);
   testMenu.update(world, hero.type, speed, session !== null && !session.isHost);
   if (session) team.update(world, me, names);
+  else if (bots.length > 0) team.update(world, me, names, new Set(bots.filter((bot) => bot.isHelping(world)).map((bot) => bot.heroId)));
+  else team.hide();
   itemBar.update(world, hero, shop.open);
   element('shop-button').classList.toggle('near', shopNear(world, hero) !== null);
   const onPad = hero.respawnIn === 0 && padUnder(world, hero);

@@ -8,6 +8,7 @@ import { guardStats, heroStats, type HeroStats } from '../rules/stats';
 import { giftOf } from '../rules/summons';
 import { TICKS_PER_SECOND, type Hero } from '../rules/world';
 import type { UnderWay } from './underway';
+import { MOST_BOTS } from './bot';
 import { abilityIcon } from './abilityicons';
 import { ABILITY_KEYS, ULTIMATE_KEY } from './input';
 import { byFinger } from './touch';
@@ -360,8 +361,11 @@ export function buildHeroChoice(
   onChoose: (type: HeroTypeId) => void,
   /** Whether pointing out a hero is enough to pick it, as it is with others, where nothing starts yet. */
   atOnce: () => boolean,
+  /** The bots to come along, chosen here too. Not used with others. */
+  bots: HeroTypeId[],
 ): () => void {
   root.replaceChildren();
+  const seats = make('div', 'seats', root);
   const faces = make('div', 'faces', root);
   const details = make('div', 'details', root);
   const all = Object.keys(HEROES) as HeroTypeId[];
@@ -379,26 +383,85 @@ export function buildHeroChoice(
     const face = make('button', 'face', groups[primary]);
     portrait(make('canvas', '', face), type);
     make('strong', '', face, name);
+    make('small', 'whose', face);
     face.addEventListener('click', () => {
       pick(type);
       if (atOnce()) onChoose(type);
     });
-    face.addEventListener('dblclick', () => !atOnce() && onChoose(type));
+    face.addEventListener('dblclick', () => !atOnce() && seat === 0 && onChoose(type));
     return face;
   });
 
-  let shown = types[0]!;
+  let mine = types[0]!;
+  /** Whose hero is being chosen: 0 for the player, and then the bots. */
+  let seat = 0;
+  const heroOf = (n: number) => (n === 0 ? mine : bots[n - 1]!);
   const pick = (type: HeroTypeId) => {
-    shown = type;
-    buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(types[i] === type)));
-    describeHero(details, type);
-    if (atOnce()) return;
-    const play = make('button', 'play', details, `Play as ${HEROES[type].name}`);
-    play.addEventListener('click', () => onChoose(type));
+    if (atOnce()) seat = 0;
+    if (seat === 0) mine = type;
+    else bots[seat - 1] = type;
+    show();
   };
-  pick(shown);
-  return () => pick(shown);
+  const show = () => {
+    const alone = !atOnce();
+    const type = heroOf(seat);
+    seats.hidden = !alone;
+    buttons.forEach((b, i) => {
+      b.setAttribute('aria-pressed', String(types[i] === type));
+      const whose = alone && bots.length > 0 ? [0, 1, 2].filter((n) => heroOf(n) === types[i]).map(seatName) : [];
+      setText(b.querySelector('.whose')!, whose.join(', '));
+    });
+    describeHero(details, type);
+    if (!alone) return;
+    showSeats();
+    const company = bots.length === 0 ? '' : bots.length === 1 ? ' with a bot' : ` with ${bots.length} bots`;
+    const play = make('button', 'play', details, `Play as ${HEROES[mine].name}${company}`);
+    play.addEventListener('click', () => onChoose(mine));
+  };
+  const showSeats = () => {
+    seats.replaceChildren();
+    for (let n = 0; n <= bots.length; n++) {
+      const box = make('span', 'seat', seats);
+      const choose = make('button', 'who', box);
+      make('small', '', choose, seatName(n));
+      make('b', '', choose, HEROES[heroOf(n)].name);
+      choose.setAttribute('aria-pressed', String(n === seat));
+      choose.addEventListener('click', () => {
+        seat = n;
+        show();
+      });
+      if (n === 0) continue;
+      const away = make('button', 'away', box, '×');
+      away.setAttribute('aria-label', `Remove ${seatName(n)}`);
+      away.title = 'Remove';
+      away.addEventListener('click', () => {
+        bots.splice(n - 1, 1);
+        seat = 0;
+        show();
+      });
+    }
+    if (bots.length < MOST_BOTS) {
+      const add = make('button', 'add', seats, bots.length === 0 ? '+ Add a bot teammate' : '+ Add another bot');
+      add.addEventListener('click', () => {
+        // Somebody of another kind than those already there, until the player picks.
+        const taken = [mine, ...bots].map((t) => HEROES[t].primary);
+        bots.push(types.find((t) => !taken.includes(HEROES[t].primary))!);
+        seat = bots.length;
+        show();
+      });
+    }
+    const hint = seat === 0 ? '' : `Now pick a hero for ${seatName(seat)}`;
+    make('span', 'dim', seats, hint);
+  };
+  show();
+  return () => {
+    seat = 0;
+    show();
+  };
 }
+
+/** What a place in the team is called: the player first, and then the bots. */
+export const seatName = (n: number) => (n === 0 ? 'You' : `Bot ${n}`);
 
 function describeHero(root: HTMLElement, type: HeroTypeId): void {
   root.replaceChildren();

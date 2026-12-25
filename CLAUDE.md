@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.29.1**, on `main`: treants that take after their hero, and cheaper mana potions, to match the healing ones. Waiting for the owner to try it together with 0.29.0.
+- Version **0.30.0**, on `main`: one or two bots beside a single player. Waiting for the owner to try it together with 0.29.0 and 0.29.1.
+  0.29.1 was: treants that take after their hero, and cheaper mana potions, to match the healing ones.
   0.29.0 was: items a quarter weaker, less from each point of agility and intellect, cleave and critical hits on separate items, grand items made from middle ones, cheaper healing potions, and golems that reach.
   0.28.1 was: weaker Q abilities, measured against the health of each wave.
   0.28.0 was: eight ranks for Q, E and F and four for the ultimate, casters' damage growing the most, and an orb for spell damage in each shop.
@@ -63,6 +64,11 @@ and is sent the whole game if it differs. The host never trusts a guest: `cleanC
 PeerJS's free public service introduces browsers, and is the one thing relied on that is not ours. All on the same version, no joining midway.
 More monsters means more gold to share, as asked. They are also sturdier, as a simulated team otherwise barely lost a life: with this, pairs without items fall
 at about wave 18 and fours at 20 to 27, against 8 to 18 alone. The simulated team always fights side by side, which real players may not.
+
+**Bots** (0.30.0, as asked): one or two beside a single player, never three, each with a hero the player picks on the choice screen. They act by themselves and need not follow the player. G or a button calls them over for 20 seconds.
+- `src/client/bot.ts` looks at the world and gives ordinary commands, so the rules know nothing of it. It must walk to shops and pay. A bot counts as a player in `TOGETHER`: our choice, to be judged by the owner.
+- The first bot meets monsters far out and the second nearer the goal. They shop when it is quiet, or after 20 to 40 seconds of having the gold. Their shopping lists are those of `balance.ts`, one per primary attribute and one for Wyrmsworn.
+- `tools/bots.ts` plays whole games with bots alone. On seed 1 pairs reach waves 27 to past 32. With a player who does nothing two bots lose at 23 to 24. Not in games with others: they would have to run on the host only.
 
 **Map.** All paths were doubled to 280 wide in 0.19.0 and the map grew to fit. Balance alone hardly moved, except that
 Duskhunter with items now falls at waves 18 to 20 (8 on one seed in five), against 19 to beyond 25 before. Left for the owner to judge.
@@ -257,7 +263,7 @@ Steps 0 to 4 on a computer are the moonlit look, 5 and 6 the cartoon as a last r
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 263 tests at 0.29.1
+    npm test                          # 279 tests at 0.30.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"
@@ -265,6 +271,7 @@ Steps 0 to 4 on a computer are the moonlit look, 5 and 6 the cartoon as a last r
     BUILD="hawkCloak thirstingBlade splitter" GRANDBUILD="eagleMantle vampireBlade" tools/balance.sh items 1 40  # with other items
     HEROES="0,6 0,2,6,10" tools/balance.sh plain 1 28  # teams of two and of four. Fours need SECONDS_EACH=165
     PLAYERS=4 tools/crowd.sh 1 1 12   # the same as below with overlapping waves
+    npx rolldown tools/bots.ts --platform node --file /tmp/bots.mjs && node /tmp/bots.mjs 2,4 1 30  # bots playing Berserker and Stormcaller. IDLE=1: the first hero does nothing
     tools/crowd.sh 2 1 25             # waves with nobody fighting: must end with "left 0"
     node tools/bench.cjs 4,2          # time a frame takes at those picture steps. Needs `npx vite --port 5199`. TOUCH=1 for phones
 
