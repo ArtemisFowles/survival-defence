@@ -2,7 +2,7 @@ import type { HeroTypeId } from '../data/units';
 import { MOST_PLAYERS } from '../data/waves';
 import { step } from '../rules/step';
 import { createWorld, type Command, type GameEvent, type World } from '../rules/world';
-import { cleanCommand, cleanName, isHero, type FromGuest, type FromHost, type Player } from './messages';
+import { cleanChat, cleanCommand, cleanName, isHero, type FromGuest, type FromHost, type Player } from './messages';
 import { packed, sumOf, unpacked } from './same';
 
 // A game with several players, from the host's side and from a guest's. Neither knows how messages travel,
@@ -26,6 +26,8 @@ export interface Hooks {
   /** The game was put right from the host's. */
   replaced(world: World): void;
   paceChanged(paused: boolean, speed: number): void;
+  /** Someone said something, perhaps the player here. */
+  chatted(from: string, text: string, mine: boolean): void;
   /** Nothing more will come: for a guest, why. */
   over(why: string): void;
 }
@@ -38,6 +40,9 @@ export const GIVE_UP_AFTER = 20_000;
 const SAY_SOMETHING_AFTER = 2000;
 /** A guest can send no more than this in one message. */
 const MOST_COMMANDS = 60;
+/** Nor say more than so many things in so many milliseconds. */
+const MOST_CHAT = 6;
+const CHAT_WITHIN = 6000;
 
 interface Guest {
   link: Link<FromHost, FromGuest>;
@@ -46,6 +51,8 @@ interface Guest {
   joined: boolean;
   heroId: number;
   heard: number;
+  /** When it last said things. */
+  said: number[];
 }
 
 export class HostSession {
@@ -77,7 +84,7 @@ export class HostSession {
 
   /** Someone has got through to us. They still have to say hello. */
   welcome(link: Link<FromHost, FromGuest>): void {
-    const guest: Guest = { link, player: { name: '', hero: null, ready: false }, joined: false, heroId: 0, heard: this.now() };
+    const guest: Guest = { link, player: { name: '', hero: null, ready: false }, joined: false, heroId: 0, heard: this.now(), said: [] };
     this.guests.push(guest);
     link.onMessage = (message) => this.hear(guest, message);
     link.onClose = () => this.drop(guest);
@@ -119,6 +126,18 @@ export class HostSession {
     this.world = createWorld(seed, undefined, undefined, players.map((p) => p.hero));
     this.hooks.started(this.world, 1, new Map(players.map((p, i) => [i + 1, p.name])));
     this.setPace({});
+  }
+
+  /** Says something to everyone, at any time. */
+  say(text: string): void {
+    this.passOn(this.mine.name, text, null);
+  }
+
+  private passOn(from: string, raw: unknown, by: Guest | null): void {
+    const text = cleanChat(raw);
+    if (!text) return;
+    this.hooks.chatted(from, text, by === null);
+    for (const guest of this.guests) if (guest.joined) this.tell(guest, { t: 'chat', from, text, yours: guest === by });
   }
 
   /** Everyone goes back to choosing heroes. */
@@ -213,6 +232,14 @@ export class HostSession {
         guest.player.ready = true;
         this.tellLobby();
         return;
+      case 'chat': {
+        const now = this.now();
+        guest.said = guest.said.filter((at) => now - at < CHAT_WITHIN);
+        if (guest.said.length >= MOST_CHAT) return;
+        guest.said.push(now);
+        this.passOn(guest.player.name, message.text, guest);
+        return;
+      }
       case 'commands': {
         if (!this.world || !guest.heroId || !Array.isArray(message.commands)) return;
         for (const raw of message.commands.slice(0, MOST_COMMANDS)) {
@@ -298,6 +325,11 @@ export class GuestSession {
     this.link.send({ t: 'ready' });
   }
 
+  /** Shown here too once the host passes it on, so that everyone reads things in the same order. */
+  say(text: string): void {
+    this.link.send({ t: 'chat', text });
+  }
+
   command(command: Command): void {
     this.sending.push(command);
   }
@@ -379,6 +411,11 @@ export class GuestSession {
         // Those from before a world that was sent are already part of it.
         const next = world.tick + this.queue.length + 1;
         this.queue.push(...message.ticks.slice(Math.max(0, next - message.from)));
+        return;
+      }
+      case 'chat': {
+        const text = cleanChat(message.text);
+        if (text) this.hooks.chatted(cleanName(message.from, 'Someone'), text, message.yours === true);
         return;
       }
       case 'pace':

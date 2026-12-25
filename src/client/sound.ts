@@ -156,6 +156,9 @@ const SOUNDS = {
   coins: [ring(2093, 0.16, 0.13), ring(2637, 0.2, 0.13, 0.05), ring(2349, 0.24, 0.1, 0.11)],
   drink: [0, 0.1, 0.2].map((after): Layer => ({ wave: 'sine', from: 260, to: 520, lasts: 0.08, loud: 0.3, after })),
   learned: [ring(784, 0.25, 0.16), ring(1175, 0.4, 0.15, 0.07)],
+  chat: [ring(988, 0.12, 0.09), ring(1319, 0.18, 0.08, 0.07)],
+  /** Bots are sent somewhere. */
+  ping: [ring(880, 0.35, 0.16), ring(1175, 0.45, 0.12, 0.1)],
   refused: [{ wave: 'triangle', from: 150, to: 110, lasts: 0.12, loud: 0.3 }],
 } satisfies Record<string, Sound>;
 

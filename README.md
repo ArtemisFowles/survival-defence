@@ -32,7 +32,9 @@ messages on where a network allows no direct connection. A very strict network c
 ## Play with bots
 
 Choose **Single player**, then **Add a bot teammate**, once or twice, and click a face to say which hero it plays. Click **You** to choose your own.
-Bots fight, learn, shop and drink potions by themselves. **G**, or the button under their health bars, calls them to your side for 20 seconds.
+Bots fight, learn, shop and drink potions by themselves. Left alone they hold the junction at the top of the map, and go after what slips past.
+**G**, or **Send bots** under their health bars, and then a click on the ground or the small map sends them to guard that place until you send them elsewhere.
+With two bots, press **G** again to pick just one, or use the button beside it. Send them to the junction and they look after themselves again.
 A bot counts as a player: there are more and sturdier monsters, gold and experience are shared, and there are 25 more lives.
 The game is still yours alone, so you can pause it.
 
@@ -62,7 +64,8 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 | Tab | Switch Q, E, F and R between the hero and its helper. Movement stays with the hero |
 | Mouse wheel | See further, up to 30% wider, or come back in |
 | Arrow keys | Move the camera away from your hero |
-| G | Call your bots to help you |
+| G | Then left-click: send your bots to guard a place |
+| Enter | Talk to the others in a multiplayer game, also while choosing heroes |
 | V, or the button under the map | Bring the camera back to your hero, or let it go |
 | C | Show or hide your hero's numbers, such as damage, critical chance, lifesteal and cooldown reduction |
 | M | Sound on or off. The volume is in the bar at the top |

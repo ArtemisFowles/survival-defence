@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Bot, HELPS_FOR, shoppingList } from '../src/client/bot';
+import { Bot, GUARDS, junctionOf, shoppingList } from '../src/client/bot';
 import { HEROES, type HeroTypeId } from '../src/data/units';
 import { distance } from '../src/rules/geometry';
 import { stockOf } from '../src/rules/items';
@@ -36,25 +36,42 @@ describe('a bot', () => {
     expect(world.kills).toBeGreaterThan(5);
   });
 
-  it('walks to a shop to buy there, and comes back', () => {
+  it('holds the junction at the top of the map when left alone', () => {
+    const { world, hero, bot } = game('berserker');
+    world.nextWaveIn = Infinity;
+    const top = junctionOf(world.level);
+    expect(top).toEqual({ x: world.level.width / 2, y: 460 });
+    expect(play(world, bot, 60, () => distance(hero, top) < 170)).toBe(true);
+    play(world, bot, 20);
+    expect(distance(hero, top)).toBeLessThan(170);
+  });
+
+  it('goes to a shop when it has the gold, and back to the junction', () => {
     const { world, hero, bot } = game('berserker');
     world.nextWaveIn = Infinity;
     hero.gold = 5000;
-    const start = { x: hero.x, y: hero.y };
-    expect(play(world, bot, 60, () => hero.items.some((i) => i && stockOf(i.id) === 'middle'))).toBe(true);
-    expect(distance(hero, start)).toBeGreaterThan(500);
+    expect(play(world, bot, 90, () => hero.items.some((i) => i && stockOf(i.id) === 'middle'))).toBe(true);
     hero.gold = 0;
-    expect(play(world, bot, 30, () => distance(hero, start) < 260)).toBe(true);
+    expect(play(world, bot, 60, () => distance(hero, junctionOf(world.level)) < 170)).toBe(true);
   });
 
-  it('comes when called, for a while', () => {
-    const { world, player, hero, bot } = game('nightblade');
+  it('guards the place it is sent to, until it is sent elsewhere', () => {
+    const { world, hero, bot } = game('nightblade');
     world.nextWaveIn = Infinity;
-    Object.assign(player, { x: world.level.width / 2, y: 700 });
-    player.order = { type: 'idle', post: { x: player.x, y: player.y } };
-    bot.call(world, player.id);
-    expect(play(world, bot, HELPS_FOR / toTicks(1) - 1, () => distance(hero, player) < 250)).toBe(true);
-    expect(play(world, bot, 40, () => !bot.isHelping(world) && distance(hero, player) > 800)).toBe(true);
+    const [left, below] = [{ x: 400, y: 460 }, { x: world.level.width / 2, y: 1300 }];
+    bot.guard(world, left);
+    expect(play(world, bot, 60, () => distance(hero, left) < 80)).toBe(true);
+    // Gold does not tempt it away at once, and a monster far off does not either.
+    hero.gold = 5000;
+    let furthest = 0;
+    play(world, bot, 15, () => ((furthest = Math.max(furthest, distance(hero, left))), false));
+    expect(furthest).toBeLessThan(GUARDS);
+    hero.gold = 0;
+    bot.guard(world, below);
+    expect(play(world, bot, 60, () => distance(hero, below) < 80)).toBe(true);
+    // Sent to the junction, it is its own master again.
+    bot.guard(world, junctionOf(world.level));
+    expect(bot.guarding).toBeNull();
   });
 
   it('does nothing while its hero is dead, apart from learning', () => {

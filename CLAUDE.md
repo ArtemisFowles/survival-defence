@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.31.2**, on `main`: no more hiss of rain, and a sound for each weapon.
+- Version **0.32.0**, on `main`: chat, pings on the ground for bots, and bots that hold the junction.
+  0.31.2 was: no more hiss of rain, and a sound for each weapon.
   0.31.1 was: stronger Tangling roots from rank 4.
   0.31.0 was: treants that taunt, hunt spiders and can be sent elsewhere, Regrowth by share of health, 10 seconds to give an item back, and a question before the page is left. Waiting for the owner to try it with 0.30.0 and 0.29.
   0.30.0 was: one or two bots beside a single player.
@@ -68,10 +69,15 @@ PeerJS's free public service introduces browsers, and is the one thing relied on
 More monsters means more gold to share, as asked. They are also sturdier, as a simulated team otherwise barely lost a life: with this, pairs without items fall
 at about wave 18 and fours at 20 to 27, against 8 to 18 alone. The simulated team always fights side by side, which real players may not.
 
-**Bots** (0.30.0, as asked): one or two beside a single player, never three, each with a hero the player picks on the choice screen. They act by themselves and need not follow the player. G or a button calls them over for 20 seconds.
+**Chat** (0.32.0, as asked): Enter to type and Enter to send, in the lobby and in the game, only with others (`chat.ts`). The host passes everything on, cleans it and lets a guest say six things in six seconds. It is no part of the rules.
+
+**Bots** (0.30.0, as asked): one or two beside a single player, never three, each with a hero the player picks on the choice screen. They act by themselves and need not follow the player.
 - `src/client/bot.ts` looks at the world and gives ordinary commands, so the rules know nothing of it. It must walk to shops and pay. A bot counts as a player in `TOGETHER`: our choice, to be judged by the owner.
-- The first bot meets monsters far out and the second nearer the goal. They shop when it is quiet, or after 20 to 40 seconds of having the gold. Their shopping lists are those of `balance.ts`, one per primary attribute and one for Wyrmsworn.
-- `tools/bots.ts` plays whole games with bots alone. On seed 1 pairs reach waves 27 to past 32. With a player who does nothing two bots lose at 23 to 24. Not in games with others: they would have to run on the host only.
+- Since 0.32.0, as asked: left alone they hold the T junction at the top (`junctionOf`), and G then a click sends them to guard a place until sent elsewhere. Our additions: G again picks one of two bots,
+  sending one to the junction frees it, one that guards stays 45 seconds before it thinks of shopping and then only goes when it is quiet, and still goes back for a potion when nearly dead. Bots go after what slips past the junction, the second one even in a fight.
+- They shop when it is quiet, or after 20 to 40 seconds of having the gold. Their shopping lists are those of `balance.ts`, one per primary attribute and one for Wyrmsworn.
+- `tools/bots.ts` plays whole games with bots alone. On seed 1 pairs get past wave 30 with all lives, where they lost at 27 before 0.32.0. With a player who does nothing two bots lose at 23 to 24, and one bot at 13 to 17,
+  up to a few waves sooner than when it stayed near the goal: archers and casters die two or three times as often up there alone. Carrying potions and falling back sooner did not help. Not in games with others: they would have to run on the host only.
 
 **Map.** All paths were doubled to 280 wide in 0.19.0 and the map grew to fit. Balance alone hardly moved, except that
 Duskhunter with items now falls at waves 18 to 20 (8 on one seed in five), against 19 to beyond 25 before. Left for the owner to judge.
@@ -281,7 +287,7 @@ Each hero has a weapon (`WEAPONS`) with a sound for the swing or shot and one fo
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 285 tests at 0.31.2
+    npm test                          # 288 tests at 0.32.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"

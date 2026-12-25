@@ -20,8 +20,8 @@ export class Minimap {
     };
   }
 
-  /** `view` is the outline of the ground now on screen. */
-  draw(world: World, view: readonly Point[], me: number): void {
+  /** `view` is the outline of the ground now on screen, and `posts` the places bots were sent to guard. */
+  draw(world: World, view: readonly Point[], me: number, posts: readonly Point[] = []): void {
     const { canvas, ctx } = this;
     const ratio = window.devicePixelRatio || 1;
     const w = Math.round(canvas.clientWidth * ratio);
@@ -50,6 +50,13 @@ export class Minimap {
       if (hero.respawnIn > 0) continue;
       dot(hero, '#ffffff', 5.5);
       dot(hero, hero.id === me ? '#1f7bff' : '#2fae55', 4);
+    }
+    for (const p of posts) {
+      ctx.beginPath();
+      ctx.arc(p.x * scale, p.y * scale, 8 * ratio, 0, Math.PI * 2);
+      ctx.strokeStyle = '#8fe0a4';
+      ctx.lineWidth = 2 * ratio;
+      ctx.stroke();
     }
     ctx.strokeStyle = '#fffc';
     ctx.lineWidth = 1.5 * ratio;

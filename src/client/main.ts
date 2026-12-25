@@ -11,7 +11,8 @@ import { heroStats } from '../rules/stats';
 import { createWorld, TICKS_PER_SECOND, type Command, type GameEvent, type World } from '../rules/world';
 import { knock, openDoor, type Door } from '../net/peers';
 import { GuestSession, HostSession, type Hooks, type Session } from '../net/session';
-import { Bot } from './bot';
+import { Bot, GUARDS } from './bot';
+import { Chat } from './chat';
 import { startHeartbeat } from './heartbeat';
 import { LoadingScreen } from './loading';
 import { Lobby, StartScreen, TeamPanel } from './lobby';
@@ -139,6 +140,10 @@ const UNDER_FINGER = 24;
 
 const touch = new Touch(canvas, {
   press(at) {
+    if (input.pinging && !paused) {
+      input.aimAt(renderer.toMap(at));
+      return true;
+    }
     if (paused) {
       togglePause();
       return true;
@@ -196,14 +201,30 @@ function togglePause(): void {
   else showHint('Only the host can pause');
 }
 
-/** Asks the bots to come and fight beside the player, wherever that is. */
-function callHelp(): void {
+/** Every bot, then each of several by itself, then none. */
+function nextPing(): void {
   if (bots.length === 0 || !accepting()) return;
-  const hero = myHero();
-  if (hero.respawnIn > 0) return showHint('Your hero is dead');
-  for (const bot of bots) bot.call(world, me);
-  renderer.mark('moveMark', hero);
-  sound.play('learned');
+  const all = bots.map((bot) => bot.heroId);
+  const choices = all.length > 1 ? [all, ...all.map((id) => [id])] : [all];
+  const now = input.pinging?.join();
+  aimPing(choices[now === undefined ? 0 : choices.findIndex((ids) => ids.join() === now) + 1] ?? null);
+}
+
+function aimPing(ids: readonly number[] | null): void {
+  if (!accepting()) return;
+  input.aimPing(ids);
+  if (!ids) hintUntil = 0;
+  else say(`${touch.on ? 'Tap' : 'Click'} the place ${ids.length > 1 ? 'your bots are' : `${names.get(ids[0]!)} is`} to guard`, 4000);
+}
+
+/** Sends bots to guard a place, until they are sent elsewhere. */
+function ping(ids: readonly number[], at: Point): void {
+  if (!accepting()) return;
+  const spot = reachable(world, 17, at);
+  for (const bot of bots) if (ids.includes(bot.heroId)) bot.guard(world, spot);
+  hintUntil = 0;
+  renderer.ping(spot);
+  sound.play('ping');
 }
 
 /** Back to the hero, or free to look elsewhere. */
@@ -274,7 +295,8 @@ const input = new Input(canvas, {
   togglePause,
   toggleStats: () => attributePanel.toggle(),
   toggleCamera,
-  callHelp,
+  nextPing,
+  ping,
   wrongKey: () => accepting() && showHint(`Press ${ULTIMATE_KEY} to improve ${ABILITY_KEYS[3]}`),
   toggleSound: () => soundControl.toggle(),
 });
@@ -299,9 +321,13 @@ const attributePanel = new AttributePanel(element('attributes'), (hero) => {
 const soundControl = new SoundControl(element('sound'), sound);
 const helperBar = new HelperBar(element('helper'), (slot) => input.pressAbility('helper', slot));
 
+/** The tap that chose a place on the small map does not also change its size. */
+let aimedOnMinimap = false;
 element('minimap').addEventListener('pointerdown', (e) => {
   window.focus();
-  if (e.button === 0 && input.aim !== null) input.aimAt(minimap.toMap(e, world.level));
+  const aiming = e.button === 0 && input.aim !== null;
+  if (aiming) input.aimAt(minimap.toMap(e, world.level));
+  aimedOnMinimap = aiming;
 });
 
 // Everything is made while the loading screen is up, so that nothing has to be waited for later on,
@@ -350,7 +376,9 @@ function startGame(type: HeroTypeId): void {
 // --- Playing with others ---
 
 const lobby = new Lobby(element('lobby'), () => session?.isHost && session.start(Date.now()), () => leaveGame());
-const team = new TeamPanel(element('team'), () => leaveGame(), callHelp);
+const team = new TeamPanel(element('team'), () => leaveGame(), nextPing, (id) => aimPing(input.pinging?.join() === String(id) ? null : [id]));
+const chat = new Chat((text) => session?.say(text), () => sound.play('chat'));
+element('touch-chat').addEventListener('click', () => chat.open());
 const start = new StartScreen(element('start'), {
   single: chooseHero,
   async host(name) {
@@ -360,6 +388,7 @@ const start = new StartScreen(element('start'), {
     hosting.speed = testMenu.speed;
     enter(hosting);
     lobby.show(code, hosting.players, 0, true, hosting.whyNotStart);
+    chat.place(element('lobby'), false);
   },
   async join(name, typed) {
     const link = await knock(typed);
@@ -376,6 +405,7 @@ const hooks: Hooks = {
     if (!session) return;
     if (!choosing || ui.choose.hidden) chooseHero();
     lobby.show(code, players, place, session.isHost, session.isHost ? session.whyNotStart : null);
+    chat.place(element('lobby'), false);
   },
   started: begin,
   beforeTick: (world) => renderer.beforeTick(world),
@@ -385,6 +415,7 @@ const hooks: Hooks = {
     paused = stopped;
     speed = times;
   },
+  chatted: (from, text, mine) => chat.add(from, text, mine),
   over: (why) => leaveGame(why),
 };
 
@@ -401,6 +432,7 @@ function leaveGame(why = ''): void {
   setTimeout(() => shut?.close(), 600);
   session = door = null;
   paused = false;
+  chat.end();
   lobby.hide();
   team.hide();
   showStart(why);
@@ -426,6 +458,7 @@ function begin(next: World, hero: number, called: ReadonlyMap<number, string>): 
   abilityBar.build(HEROES[type].abilities);
   input.cancelAim();
   shop.toggle(false);
+  if (session) chat.place(document.querySelector('main')!, true);
   steered = { dx: 0, dy: 0 };
   chosenCaster = 'hero';
   waiting = [];
@@ -457,7 +490,7 @@ element('shop-close').addEventListener('click', () => shop.toggle(false));
 element('touch-pause').addEventListener('click', togglePause);
 element('touch-sound').addEventListener('click', () => soundControl.toggle());
 element('teleport').addEventListener('click', () => send({ type: 'teleport', heroId: me }));
-element('minimap').addEventListener('click', () => touch.on && element('minimap').classList.toggle('large'));
+element('minimap').addEventListener('click', () => touch.on && !aimedOnMinimap && element('minimap').classList.toggle('large'));
 touch.start();
 
 /** While the hero is dead its keys are no use, so they go to the helper. */
@@ -541,8 +574,12 @@ function sendLetGo(): void {
 
 function showHint(text: string): void {
   sound.play('refused');
+  say(text, 1500);
+}
+
+function say(text: string, lasts: number): void {
   setText(ui.hint, text);
-  hintUntil = performance.now() + 1500;
+  hintUntil = performance.now() + lasts;
 }
 
 /** Near enough to a monster for a click beside it to mean that one. */
@@ -562,6 +599,7 @@ function monsterFor(slot: number, hovered: number | null, at: Point): number | n
 /** The circle to show while choosing where to cast. */
 function aimPreview(): AimPreview | null {
   const at = input.pointer;
+  if (input.pinging) return { heroId: me, range: null, radius: GUARDS, at };
   const helperSlot = input.aimedSlot('helper');
   if (helperSlot !== null) {
     return { heroId: me, range: null, radius: HELPER.spells[helperSlot]!.radius ?? 0, at };
@@ -665,13 +703,14 @@ let lastWritten = 0;
 function draw(dt: number): void {
   if (!choosing) renderer.look(input.looking);
   element('camera').setAttribute('aria-pressed', String(renderer.locked));
+  renderer.posts = bots.flatMap(({ guarding, heroId }) => (guarding ? { at: guarding, name: names.get(heroId) ?? '' } : []));
   renderer.draw(world, alpha(), dt, input.hovered, aimPreview());
   explain();
   // Words and the small map need not change with every frame.
   const now = performance.now();
   if (now - lastWritten < WRITE_EVERY) return;
   lastWritten = now;
-  minimap.draw(world, renderer.view(), me);
+  minimap.draw(world, renderer.view(), me, bots.flatMap((bot) => bot.guarding ?? []));
   updateText();
 }
 
@@ -716,7 +755,7 @@ function updateText(): void {
   shop.update(world, hero);
   testMenu.update(world, hero.type, speed, session !== null && !session.isHost);
   if (session) team.update(world, me, names);
-  else if (bots.length > 0) team.update(world, me, names, new Set(bots.filter((bot) => bot.isHelping(world)).map((bot) => bot.heroId)));
+  else if (bots.length > 0) team.update(world, me, names, { guarding: new Set(bots.filter((bot) => bot.guarding).map((bot) => bot.heroId)), pinging: input.pinging ?? [] });
   else team.hide();
   itemBar.update(world, hero, shop.open);
   element('shop-button').classList.toggle('near', shopNear(world, hero) !== null);
@@ -727,6 +766,7 @@ function updateText(): void {
     element('teleport').hidden = !onPad;
     element('touch-shop').classList.toggle('near', shopNear(world, hero) !== null);
     setText(element('touch-sound'), sound.muted ? 'Sound off' : 'Sound on');
+    element('touch-chat').hidden = session === null;
     setText(element('touch-pause'), paused ? 'Play' : 'Pause');
   } else if (performance.now() > hintUntil && onPad) {
     setText(ui.hint, 'Press Space to teleport');
@@ -782,7 +822,8 @@ function showEnd(): void {
   setText(ui.restart, guest ? 'Leave game' : 'Play again');
   ui.endWait.hidden = !guest;
   ui.end.hidden = false;
-  ui.restart.focus();
+  // With others Enter is for talking about it.
+  if (!session) ui.restart.focus();
 }
 
 // Lets automated browser checks see the game state. Left out of builds.

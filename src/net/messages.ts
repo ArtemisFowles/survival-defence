@@ -17,6 +17,7 @@ export type FromGuest =
   | { t: 'pick'; hero: HeroTypeId }
   | { t: 'ready' }
   | { t: 'commands'; commands: Command[] }
+  | { t: 'chat'; text: string }
   /** What this guest's game came to at a tick. */
   | { t: 'sum'; game: number; tick: number; sum: number }
   | { t: 'here' };
@@ -27,6 +28,7 @@ export type FromHost =
   | { t: 'start'; game: number; seed: number; you: number; players: { name: string; hero: HeroTypeId }[] }
   /** The commands of each tick, the first of them being for tick `from`. Most ticks have none. */
   | { t: 'ticks'; from: number; ticks: Command[][] }
+  | { t: 'chat'; from: string; text: string; yours: boolean }
   | { t: 'pace'; paused: boolean; speed: number }
   /** A whole game, for a guest whose own has gone astray. */
   | { t: 'world'; world: unknown }
@@ -37,6 +39,13 @@ export const LONGEST_NAME = 16;
 export function cleanName(raw: unknown, otherwise: string): string {
   const name = typeof raw === 'string' ? raw.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, LONGEST_NAME) : '';
   return name || otherwise;
+}
+
+export const LONGEST_CHAT = 160;
+
+/** One line of plain words, or nothing. */
+export function cleanChat(raw: unknown): string {
+  return typeof raw === 'string' ? raw.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').trim().slice(0, LONGEST_CHAT) : '';
 }
 
 export const isHero = (raw: unknown): raw is HeroTypeId => typeof raw === 'string' && Object.hasOwn(HEROES, raw);

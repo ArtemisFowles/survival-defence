@@ -1,5 +1,5 @@
 import { ITEMS, type Item, type ItemId } from '../data/items';
-import type { Point } from '../data/level';
+import type { Level, Point } from '../data/level';
 import { HEROES, monsterType, type HeroTypeId } from '../data/units';
 import { abilityIn, canSend, whyNotCast, whyNotLearn } from '../rules/abilities';
 import { distance } from '../rules/geometry';
@@ -24,11 +24,14 @@ const THINKS_EVERY = 6;
 const WALKS_EVERY = 30;
 /** How far a monster may be for a spell to be thought of. */
 const SIGHT = 440;
-/** Monsters this near the goal, along their way, are always met first. */
-const LAST_STAND = 750;
-/** How far from the goal, along the way, each bot goes to meet monsters. */
-const GOES_OUT = [1600, 1100];
-/** With a monster nearer the goal than this, a bot with time to wait does not go shopping. */
+/** Left to itself a bot holds the junction where both ways in meet, and fights whatever is this near to it. */
+const HOLDS = 650;
+/** A monster this much further along than the junction has got past, if nobody is within `MINDED` of it. */
+const PAST = 500;
+const MINDED = 300;
+/** The second bot goes back for one that is this near the goal, even with more to do at the junction. */
+const LAST_STAND = 1600;
+/** With no monster this near the place it holds, a bot goes shopping. */
 const QUIET = 900;
 /** With gold enough for this long, it goes though it is not quiet, and after twice as long whatever is happening. */
 const RESTLESS = toTicks(20);
@@ -40,11 +43,12 @@ const DRINKS_EVERY = toTicks(6);
 /** Taking a teleport has to spare this much walking. */
 const WORTH_A_PAD = 250;
 
-/** How long a call for help lasts, and how close is close enough. */
-export const HELPS_FOR = toTicks(20);
-const BESIDE = 220;
-/** How far round the caller it fights. */
-const GUARDS = 480;
+/** How far round the place it was sent to a bot fights. */
+export const GUARDS = 480;
+/** Close enough to where it should stand. */
+const THERE = 70;
+/** A bot sent somewhere stays at least this long before it thinks of shopping. The player may be off shopping meanwhile. */
+const STAYS = toTicks(45);
 
 interface Plan {
   basic: ItemId[];
@@ -75,23 +79,25 @@ export class Bot {
   private shopping = false;
   /** Since when it has had the gold for what it wants next. */
   private richSince = 0;
-  /** Whom it was called to, and until which tick. */
-  private called: { to: number; until: number } | null = null;
+  /** Where the player sent it, and when. Without that it holds the junction. */
+  private sent: { to: Point; since: number } | null = null;
 
   /** `place` tells several bots apart, from 0. */
   constructor(readonly heroId: number, private readonly place: number, type: HeroTypeId) {
     this.list = shoppingList(type);
   }
 
-  /** To the side of a hero for a while, whatever else it was doing. */
-  call(world: World, to: number): void {
-    this.called = { to, until: world.tick + HELPS_FOR };
+  /** Sends it to guard a place until it is sent elsewhere. Sent to the junction, it is back to looking after itself. */
+  guard(world: World, to: Point): void {
+    this.sent = distance(to, junctionOf(world.level)) < 200 ? null : { to: { x: to.x, y: to.y }, since: world.tick };
     this.shopping = this.retreating = false;
+    this.richSince = world.tick;
     this.lastWalk = -WALKS_EVERY;
   }
 
-  isHelping(world: World): boolean {
-    return this.called !== null && world.tick < this.called.until;
+  /** The place it was sent to guard, if any. */
+  get guarding(): Point | null {
+    return this.sent?.to ?? null;
   }
 
   /** What it does in the tick to come. */
@@ -245,7 +251,6 @@ export class Bot {
   private walk(world: World, hero: Hero, near: Monster[], commands: Command[]): void {
     if (hero.order.type === 'cast' || hero.holding?.beam || commands.some((c) => c.type === 'cast')) return;
     const heroId = hero.id;
-    const helping = this.isHelping(world) ? world.heroes.find((h) => h.id === this.called!.to) : undefined;
     const soon = world.tick - this.lastWalk < WALKS_EVERY;
     const go = (to: Point, fighting: boolean) => {
       // Straight on over a pad, even between two orders, if that is where it was going.
@@ -261,14 +266,6 @@ export class Bot {
       commands.push({ type: fighting && !pad ? 'attackMove' : 'move', heroId, x, y });
     };
 
-    if (helping) {
-      if (distance(hero, helping) > GUARDS) return go(helping, false);
-      const [foe] = world.monsters.filter((m) => alive(m) && distance(m, helping) < GUARDS).sort((a, b) => distance(a, helping) - distance(b, helping));
-      if (foe) return go(foe, true);
-      if (distance(hero, helping) > BESIDE) return go(helping, true);
-      return;
-    }
-
     const { health } = heroStats(hero);
     const home = world.level.shops.find((s) => s.stock === 'basic')!;
     const goal = goalOf(world.level);
@@ -277,8 +274,11 @@ export class Bot {
     else this.retreating = hero.health < health * HURT && near.length > 0 && hero.gold >= 40 && (hero.items.includes(null) || hero.items.some((i) => i && (itemOf(i.id) as Item).potion?.health));
     if (this.retreating && distance(hero, home) > home.range * 0.8) return go(goal, false);
 
-    const left = world.monsters.filter(alive).map((m) => ({ m, far: toGoal(world, m) })).sort((a, b) => a.far - b.far);
-    const nearest = left[0]?.far ?? Infinity;
+    const { sent } = this;
+    const junction = junctionOf(world.level);
+    const post = sent?.to ?? junction;
+    const foes = world.monsters.filter(alive);
+    const here = foes.filter((m) => distance(m, post) < (sent ? GUARDS : HOLDS));
 
     const next = this.wanted(hero);
     const affordable = next !== null && hero.gold >= priceFor(hero, next);
@@ -287,20 +287,34 @@ export class Bot {
       this.shopping = false;
       this.richSince = world.tick;
     } else {
-      // Off to the shop while it is quiet. With others waves overlap and it seldom is, so patience runs out.
+      // Off to the shop while it is quiet. With others waves overlap and it seldom is, so patience runs out,
+      // though never while guarding: the player counts on it being there.
       const waited = world.tick - this.richSince;
-      if (waited > RESTLESS * 2) this.shopping = true;
-      else if (nearest < LAST_STAND / 2) this.shopping = false;
-      else if (nearest > (waited > RESTLESS ? LAST_STAND : QUIET) && (waited > RESTLESS || !near.length)) this.shopping = true;
+      const quiet = !near.length && !foes.some((m) => distance(m, post) < QUIET);
+      if (sent) this.shopping = quiet && world.tick - sent.since > STAYS;
+      else if (waited > RESTLESS * 2) this.shopping = true;
+      else if (quiet || (waited > RESTLESS && here.length === 0)) this.shopping = true;
     }
     if (shop && this.shopping && distance(hero, shop) > shop.range * 0.8) return go(shop, false);
 
-    const boss = left.find(({ m }) => isBoss(m))?.m;
-    const target = nearest < (GOES_OUT[this.place] ?? LAST_STAND) ? left[0]!.m : boss;
-    if (target) return go(target, true);
-    // Waits below the goal, each to its own side.
-    const wait = { x: goal.x + (this.place % 2 ? 90 : -90), y: goal.y + 200 };
-    if (distance(hero, wait) > 60) go(wait, true);
+    const closest = (of: Monster[]) => of.reduce((a, b) => (distance(b, hero) < distance(a, hero) ? b : a));
+    if (sent) {
+      if (distance(hero, post) > GUARDS) return go(post, false);
+      if (here.length > 0) return go(closest(here), true);
+      if (distance(hero, post) > THERE) go(post, true);
+      return;
+    }
+    // Those that slipped by with nobody after them.
+    const line = lengthFrom(world.level.routes[0]!, junction) - PAST;
+    const loose = foes
+      .map((m) => ({ m, far: toGoal(world, m) }))
+      .filter(({ m, far }) => far < line && !world.heroes.some((h) => h.id !== hero.id && h.respawnIn === 0 && distance(h, m) < MINDED))
+      .sort((a, b) => a.far - b.far);
+    if (loose.length > 0 && (here.length === 0 || (this.place > 0 && loose[0]!.far < LAST_STAND))) return go(loose[0]!.m, true);
+    if (here.length > 0) return go(closest(here), true);
+    // Each to its own side of the junction.
+    const wait = { x: junction.x + (this.place % 2 ? 90 : -90), y: junction.y };
+    if (distance(hero, wait) > THERE) go(wait, true);
   }
 }
 
@@ -321,6 +335,19 @@ function mostHit(world: World, hero: Hero, found: NonNullable<ReturnType<typeof 
     if (hit > most) [best, most] = [m, hit];
   }
   return { x: best.x, y: best.y };
+}
+
+/** Where the ways from all spawns come together. */
+export function junctionOf(level: Level): Point {
+  const [first, ...others] = level.routes;
+  return first!.find((p) => others.every((route) => route.some((q) => q.x === p.x && q.y === p.y))) ?? goalOf(level);
+}
+
+/** From one point of a way to its end. */
+function lengthFrom(route: readonly Point[], from: Point): number {
+  let far = 0;
+  for (let i = Math.max(0, route.findIndex((p) => p.x === from.x && p.y === from.y)); i < route.length - 1; i++) far += distance(route[i]!, route[i + 1]!);
+  return far;
 }
 
 /** How far a monster still has to go. */

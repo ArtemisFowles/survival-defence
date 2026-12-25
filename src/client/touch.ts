@@ -21,7 +21,7 @@ export interface TouchHooks {
 }
 
 /** Buttons that must work while another finger is on the map, for which browsers send no clicks. */
-const AT_ONCE = '#abilities button, #helper button, #items button, #touch button, #corner button, #teleport, #camera';
+const AT_ONCE = '#abilities button, #helper button, #items button, #touch button, #corner button:not(#touch-chat), #teleport, #camera';
 /** Held this long, in thousandths of a second, or moved this many pixels, a finger leads the hero. */
 const HELD = 220;
 const MOVED = 14;

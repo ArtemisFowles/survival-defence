@@ -52,8 +52,10 @@ export interface InputHooks {
   toggleCamera(): void;
   /** Shift+R was pressed, which would improve any other ability. */
   wrongKey(): void;
-  /** Calls the bots over. */
-  callHelp(): void;
+  /** Chooses which bots to send somewhere: all, then each in turn, then none. */
+  nextPing(): void;
+  /** Sends bots to guard a place. */
+  ping(bots: readonly number[], at: Point): void;
   toggleSound(): void;
   toggleShop(): void;
   closeShop(): void;
@@ -61,8 +63,8 @@ export interface InputHooks {
 
 export type Caster = 'hero' | 'helper';
 
-/** What the next left-click is for: an attack-move, or somebody's ability. */
-export type Aim = 'attack' | { who: Caster; slot: number } | null;
+/** What the next left-click is for: an attack-move, somebody's ability, or where these bots are to stand guard. */
+export type Aim = 'attack' | { who: Caster; slot: number } | { ping: readonly number[] } | null;
 
 /** Turns mouse and keyboard into commands. Knows nothing about the rules beyond that. */
 export class Input {
@@ -158,7 +160,16 @@ export class Input {
 
   /** The slot being aimed for one of the two, if any. */
   aimedSlot(who: Caster): number | null {
-    return this.aim !== null && this.aim !== 'attack' && this.aim.who === who ? this.aim.slot : null;
+    return this.aim !== null && this.aim !== 'attack' && 'who' in this.aim && this.aim.who === who ? this.aim.slot : null;
+  }
+
+  /** The bots waiting to be told where to stand. */
+  get pinging(): readonly number[] | null {
+    return this.aim !== null && this.aim !== 'attack' && 'ping' in this.aim ? this.aim.ping : null;
+  }
+
+  aimPing(bots: readonly number[] | null): void {
+    this.setAim(bots && { ping: bots });
   }
 
   pressAbility(who: Caster, slot: number): void {
@@ -174,6 +185,7 @@ export class Input {
     if (aim === null) return;
     this.setAim(null);
     if (aim === 'attack') send({ type: 'attackMove', heroId, ...p });
+    else if ('ping' in aim) this.hooks.ping(aim.ping, p);
     else if (aim.who === 'hero') send({ type: 'cast', heroId, slot: aim.slot, ...p });
     else send({ type: 'helperCast', heroId, slot: aim.slot, ...p });
   }
@@ -265,7 +277,7 @@ export class Input {
         hooks.togglePause();
         break;
       case 'g':
-        hooks.callHelp();
+        hooks.nextPing();
         break;
       case 'v':
         hooks.toggleCamera();

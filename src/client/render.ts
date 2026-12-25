@@ -707,6 +707,12 @@ export class Renderer {
     this.effects.mark(p, kind === 'moveMark' ? COLOURS.good : COLOURS.bad);
   }
 
+  /** Bots are sent somewhere. */
+  ping(p: Point): void {
+    this.effects.mark(p, COLOURS.good);
+    this.effects.wave(p, '#2c7a45', 130);
+  }
+
   /** Call just before each tick. */
   beforeTick(world: World): void {
     this.previous.clear();
@@ -1930,6 +1936,9 @@ export class Renderer {
   /** What the players are called, by hero. */
   names: ReadonlyMap<number, string> = new Map();
 
+  /** Places bots were sent to guard, and which. */
+  posts: readonly { at: Point; name: string }[] = [];
+
   /** Whether rain is drawn, which it is not in the simplest pictures. */
   get raining(): boolean {
     return this.rain.lines.visible;
@@ -1971,6 +1980,13 @@ export class Renderer {
       pen.stroke();
       pen.fill();
     }
+    this.posts.forEach(({ at, name }, i) => {
+      // Several at one place share a flag, with their names one over the other.
+      const above = this.posts.slice(0, i).filter((p) => p.at.x === at.x && p.at.y === at.y).length;
+      const foot = this.onScreen(at, 0);
+      if (above === 0) this.drawFlag(foot);
+      this.write(name, foot.x + 8, foot.y - 46 - above * 16, 13, COLOURS.mate, 1);
+    });
     for (const g of world.guards) {
       bar(g, SUMMONS[g.kind].radius + 4, g.health / guardStats(g).health, 'friend');
       if (!g.mending) continue;
@@ -2002,6 +2018,28 @@ export class Renderer {
       const sign = this.onScreen(stall, 118);
       this.write(stall.wares ? SIGNS[stall.wares] : stall.stock === 'grand' ? 'Grand shop' : 'Middle shop', sign.x, sign.y, stall.wares ? 15 : 18, COLOURS.text, 1);
     }
+  }
+
+  private drawFlag({ x, y }: Point): void {
+    const { pen } = this;
+    pen.lineWidth = 4;
+    pen.strokeStyle = '#000';
+    pen.fillStyle = COLOURS.mate;
+    pen.beginPath();
+    pen.moveTo(x, y);
+    pen.lineTo(x, y - 38);
+    pen.stroke();
+    pen.lineWidth = 2;
+    pen.strokeStyle = COLOURS.mate;
+    pen.stroke();
+    pen.beginPath();
+    pen.moveTo(x, y - 38);
+    pen.lineTo(x + 20, y - 31);
+    pen.lineTo(x, y - 24);
+    pen.closePath();
+    pen.strokeStyle = '#000';
+    pen.stroke();
+    pen.fill();
   }
 
   /** A row of small pictures over a hero's bar, one for each thing at work on it, darkening as its time runs out. */

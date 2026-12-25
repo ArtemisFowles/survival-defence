@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HeroTypeId } from '../src/data/units';
-import { cleanCommand, type FromGuest, type FromHost, type Player } from '../src/net/messages';
+import { cleanCommand, LONGEST_CHAT, type FromGuest, type FromHost, type Player } from '../src/net/messages';
 import { packed, sumOf, unpacked } from '../src/net/same';
 import { GIVE_UP_AFTER, GuestSession, HostSession, type Hooks, type Link } from '../src/net/session';
 import { step } from '../src/rules/step';
@@ -23,6 +23,8 @@ class Screen implements Hooks {
     this.replacements++;
   };
   paceChanged = () => {};
+  said: string[] = [];
+  chatted = (from: string, text: string, mine: boolean) => this.said.push(`${mine ? '*' : ''}${from}: ${text}`);
   over = (why: string) => (this.why = why);
 }
 
@@ -101,6 +103,34 @@ describe('the lobby', () => {
     expect(host.whyNotStart).toContain('Bo');
     host.start(1);
     expect(host.world).toBeNull();
+  });
+
+  it('passes on what anyone says to everyone, before a game and during it', () => {
+    const { host, hostScreen, guests, pass, begin } = table(['Ann', 'Bo', 'Cy']);
+    pass(10);
+    host.say('hello');
+    guests[0]!.session.say('  who\nheals? ');
+    guests[0]!.session.say('   ');
+    pass(15);
+    expect(hostScreen.said).toEqual(['*Ann: hello', 'Bo: who heals?']);
+    expect(guests[0]!.screen.said).toEqual(['Ann: hello', '*Bo: who heals?']);
+    expect(guests[1]!.screen.said).toEqual(['Ann: hello', 'Bo: who heals?']);
+    begin(['bulwark', 'longshot', 'stormcaller']);
+    guests[1]!.session.say('x'.repeat(5000));
+    pass(15);
+    expect(hostScreen.said.at(-1)).toBe(`Cy: ${'x'.repeat(LONGEST_CHAT)}`);
+  });
+
+  it('does not let one guest fill the screen', () => {
+    const { hostScreen, guests, pass } = table(['Ann', 'Bo']);
+    pass(10);
+    for (let i = 0; i < 100; i++) guests[0]!.session.say(`${i}`);
+    pass(15);
+    expect(hostScreen.said.length).toBeLessThan(10);
+    pass(300);
+    guests[0]!.session.say('again');
+    pass(15);
+    expect(hostScreen.said.at(-1)).toBe('Bo: again');
   });
 
   it('takes four at most, and nobody with another version or once the game is on', () => {
