@@ -82,6 +82,8 @@ export function sendHero(hero: Hero, to: Point, events: GameEvent[]): void {
   hero.y = to.y;
   hero.autoTargetId = null;
   hero.dash = null;
+  hero.ride = null;
+  if (hero.holding?.beam) hero.holding = null;
   // Steering carries on; anything else was about the place it left.
   if (hero.order.type !== 'steer') hero.order = { type: 'idle', post: { x: to.x, y: to.y } };
 }

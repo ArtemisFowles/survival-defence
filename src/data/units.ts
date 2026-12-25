@@ -259,7 +259,7 @@ export const HEROES = {
     mana: 40,
     manaPerSecond: 0.6,
     arrowSpeed: 480,
-    abilities: ['icelance', 'deepfreeze', 'gathering', 'glacier'],
+    abilities: ['icelance', 'deepfreeze', 'gathering', 'winterbreath'],
   },
   soulbinder: {
     name: 'Soulbinder',

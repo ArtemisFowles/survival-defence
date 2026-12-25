@@ -5,7 +5,7 @@ import { HELPER } from '../data/helper';
 import { ITEM_SLOTS, ITEMS, type OnHit } from '../data/items';
 import { experienceForNextLevel } from '../data/levelling';
 import { HEROES, type HeroTypeId, type MonsterTypeId } from '../data/units';
-import { abilityIn, castPoint, whyNotCast } from '../rules/abilities';
+import { abilityIn, beamOf, castPoint, whyNotCast } from '../rules/abilities';
 import { distance } from '../rules/geometry';
 import { heroStats } from '../rules/stats';
 import { createWorld, TICKS_PER_SECOND, type Command, type GameEvent, type World } from '../rules/world';
@@ -28,7 +28,7 @@ import { describeOnHit, ItemBar, ShopPanel } from './shop';
 import { PurseWatcher, SoundPlayer } from './sound';
 import { SoundControl } from './soundcontrol';
 import { TestMenu } from './testmenu';
-import { autoAim, autoHelp } from './autoaim';
+import { autoAim, autoHelp, beamAim } from './autoaim';
 import { byFinger, Touch } from './touch';
 
 /** Put in by the build. */
@@ -41,6 +41,8 @@ const MAX_FRAME_SECONDS = 0.25;
 const MAX_FRAME_SECONDS_TOGETHER = 1;
 /** Ticks before an order that the game has not yet shown a result of is sent again. A guest's take a while. */
 const ASK_AGAIN = 12;
+/** Ticks between two turns of a beam in a game with others, to spare the line. */
+const AIM_EVERY = 2;
 
 const element = (id: string) => document.getElementById(id)!;
 const canvas = element('game') as HTMLCanvasElement;
@@ -112,6 +114,11 @@ let steered = { dx: 0, dy: 0 };
 /** Ticks since steering, and letting go, were last sent. */
 let sinceSteered = 0;
 let sinceLetGo = 0;
+/** Movement keys pressed before the last beam began. One still held from then does not end it. */
+let stepsBefore = 0;
+/** The direction last sent for a beam, and ticks since. */
+let aimed = 0;
+let sinceAimed = 0;
 let chosenCaster: Caster = 'hero';
 /** The ability button last clicked, which keeps a held ability going without its key. */
 let clickedSlot: number | null = null;
@@ -136,12 +143,14 @@ const touch = new Touch(canvas, {
       if (world.status === 'playing') shop.toggle(true, stall.stock, stall.wares);
       return true;
     }
+    if (myHero().holding?.beam) return false; // The finger turns it.
     const targetId = renderer.monsterAt(world, at, alpha(), FINGERTIP);
     if (targetId !== null) send({ type: 'attack', heroId: me, targetId });
     else send({ type: 'move', heroId: me, ...renderer.toMap(at) });
     return targetId !== null;
   },
   follow(at) {
+    if (myHero().holding?.beam) return;
     const to = renderer.toMap(at);
     if (distance(to, myHero()) > UNDER_FINGER) send({ type: 'move', heroId: me, ...to }, false);
   },
@@ -177,6 +186,16 @@ function togglePause(): void {
   else showHint('Only the host can pause');
 }
 
+/** Back to the hero, or free to look elsewhere. */
+function toggleCamera(): void {
+  if (choosing) return;
+  renderer.lockCamera(!renderer.locked);
+}
+element('camera').addEventListener('click', () => {
+  element('camera').blur();
+  toggleCamera();
+});
+
 const input = new Input(canvas, {
   touching: () => touch.on,
   touchedSlot: () => touch.slot,
@@ -197,6 +216,11 @@ const input = new Input(canvas, {
         : hero.respawnIn > 0
           ? 'Your hero is dead'
           : whyNotCast(hero, slot);
+    // There are no movement keys to end a beam with on a phone, and the ground is for turning it.
+    if (touch.on && who === 'hero' && hero.holding?.beam && hero.holding.slot === slot) {
+      send({ type: 'letGo', heroId: me });
+      return false;
+    }
     if (problem) {
       showHint(problem);
       return false;
@@ -209,7 +233,15 @@ const input = new Input(canvas, {
       if (HELPER.spells[slot]!.aimed) return true;
       send({ type: 'helperCast', heroId: me, slot, x: 0, y: 0 });
     } else {
-      if (abilityIn(hero, slot)!.ability.castRange !== undefined) return true;
+      const { ability } = abilityIn(hero, slot)!;
+      if (ability.beam) {
+        // Starts at once towards the mouse, and follows it from then on.
+        stepsBefore = input.steps;
+        const at = input.pointingTo ?? beamAim(world, hero, ability) ?? { x: hero.x + 1, y: hero.y };
+        send({ type: 'cast', heroId: me, slot, x: at.x, y: at.y });
+        return false;
+      }
+      if (ability.castRange !== undefined) return true;
       send({ type: 'cast', heroId: me, slot, x: 0, y: 0 });
     }
     return false;
@@ -225,6 +257,7 @@ const input = new Input(canvas, {
   closeShop: () => shop.toggle(false),
   togglePause,
   toggleStats: () => attributePanel.toggle(),
+  toggleCamera,
   toggleSound: () => soundControl.toggle(),
 });
 
@@ -232,7 +265,7 @@ const abilityBar = new AbilityBar(
   element('abilities'),
   (slot) => {
     // With the mouse, one click starts a held ability and another ends it.
-    if (!touch.on && myHero().holding?.slot === slot) return send({ type: 'letGo', heroId: me });
+    if (!touch.on && myHero().holding?.slot === slot && !myHero().holding!.beam) return send({ type: 'letGo', heroId: me });
     clickedSlot = touch.on ? null : slot; // A finger holds the button down instead.
     input.pressAbility('hero', slot);
   },
@@ -428,6 +461,7 @@ function send(command: Command, marked = true): void {
 function sendSteering(): void {
   const hero = myHero();
   if (!accepting() || hero.respawnIn > 0) return;
+  if (hero.holding?.beam && input.steps === stepsBefore) return;
   const { dx, dy } = input.steering;
   const changed = dx !== steered.dx || dy !== steered.dy;
   const waitingToMove = (dx !== 0 || dy !== 0) && hero.order.type === 'idle';
@@ -438,9 +472,25 @@ function sendSteering(): void {
   send({ type: 'steer', heroId: me, dx, dy });
 }
 
+/** Turns a beam to where the mouse or a finger points. With neither it looks after itself. */
+function sendAim(): void {
+  const hero = myHero();
+  const found = beamOf(hero);
+  if (!found || ++sinceAimed < (session ? AIM_EVERY : 1)) return;
+  const at = (touch.on ? touch.at && renderer.toMap(touch.at) : input.pointingTo) ?? beamAim(world, hero, found.ability);
+  if (!at) return;
+  const way = Math.atan2(at.y - hero.y, at.x - hero.x);
+  if (Math.abs(way - aimed) < 0.004) return;
+  aimed = way;
+  sinceAimed = 0;
+  send({ type: 'aim', heroId: me, x: at.x, y: at.y });
+}
+
 /** Ends a held ability once its key is up. */
 function sendLetGo(): void {
   const { holding } = myHero();
+  if (holding?.beam) return;
+  if (!holding) aimed = NaN;
   if (!holding) {
     sinceLetGo = ASK_AGAIN; // So that the next one goes at once.
     return;
@@ -504,6 +554,7 @@ function advance(now: number): number {
   while (unspent >= TICK_SECONDS) {
     sendSteering();
     sendLetGo();
+    sendAim();
     if (!playTick()) {
       unspent = TICK_SECONDS; // Nothing has come from the host yet.
       break;
@@ -574,6 +625,8 @@ const WRITE_EVERY = 60;
 let lastWritten = 0;
 
 function draw(dt: number): void {
+  if (!choosing) renderer.look(input.looking);
+  element('camera').setAttribute('aria-pressed', String(renderer.locked));
   renderer.draw(world, alpha(), dt, input.hovered, aimPreview());
   explain();
   // Words and the small map need not change with every frame.

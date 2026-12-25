@@ -2031,10 +2031,103 @@ describe('the six heroes with passives', () => {
   it('Storm ride hits each monster once and ends beside the last', () => {
     const { world, hero, base } = ready('windlancer');
     const row = [700, 850, 1000].map((x) => still(world, x, 350));
+    const when: number[] = [];
     step(world, [cast(3, 700, 350)]);
+    for (let tick = 1; tick <= 40; tick++) if (step(world).some((e) => e.type === 'chain')) when.push(tick);
     for (const m of row) expect(m.health).toBe(9999 - powered(base, ABILITIES.stormride.damage[0]!));
+    // One at a time, so that each blow can be seen.
+    expect(when).toHaveLength(3);
+    expect(when[1]! - when[0]!).toBe(6);
+    expect(when[2]! - when[1]!).toBe(6);
+    expect(hero.ride).toBeNull();
     expect(distance(hero, row[2]!)).toBeLessThan(60);
     expect(fits(GROUND, hero, HEROES.windlancer.radius)).toBe(true);
+  });
+
+  it('Storm ride cannot be hurt or interrupted, and goes on to somebody else when one dies first', () => {
+    const { world, hero } = ready('windlancer');
+    const row = [700, 850, 1000].map((x) => still(world, x, 350));
+    const biter = Object.assign(addMonster(world, 625, 350), { health: 99999, mood: { type: 'chase', targetId: 1, lostFor: 0 } });
+    const { health } = hero;
+    step(world, [cast(3, 700, 350)]);
+    row[1]!.health = 0;
+    for (let i = 0; i < 40 && hero.ride; i++) {
+      expect(whyNotCast(hero, 0)).toBe('Still moving');
+      step(world);
+      expect(hero.health).toBeGreaterThanOrEqual(health);
+    }
+    expect(hero.ride).toBeNull();
+    expect(row[0]!.health).toBeLessThan(9999);
+    expect(biter.health).toBeLessThan(99999);
+  });
+
+  describe("Winter's breath", () => {
+    const aimAt = (x: number, y: number): Command => ({ type: 'aim', heroId: 1, x, y });
+    const each = (base: ReturnType<typeof heroStats>) => powered(base, ABILITIES.winterbreath.damage[0]!);
+
+    it('goes to one monster many times a second, the first of those right in it', () => {
+      const { world, hero, base } = ready('frostweaver');
+      const [front, behind] = [still(world, 750, 350), still(world, 850, 350)];
+      run(world, 1, [cast(3, 900, 350)]);
+      expect(9999 - front.health).toBe(10 * each(base));
+      expect(behind.health).toBe(9999);
+      expect({ x: hero.x, y: hero.y }).toEqual({ x: 600, y: 350 });
+    });
+
+    it('takes the one closest to it, and moves on as it is turned', () => {
+      const { world, base } = ready('frostweaver');
+      const [near, far] = [still(world, 700, 390), still(world, 850, 350)];
+      run(world, 0.5, [cast(3, 900, 350)]);
+      expect(near.health).toBe(9999); // Within its reach to the side, but not in the middle of it.
+      const before = far.health;
+      expect(before).toBe(9999 - 5 * each(base));
+      run(world, 0.5, [aimAt(700, 390)]);
+      expect(near.health).toBeLessThan(9999);
+      expect(before - far.health).toBeLessThan(2 * each(base));
+    });
+
+    it('stands still until its time is up, or until told to move', () => {
+      const { world, hero } = ready('frostweaver');
+      still(world, 750, 350);
+      step(world, [cast(3, 900, 350)]);
+      step(world, [{ type: 'steer', heroId: 1, dx: 0, dy: 0 }]);
+      run(world, 2);
+      expect(hero.holding).not.toBeNull();
+      expect(hero.x).toBe(600);
+      run(world, 0.5, [{ type: 'steer', heroId: 1, dx: 0, dy: 1 }]);
+      expect(hero.holding).toBeNull();
+      expect(hero.y).toBeGreaterThan(360);
+
+      hero.abilities[3]!.cooldown = 0;
+      step(world, [cast(3, 900, 350)]);
+      run(world, ABILITIES.winterbreath.beam.seconds[0]! + 0.1);
+      expect(hero.holding).toBeNull();
+    });
+
+    it('is ended by another ability, but not by one that is not ready', () => {
+      const { world, hero } = ready('frostweaver');
+      hero.abilities[1]!.cooldown = 99;
+      step(world, [cast(3, 900, 350)]);
+      step(world, [cast(1)]);
+      expect(hero.holding).not.toBeNull();
+      step(world, [cast(0, 900, 350)]);
+      expect(hero.holding).toBeNull();
+    });
+  });
+
+  it('whatever drags monsters together leaves them side by side, never in each other', () => {
+    for (const [type, slot, seconds] of [['soulbinder', 1, 0.5], ['tidebreaker', 3, 3], ['berserker', 0, 0.5], ['stormcaller', 3, 3]] as const) {
+      const { world, hero } = ready(type);
+      if (type === 'berserker') hero.mana = 100;
+      const group = Array.from({ length: 12 }, (_, i) => still(world, 660 + (i % 4) * 48, 290 + Math.floor(i / 4) * 48));
+      const spread = () => group.reduce((sum, m) => sum + distance(m, { x: 730, y: 340 }), 0);
+      const before = spread();
+      run(world, seconds, [cast(slot, 730, 340)]);
+      if (slot === 1) expect(spread(), type).toBeLessThan(before);
+      for (const [i, a] of group.entries()) for (const b of group.slice(i + 1)) {
+        expect(distance(a, b), `${type} ${slot}`).toBeGreaterThanOrEqual(MONSTERS[a.type].radius + MONSTERS[b.type].radius - 1e-6);
+      }
+    }
   });
 
   it('Gathering cold makes each ability stronger than the last, until the casting stops', () => {

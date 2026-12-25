@@ -2,10 +2,11 @@ import type { Ability } from '../data/abilities';
 import { HELPER } from '../data/helper';
 import type { Point } from '../data/level';
 import { monsterType } from '../data/units';
-import { abilityIn, castPoint, CHAIN_REACH, monstersInCone, monstersInLine, monstersWithin } from '../rules/abilities';
+import { abilityIn, beamOf, beamTarget, castPoint, CHAIN_REACH, monstersInCone, monstersInLine, monstersWithin } from '../rules/abilities';
 import { distance, pointAlong } from '../rules/geometry';
 import { heroStats } from '../rules/stats';
 import { alive, chainFrom } from '../rules/targets';
+import { clearLine } from '../rules/terrain';
 import type { Hero, Monster, World } from '../rules/world';
 
 // Chooses where an ability goes on a touch screen, where there is no mouse to point with.
@@ -37,6 +38,7 @@ const total = (hit: Monster[]) => hit.reduce((sum, m) => sum + worth(m), 0);
 export function wouldHit(world: World, hero: Hero, { ability, rank }: { ability: Ability; rank: number }, at: Point): Monster[] {
   const centre = castPoint(world, hero, ability, at);
   if (ability.chain) return chainFrom(world, centre, { targets: ability.chain.targets[rank - 1]!, hop: ability.chain.hop, firstHop: CHAIN_REACH });
+  if (ability.beam) return [beamTarget(world, hero, ability, Math.atan2(centre.y - hero.y, centre.x - hero.x))].filter((m) => m !== null);
   if (ability.line) return monstersInLine(world, hero, centre, ability.line.width);
   if (ability.cone) return monstersInCone(world, hero, centre, ability.cone.degrees);
   return monstersWithin(world, centre, ability.radius ?? COMPANY);
@@ -81,6 +83,17 @@ function directionsFrom(middle: Point, range: number): Point[] {
   });
 }
 
+/** Where to turn a beam: on to whatever it is on already, or else the nearest monster it can reach. */
+export function beamAim(world: World, hero: Hero, ability: Ability): Point | null {
+  const now = beamOf(hero);
+  const same = now && beamTarget(world, hero, ability, now.facing);
+  if (same) return { x: same.x, y: same.y };
+  const [nearest] = world.monsters
+    .filter((m) => alive(m) && distance(m, hero) <= ability.castRange! && clearLine(world.level, hero, m, 0))
+    .sort((a, b) => distance(a, hero) - distance(b, hero));
+  return nearest ? { x: nearest.x, y: nearest.y } : null;
+}
+
 export function autoAim(world: World, hero: Hero, slot: number): Aimed {
   const found = abilityIn(hero, slot);
   const here = { x: hero.x, y: hero.y };
@@ -100,6 +113,10 @@ export function autoAim(world: World, hero: Hero, slot: number): Aimed {
       const away = distance(middle, here);
       return { at: away < 1 ? { x: here.x, y: here.y + castRange } : pointAlong(here, middle, -castRange / away) };
     }
+  }
+  if (ability.beam) {
+    const at = beamAim(world, hero, ability);
+    return at ? { at } : NOBODY;
   }
   if (ability.shared) return { at: amongFriends(world, hero, castRange * INSIDE, ability.radius!) };
 

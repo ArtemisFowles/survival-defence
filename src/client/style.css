@@ -650,10 +650,35 @@ kbd {
 #minimap {
   position: absolute;
   right: 16px;
-  bottom: 16px;
+  bottom: 52px;
   width: clamp(150px, 19%, 270px);
   border-radius: 3px;
   box-shadow: 0 0 0 1px #000, 0 0 0 5px #2b2823, 0 0 0 6px #6d6453, 0 0 0 8px #0b0a08, 0 8px 22px #000c;
+}
+#camera {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  width: calc(clamp(150px, 19%, 270px) + 8px);
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: var(--iron);
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px #45484e;
+  color: var(--ink);
+  font: 15px/1 var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+#camera[aria-pressed='false'] {
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--gold);
+  color: var(--gold);
+}
+#camera[aria-pressed='true'] .off,
+#camera[aria-pressed='false'] .on,
+.touch #camera {
+  display: none;
 }
 #belt {
   display: flex;
@@ -1196,9 +1221,14 @@ canvas[aria-hidden]:not(#overlay, #frame) {
 }
 /* On a narrow window the corner panels move up out of the way of the bars. */
 @media (max-width: 1330px) {
-  #helper,
-  #minimap {
+  #helper {
     bottom: 176px;
+  }
+  #minimap {
+    bottom: 212px;
+  }
+  #camera {
+    bottom: 170px;
   }
 }
 @media (max-width: 720px) {
@@ -1213,9 +1243,14 @@ canvas[aria-hidden]:not(#overlay, #frame) {
     flex-wrap: wrap;
     gap: 8px 16px;
   }
-  #helper,
-  #minimap {
+  #helper {
     bottom: 236px;
+  }
+  #minimap {
+    bottom: 272px;
+  }
+  #camera {
+    bottom: 230px;
   }
   #shop {
     top: 80px;

@@ -84,6 +84,11 @@ export class Touch {
     return this.on && this.upright.matches;
   }
 
+  /** Where a finger is on the map, if only one is. */
+  get at(): Mouse | null {
+    return (this.lead && this.fingers.get(this.lead.id)) ?? null;
+  }
+
   private notice(type: string): void {
     if (FORCED) return;
     if (type === 'mouse') this.set(false);

@@ -36,6 +36,8 @@ export type Command =
   | { type: 'cast'; heroId: number; slot: number; x: number; y: number; /** For an ability aimed at one monster. */ targetId?: number }
   /** Ends an ability that lasts for as long as its key is held. */
   | { type: 'letGo'; heroId: number }
+  /** Turns a beam towards a place. */
+  | { type: 'aim'; heroId: number; x: number; y: number }
   | { type: 'learn'; heroId: number; slot: number }
   /** From the dev menu. */
   | { type: 'testGold'; heroId: number; amount: number }
@@ -135,6 +137,19 @@ export interface Dash {
   landing: { ability: AbilityId; rank: number } | null;
 }
 
+/** A hero going from monster to monster. It can do nothing else meanwhile, and nothing can hurt it. */
+export interface Ride {
+  ability: AbilityId;
+  rank: number;
+  /** The one it is on its way to, or 0 while it stands by the last. */
+  targetId: number;
+  struck: number[];
+  /** How many more it can go to. */
+  left: number;
+  /** Until it gets there, and then until it sets off again. */
+  ticksLeft: number;
+}
+
 export interface Hero extends Unit {
   type: HeroTypeId;
   order: Order;
@@ -152,8 +167,14 @@ export interface Hero extends Unit {
   shieldFor: number;
   buffs: Buff[];
   /** The ability being kept up by holding its key, and ticks until it next strikes. */
-  holding: { slot: number; nextPulseIn: number } | null;
+  holding: {
+    slot: number;
+    nextPulseIn: number;
+    /** For one that is a beam, and needs no holding: which way it goes, which way it is wanted, and for how much longer. */
+    beam?: { facing: number; wanted: number; ticksLeft: number };
+  } | null;
   dash: Dash | null;
+  ride: Ride | null;
   /** The monster it struck last, and how many times in a row. */
   streak: { targetId: number; blows: number };
   /** Abilities cast in quick succession, and ticks until that is forgotten. */
@@ -374,6 +395,7 @@ function newHero(id: number, type: HeroTypeId, at: Point): Hero {
     buffs: [],
     holding: null,
     dash: null,
+    ride: null,
     streak: { targetId: 0, blows: 0 },
     flow: { casts: 0, ticksLeft: 0 },
     skillPoints: 1,

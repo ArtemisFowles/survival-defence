@@ -45,9 +45,9 @@ import { HELPER } from '../data/helper';
 import { SUMMONS } from '../data/summons';
 import type { Level, Point, Stock, Wares } from '../data/level';
 import { HEROES, MONSTERS, monsterType, type MonsterTypeId, type HeroTypeId } from '../data/units';
-import { DASH_TICKS } from '../rules/abilities';
+import { beamOf, beamTarget, DASH_TICKS } from '../rules/abilities';
 import { distance } from '../rules/geometry';
-import { fits } from '../rules/terrain';
+import { clearLine, fits } from '../rules/terrain';
 import { formOf, guardStats, heroStats, monsterStats } from '../rules/stats';
 import { routeOfWave } from '../rules/step';
 import { goalOf, TICKS_PER_SECOND, type GameEvent, type Hero, type Monster, type Unit, type World, type Zone } from '../rules/world';
@@ -60,7 +60,7 @@ import { Crowd } from './scene/crowd';
 import { MOON } from './scene/field';
 import { floorMaterial, paintFloor, type Style } from './scene/floor';
 import { Lamps } from './scene/lamps';
-import { orbMaterial, poolMaterial, shardMaterial, shardShape, wakeMaterial, wakeShape, type WaveKind } from './scene/magic';
+import { jetMaterial, jetShape, orbMaterial, poolMaterial, shardMaterial, shardShape, wakeMaterial, wakeShape, type WaveKind } from './scene/magic';
 import { replaced, toonScenery } from './scene/toon';
 import { Pace } from './pace';
 import { canvasFor, FilmPass, ShadePass } from './scene/lens';
@@ -105,6 +105,11 @@ const USUAL_SMALL = 1.3;
 /** What one notch of the wheel changes that by. */
 const NOTCH = 0.1;
 const LENS = 34;
+/** How fast the arrow keys move the camera, in map units a second. */
+const LOOK_SPEED = 950;
+/** Ticks between two damage numbers of a beam. */
+const BEAM_WORDS = 10;
+const JET = jetShape();
 /** Degrees the camera looks down. 90 would be straight down. */
 const TILT = 45;
 /** How much light comes from the sky all round. Metal gets more of it, in its own shader. */
@@ -152,10 +157,10 @@ const CAST_LOOKS: Record<Cast, { act: Gesture | 'shoot'; colour: string }> = {
   bloodmoon: { act: 'raise', colour: '#ff5a5a' },
   skewer: { act: 'thrust', colour: '#b8fff2' },
   tailwind: { act: 'raise', colour: '#8ff5e6' },
-  stormride: { act: 'spin', colour: '#8ff5e6' },
+  stormride: { act: 'thrust', colour: '#8ff5e6' },
   icelance: { act: 'thrust', colour: '#9fdcf5' },
   deepfreeze: { act: 'raise', colour: '#9fdcf5' },
-  glacier: { act: 'raise', colour: '#9fdcf5' },
+  winterbreath: { act: 'thrust', colour: '#9fdcf5' },
   soulburst: { act: 'thrust', colour: '#6dffb4' },
   gravity: { act: 'thrust', colour: '#46c48c' },
   unbound: { act: 'raise', colour: '#6dffb4' },
@@ -163,7 +168,7 @@ const CAST_LOOKS: Record<Cast, { act: Gesture | 'shoot'; colour: string }> = {
 
 /** What the wave of each ability is made of, where it is not plain force. */
 const ELEMENTS: Partial<Record<AbilityId, WaveKind>> = {
-  stomp: 'dust', quake: 'dust', leap: 'dust', chains: 'dust', tangle: 'dust', frost: 'frost', deepfreeze: 'frost', glacier: 'frost', icelance: 'frost',
+  stomp: 'dust', quake: 'dust', leap: 'dust', chains: 'dust', tangle: 'dust', frost: 'frost', deepfreeze: 'frost', winterbreath: 'frost', icelance: 'frost',
   anchor: 'water', undertow: 'water', maelstrom: 'water', dragon: 'fire', wings: 'fire', challenge: 'fire', storm: 'fire',
 };
 
@@ -277,6 +282,8 @@ interface Figure extends Omit<Motion, 'time'> {
   /** What shows that it burns all around it. */
   heat?: { group: Group; edge: Mesh; nextEmber: number };
   stars?: Group;
+  /** What pours from its hands: which way and how far, and seconds until the next flakes. */
+  jet?: { mesh: Mesh<BufferGeometry, ReturnType<typeof jetMaterial>>; way: number; long: number; spray: number };
   /** In mid leap, with its shadow left on the ground. */
   airborne?: boolean;
   bow?: { string: Line; arrow: Mesh };
@@ -636,12 +643,53 @@ export class Renderer {
     for (const { puppet } of [...this.figures.values(), ...this.fallen.map((f) => f.figure)]) this.discard(puppet);
     for (const { mesh } of this.arrows.values()) this.scene.remove(mesh);
     for (const { group } of this.zones.values()) this.scene.remove(group);
+    for (const { stars, jet } of this.figures.values()) {
+      stars?.removeFromParent();
+      jet?.mesh.removeFromParent();
+    }
     for (const map of [this.previous, this.facing, this.figures, this.arrows, this.zones]) map.clear();
-    for (const { stars } of this.figures.values()) stars?.removeFromParent();
     this.fallen = [];
     this.words = [];
     this.effects.clear();
+    this.underBeam.clear();
+    this.free = null;
+    this.astray = { x: 0, y: 0 };
   }
+
+  // --- Looking about ---
+
+  /** Where the camera has been taken, once it is let go of the hero. */
+  private free: Point | null = null;
+  /** How far it still is from the hero on its way back. */
+  private astray: Point = { x: 0, y: 0 };
+  private looked = 0;
+
+  get locked(): boolean {
+    return this.free === null;
+  }
+
+  lockCamera(on: boolean): void {
+    if (on === this.locked) return;
+    if (this.free) this.astray = { x: this.free.x - this.mine.x, y: this.free.y - this.mine.y };
+    this.free = on ? null : { x: this.mine.x + this.astray.x, y: this.mine.y + this.astray.y };
+  }
+
+  /** Call once a frame with the direction to move the camera in, which lets go of the hero. Works while the game is stopped as well. */
+  look({ dx, dy }: { dx: number; dy: number }): void {
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - this.looked) / 1000);
+    this.looked = now;
+    const back = Math.exp(-dt * 11);
+    this.astray = { x: this.astray.x * back, y: this.astray.y * back };
+    if (dx === 0 && dy === 0) return;
+    this.lockCamera(false);
+    const { width, height } = this.ground!.level;
+    const step = (LOOK_SPEED * this.wide * dt) / Math.hypot(dx, dy);
+    this.free = { x: Math.min(width, Math.max(0, this.free!.x + dx * step)), y: Math.min(height, Math.max(0, this.free!.y + dy * step)) };
+  }
+
+  /** Where the player's hero was last drawn. */
+  private mine: Point = { x: 0, y: 0 };
 
   mark(kind: 'moveMark' | 'attackMark', p: Point): void {
     this.effects.mark(p, kind === 'moveMark' ? COLOURS.good : COLOURS.bad);
@@ -662,6 +710,7 @@ export class Renderer {
       const was = this.previous.get(u.id);
       if (was && distance(was, u) > 0.3 && !this.casting(u.id)) this.facing.set(u.id, Math.atan2(u.y - was.y, u.x - was.x));
     }
+    this.countBeams(world);
     for (const e of events) {
       switch (e.type) {
         case 'attack': {
@@ -672,6 +721,11 @@ export class Renderer {
           break;
         }
         case 'hurt': {
+          if (this.underBeam.has(e.targetId)) {
+            // Ten numbers a second on top of each other could not be read.
+            this.underBeam.get(e.targetId)!.damage += e.damage;
+            break;
+          }
           const figure = this.figures.get(e.targetId);
           if (figure && e.damage > 0) figure.sinceStruck = 0;
           const at = this.previous.get(e.targetId);
@@ -688,6 +742,10 @@ export class Renderer {
         case 'chain': {
           const hero = world.heroes.find((h) => h.id === e.heroId);
           if (!hero) break;
+          if (e.ability === 'stormride') {
+            this.runThrough(hero, e.points[0]!, e.from ?? hero);
+            break;
+          }
           let from: Spot = e.from ? { ...e.from, height: 24 } : { x: hero.x, y: hero.y, height: 44 };
           e.points.forEach((p, i) => {
             const to = { ...p, height: 24 };
@@ -695,7 +753,6 @@ export class Renderer {
             const lightning = e.ability === undefined || e.ability === 'fork';
             effects.beam(from, to, colour, { wild: lightning ? 9 : 0, thick: lightning ? 1.5 : 5, life: lightning ? 0.34 : 0.45, delay: i * 0.05 });
             effects.burst(p, lightning ? '#c9f3ff' : colour, 6, 40, i * 0.05, 24);
-            if (e.ability === 'stormride') effects.slash(p, i * 2, 62, 30, true, colour);
             from = to;
           });
           break;
@@ -792,6 +849,45 @@ export class Renderer {
     }
   }
 
+  /** One blow of a ride: the spear through a monster, and the wind that carried it there. */
+  private runThrough(hero: Hero, at: Point, from: Point): void {
+    const { effects } = this;
+    const { colour } = LOOKS.stormride;
+    const way = distance(from, hero) > 1 ? Math.atan2(hero.y - from.y, hero.x - from.x) : (this.facing.get(hero.id) ?? 0);
+    const [x, y] = [Math.cos(way), Math.sin(way)];
+    this.facing.set(hero.id, way);
+    this.strike(hero.id);
+    // It is fast, so the way it came stays to be seen for a while.
+    const was = this.rideFrom.get(hero.id) ?? from;
+    this.rideFrom.set(hero.id, { x: hero.x, y: hero.y });
+    effects.beam({ ...pick(was), height: 34 }, { ...pick(hero), height: 34 }, colour, { thick: 7, life: 0.5 });
+    effects.beam({ ...pick(was), height: 44 }, { ...pick(hero), height: 26 }, '#ffffff', { thick: 1.8, life: 0.35, bend: 8 });
+    effects.slash(at, way, 58, 30, false, colour);
+    effects.burst(at, '#e8fffb', 14, 90, 0, 30);
+    effects.cloud('mist', { ...pick(at), height: 20 }, '#8fd8cc', { count: 5, spread: 8, out: 50, up: 30, way: { x: x * 120, y: y * 120 }, size: 11, grow: 2.2, life: 0.6, strength: 0.7 });
+  }
+  /** Where a riding hero was when it last struck. */
+  private readonly rideFrom = new Map<number, Point>();
+
+  /** What each monster in a beam has lost since that was last shown. */
+  private readonly underBeam = new Map<number, { damage: number; ticks: number }>();
+
+  /** Shows the damage of beams about three times a second, and at once when one moves on. */
+  private countBeams(world: World): void {
+    const now = new Set(world.heroes.map((h) => ({ h, beam: beamOf(h) })).map(({ h, beam }) => beam && beamTarget(world, h, beam.ability, beam.facing)?.id));
+    for (const [id, sum] of this.underBeam) {
+      sum.ticks++;
+      if (now.has(id) && sum.ticks < BEAM_WORDS) continue;
+      const [at, figure] = [this.previous.get(id), this.figures.get(id)];
+      if (at && figure && sum.damage > 0) {
+        this.say(at, String(sum.damage), figure.puppet.height, 26, COLOURS.frost, 0.7);
+        figure.sinceStruck = 0;
+      }
+      this.underBeam.delete(id);
+    }
+    for (const id of now) if (id && !this.underBeam.has(id)) this.underBeam.set(id, { damage: 0, ticks: 0 });
+  }
+
   /** Someone in the middle of an ability keeps facing where it was sent. */
   private casting(id: number): boolean {
     const figure = this.figures.get(id);
@@ -843,6 +939,7 @@ export class Renderer {
       effects.stain('crater', under, radius * 0.95);
     }
     if (act === 'raise' && !ability.shared) effects.column(at, colour, 30);
+    if (ability.beam) return; // The jet itself is drawn for as long as it lasts.
     if (ELEMENTS[id] === 'frost') effects.burst(at, '#e6f8ff', 20, radius * 0.9, 0, 6);
     /** Spikes growing up all over a round area. */
     const spread = (deep: string, light: string, height: number) => {
@@ -984,12 +1081,6 @@ export class Renderer {
         effects.burst(at, '#e6f8ff', 30, radius, 0, 8);
         spread('#6fb8de', '#9ad2ee', 40);
         break;
-      case 'glacier':
-        effects.stain('crater', at, radius * 0.95);
-        effects.burst(at, '#e6f8ff', 50, radius * 1.2, 0, 20);
-        spread('#5fa9d6', '#a4d8f0', 56);
-        effects.cloud('mist', { ...pick(at), height: 30 }, '#a9d4ea', { count: 18, spread: radius * 0.7, out: 40, up: 30, size: 26, grow: 2, life: 1.6, strength: 0.5 });
-        break;
       case 'soulburst':
         effects.column(at, colour, radius * 0.4, 90);
         effects.cloud('mist', { ...pick(at), height: 14 }, '#4fd69a', { count: 22, spread: radius * 0.3, out: radius * 1.5, up: 70, size: 14, grow: 2, life: 0.9, strength: 0.8 });
@@ -1022,7 +1113,7 @@ export class Renderer {
     figure.gesture = null;
     figure.whirling = false;
     if (figure.crowd) figure.crowd.grounded = false;
-    for (const extra of [figure.shadow, figure.ring, figure.bubble, figure.stars]) extra?.removeFromParent();
+    for (const extra of [figure.shadow, figure.ring, figure.bubble, figure.stars, figure.jet?.mesh]) extra?.removeFromParent();
     if (figure.bow) figure.bow.arrow.visible = false;
     this.fallen.push({ figure, lies });
   }
@@ -1034,7 +1125,7 @@ export class Renderer {
   private drawnAt(u: Point & { id: number }, alpha: number): Point {
     const was = this.previous.get(u.id);
     // A big jump is a teleport (returning after death), not movement.
-    if (!was || distance(was, u) > 60) return { x: u.x, y: u.y };
+    if (!was || distance(was, u) > (this.rideFrom.has(u.id) ? 400 : 60)) return { x: u.x, y: u.y };
     return { x: was.x + (u.x - was.x) * alpha, y: was.y + (u.y - was.y) * alpha };
   }
 
@@ -1051,7 +1142,9 @@ export class Renderer {
     this.ground!.update(this.seconds, nextRoutes(world));
     this.fitToWindow();
     const mine = world.heroes.find((h) => h.id === this.me) ?? world.heroes[0]!;
-    this.pointCamera(this.drawnAt(mine, alpha));
+    this.mine = this.drawnAt(mine, alpha);
+    const middle = this.free ?? { x: this.mine.x + this.astray.x, y: this.mine.y + this.astray.y };
+    this.pointCamera(middle);
 
     this.crowd.begin(this.camera);
     this.drawUnits(world, alpha, dt, hoveredId, aim?.targetId);
@@ -1063,9 +1156,8 @@ export class Renderer {
     this.drawZones(world, alpha);
     this.drawAim(world, aim, alpha);
     this.effects.update(dt);
-    const hero = this.drawnAt(mine, alpha);
-    this.lamps.update(hero, this.seconds, dt);
-    this.rain.follow(hero);
+    this.lamps.update(middle, this.seconds, dt);
+    this.rain.follow(middle);
     clock.value = this.seconds;
     const { mirror, every, style } = this.quality;
     if (this.frames++ % every === 0) this.sun.shadow.needsUpdate = true;
@@ -1290,7 +1382,10 @@ export class Renderer {
       const form = formOf(hero.buffs);
       const figure = show(hero, (form?.form.model as ModelId | undefined) ?? hero.type, Math.PI / 2, { alone: true });
       this.ringUnder(figure, hero.id === this.me ? COLOURS.mine : COLOURS.mate, HEROES[hero.type].radius + (form ? 30 : 12), 1);
-      figure.whirling = hero.holding !== null;
+      figure.whirling = hero.holding !== null && !hero.holding.beam;
+      this.blow(world, hero, figure, dt);
+      if (!hero.ride) this.rideFrom.delete(hero.id);
+      else if (!this.rideFrom.has(hero.id)) this.rideFrom.set(hero.id, this.previous.get(hero.id) ?? pick(hero));
       this.tint(figure, hero.buffs.map((b) => UNDER[b.ability]).find((colour) => colour) ?? null);
       const { burn, burnRadius } = heroStats(hero);
       this.showBurning(figure, burn > 0, burnRadius);
@@ -1402,6 +1497,57 @@ export class Renderer {
     if (figure.crowd && !(figure.crowd.seen = this.crowd.sees(at, puppet.height))) return;
     pose(puppet, figure, this.seconds);
     if (figure.bow) this.bendBow(figure, figure.bow);
+  }
+
+  /** The jet of an ability that is a beam, from the caster's hands to whatever it reaches. */
+  private blow(world: World, hero: Hero, figure: Figure, dt: number): void {
+    const beam = beamOf(hero);
+    if (!beam) {
+      if (figure.jet) figure.jet.mesh.visible = false;
+      return;
+    }
+    const target = beamTarget(world, hero, beam.ability, beam.facing);
+    const { castRange } = beam.ability;
+    // To the middle of the monster it is on, or as far as it goes before a wall.
+    let long = target ? distance(hero, target) : castRange!;
+    if (!target) while (long > 40 && !clearLine(world.level, hero, { x: hero.x + Math.cos(beam.facing) * long, y: hero.y + Math.sin(beam.facing) * long }, 0)) long -= 12;
+    const way = target ? Math.atan2(target.y - hero.y, target.x - hero.x) : beam.facing;
+    let { jet } = figure;
+    if (!jet) {
+      jet = figure.jet = { mesh: new Mesh(JET, jetMaterial()), way, long: 0, spray: 0 };
+      jet.mesh.renderOrder = 7;
+      jet.mesh.frustumCulled = false;
+      this.scene.add(jet.mesh);
+    }
+    if (!jet.mesh.visible) Object.assign(jet, { way, long: 0 });
+    // Swings and stretches rather than jumping between two monsters.
+    const turn = Math.atan2(Math.sin(way - jet.way), Math.cos(way - jet.way));
+    jet.way += turn * Math.min(1, dt * 28);
+    jet.long += (long - jet.long) * Math.min(1, dt * 18);
+    this.facing.set(hero.id, jet.way);
+    Object.assign(figure, { gesture: 'thrust', sinceGesture: GESTURE_SECONDS.thrust * 0.5 });
+
+    const [cos, sin] = [Math.cos(jet.way), Math.sin(jet.way)];
+    const start = { x: figure.at.x + cos * 20, y: figure.at.y + sin * 20, height: 34 };
+    const end = { x: figure.at.x + cos * jet.long, y: figure.at.y + sin * jet.long, height: target ? 24 : 16 };
+    const reach = Math.max(1, Math.hypot(end.x - start.x, end.y - start.y, end.height - start.height));
+    const { mesh } = jet;
+    mesh.visible = true;
+    mesh.position.set(start.x, start.height, start.y);
+    mesh.quaternion.setFromUnitVectors(new Vector3(1, 0, 0), new Vector3(end.x - start.x, end.height - start.height, end.y - start.y).normalize());
+    mesh.scale.set(reach, 21, 21);
+    mesh.material.uniforms.reach!.value = reach;
+
+    jet.spray -= dt;
+    if (dt === 0 || jet.spray > 0) return;
+    jet.spray = 0.045;
+    const { effects } = this;
+    const speed = { x: cos * 520, y: sin * 520 };
+    effects.cloud('mist', start, '#a9d4ea', { count: 2, spread: 5, out: 20, way: speed, size: 7, grow: 3.2, life: 0.5, strength: 0.6 });
+    effects.cloud('glow', start, '#dff4ff', { count: 2, spread: 6, out: 45, up: 20, way: speed, size: 2, grow: 0.7, life: 0.6 });
+    // Breaks on what it hits, and falls as snow beyond.
+    effects.cloud('mist', end, '#a9d4ea', { count: 2, spread: 8, out: 90, up: 40, way: { x: cos * 70, y: sin * 70 }, size: 11, grow: 2.2, life: 0.7, strength: 0.6 });
+    effects.cloud('glow', end, '#e8f8ff', { count: 3, spread: 8, out: 130, up: 90, size: 2.2, grow: 0.6, life: 0.7, lift: -90 });
   }
 
   private bendBow({ puppet, reload, leisure, aiming }: Figure, { string, arrow }: NonNullable<Figure['bow']>): void {
@@ -2068,7 +2214,10 @@ export class Renderer {
     this.effects.slash(to, 0, 50, 30);
     // An arrow and something glowing, on their way.
     const shot = { id: -200, x: hero.x + 30, y: hero.y + 30, targetId: hero.id, damage: 0, speed: 0 };
-    const staged: World = { ...world, zones, arrows: [{ ...shot, heroId: 0 }], spits: [{ ...shot, id: -201, monsterId: 0 }] };
+    // And a jet.
+    const slot = 3;
+    const caster = { ...hero, type: 'frostweaver' as const, abilities: hero.abilities.map((a) => ({ ...a, rank: 1 })), holding: { slot, nextPulseIn: 1, beam: { facing: 0, wanted: 0, ticksLeft: 9 } } };
+    const staged: World = { ...world, heroes: [caster], zones, arrows: [{ ...shot, heroId: 0 }], spits: [{ ...shot, id: -201, monsterId: 0 }] };
     this.draw(staged, 0, 0.02, null, null);
     this.draw(staged, 0, 0.3, null, null);
     this.reset();

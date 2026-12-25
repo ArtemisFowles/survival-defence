@@ -94,12 +94,15 @@ const ABILITY_SOUNDS: Record<AbilityId, Sound> = {
   icelance: [hiss(4200, 1300, 0.26, 0.42), ring(1860, 0.3, 0.12)],
   deepfreeze: [...FREEZE, thud(150, 0.35, 0.5)],
   gathering: [],
-  glacier: [thud(80, 1.1, 1, 0.1), rumble(900, 80, 1.2, 0.7, { after: 0.08 }), ...FREEZE],
+  winterbreath: [...FREEZE, hiss(600, 2600, 0.7, 0.5, { rise: 0.2 })],
   soulburst: [{ wave: 'sine', from: 520, to: 110, lasts: 0.4, loud: 0.45 }, hiss(1500, 300, 0.35, 0.35)],
   gravity: [{ wave: 'sine', from: 90, to: 260, lasts: 0.55, loud: 0.5, rise: 0.3 }, hiss(300, 1400, 0.5, 0.3, { rise: 0.35 })],
   feast: [],
   unbound: [...POWER, ring(392, 1.2, 0.14, 0.1), ring(466, 1.2, 0.12, 0.2), ring(587, 1.3, 0.12, 0.3)],
 };
+
+/** Ticks between two breaths of a jet. */
+const JET_EVERY = 10;
 
 const SOUNDS = {
   // Fighting.
@@ -112,6 +115,9 @@ const SOUNDS = {
   heroHurt: [thud(105, 0.18, 0.55), rumble(480, 160, 0.12, 0.3)],
   evaded: [hiss(1500, 3600, 0.14, 0.16, { rise: 0.05 })],
   zap: crackle(2800, 3, 0.26),
+  pierce: [hiss(900, 3800, 0.16, 0.5, { rise: 0.04 }), ...clang(940, 0.18, 0.09, 0.05), thud(190, 0.1, 0.35, 0.05)],
+  // Over and over, each running into the next.
+  jet: [hiss(1900, 1500, 0.62, 0.26, { rise: 0.22 }), rumble(520, 460, 0.62, 0.3, { rise: 0.22 })],
   cleave: [whoosh(0.2, 0.2)],
   landed: SLAM,
   // The course of the game.
@@ -281,12 +287,15 @@ export class SoundPlayer {
 
   /** Everything that happened in one tick, heard from where the hero stands. */
   hear(world: World, events: readonly GameEvent[], heroId: number): void {
-    if (!this.audio || events.length === 0) return;
+    if (!this.audio) return;
+    const blowing = world.tick % JET_EVERY === 0 ? world.heroes.filter((h) => h.holding?.beam) : [];
+    if (events.length === 0 && blowing.length === 0) return;
     const ear = world.heroes.find((h) => h.id === heroId)!;
     const at = (id: SoundId, p: Point = ear) => {
       const away = Math.hypot(p.x - ear.x, p.y - ear.y);
       this.play(id, { pan: (p.x - ear.x) / 700, near: Math.max(0, 1 - away / EARSHOT) ** 1.5 });
     };
+    for (const hero of blowing) at('jet', hero);
     const unit = (id: number): Point | undefined => [...world.heroes, ...world.guards, ...world.monsters].find((u) => u.id === id);
     for (const e of events) {
       switch (e.type) {
@@ -316,6 +325,7 @@ export class SoundPlayer {
         case 'chain':
           // Without an ability it is an item's lightning. An ability has been heard already.
           if (!e.ability) at('zap', e.points[0]);
+          else if (e.ability === 'stormride') at('pierce', e.points[0]);
           break;
         case 'zap':
           at('zap', e.points[0]);

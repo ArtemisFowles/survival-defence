@@ -12,6 +12,14 @@ const STEER_KEYS: Record<string, [dx: number, dy: number]> = {
   d: [1, 0],
 };
 
+/** The camera's, which is let go of the hero by them. */
+const LOOK_KEYS: Record<string, [dx: number, dy: number]> = {
+  arrowup: [0, -1],
+  arrowleft: [-1, 0],
+  arrowdown: [0, 1],
+  arrowright: [1, 0],
+};
+
 export interface InputHooks {
   heroId: number;
   /** Fingers are in charge, and dealt with elsewhere. */
@@ -41,6 +49,8 @@ export interface InputHooks {
   zoom(notches: number): void;
   togglePause(): void;
   toggleStats(): void;
+  /** Ties the camera to the hero, or lets it go. */
+  toggleCamera(): void;
   toggleSound(): void;
   toggleShop(): void;
   closeShop(): void;
@@ -55,7 +65,10 @@ export type Aim = 'attack' | { who: Caster; slot: number } | null;
 export class Input {
   aim: Aim = null;
   private mouse: { clientX: number; clientY: number } | null = null;
+  private last: { clientX: number; clientY: number } | null = null;
   private readonly held = new Set<string>();
+  /** Counts the movement keys pressed so far. */
+  steps = 0;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -63,6 +76,7 @@ export class Input {
   ) {
     window.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('pointermove', (e) => (this.mouse = hooks.touching() ? null : { clientX: e.clientX, clientY: e.clientY }));
+    window.addEventListener('pointermove', (e) => (this.last = { clientX: e.clientX, clientY: e.clientY }));
     canvas.addEventListener('pointerleave', () => (this.mouse = null));
     canvas.addEventListener('pointerdown', (e) => !hooks.touching() && this.onMouse(e));
     canvas.addEventListener(
@@ -91,6 +105,11 @@ export class Input {
     return this.mouse && this.hooks.monsterAt(this.mouse);
   }
 
+  /** Which part of the map the mouse points to, even with a panel in between. For a beam, which must not stop turning there. */
+  get pointingTo(): Point | null {
+    return this.last && this.hooks.toMap(this.last);
+  }
+
   /** Mouse position on the map. Worked out afresh, as the map moves under the mouse. */
   get pointer(): Point | null {
     return this.mouse && this.hooks.toMap(this.mouse);
@@ -98,11 +117,20 @@ export class Input {
 
   /** The direction the movement keys point in. 0, 0 when none are held. */
   get steering(): { dx: number; dy: number } {
+    return this.direction(STEER_KEYS);
+  }
+
+  /** The same for the arrow keys, which move the camera. */
+  get looking(): { dx: number; dy: number } {
+    return this.direction(LOOK_KEYS);
+  }
+
+  private direction(keys: Record<string, [dx: number, dy: number]>): { dx: number; dy: number } {
     let dx = 0;
     let dy = 0;
     for (const key of this.held) {
-      dx += STEER_KEYS[key]?.[0] ?? 0;
-      dy += STEER_KEYS[key]?.[1] ?? 0;
+      dx += keys[key]?.[0] ?? 0;
+      dy += keys[key]?.[1] ?? 0;
     }
     return { dx, dy };
   }
@@ -182,9 +210,10 @@ export class Input {
     if (key === 'r' && e.shiftKey) return e.preventDefault();
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     // These would press a button, scroll the page or move between buttons.
-    if (key === ' ' || key === 'tab') e.preventDefault();
+    if (key === ' ' || key === 'tab' || key in LOOK_KEYS) e.preventDefault();
     if (e.repeat) return;
-    if (key in STEER_KEYS) {
+    if (key in STEER_KEYS || key in LOOK_KEYS) {
+      if (key in STEER_KEYS) this.steps++;
       this.held.add(key);
       return;
     }
@@ -220,6 +249,9 @@ export class Input {
         break;
       case 'p':
         hooks.togglePause();
+        break;
+      case 'v':
+        hooks.toggleCamera();
         break;
       case 'c':
         hooks.toggleStats();

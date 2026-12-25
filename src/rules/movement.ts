@@ -84,6 +84,30 @@ export function steer(world: World, unit: Unit, stats: UnitStats, dx: number, dy
   }
 }
 
+/** Turns and shares of the way that something dragged tries, to end up as near as it can. */
+const SLIPS = [0, 30, -30, 60, -60, 85, -85];
+const SHARES = [1, 0.6, 0.3, 0.1];
+
+/** Drags a unit up to `stride` towards a place, round other bodies and never into them. */
+export function dragTowards(world: World, unit: Unit, radius: number, to: Point, stride: number): void {
+  const others = bodiesNear(world, unit, radius + stride);
+  const heading = atan2(to.y - unit.y, to.x - unit.x);
+  let best: Point = unit;
+  let left = distance(unit, to);
+  for (const degrees of SLIPS) {
+    const angle = heading + (degrees * Math.PI) / 180;
+    for (const share of SHARES) {
+      const next = nearestFit(world.level, { x: unit.x + cos(angle) * stride * share, y: unit.y + sin(angle) * stride * share }, radius);
+      const still = distance(next, to);
+      if (still >= left || isBlocked(unit, radius, next, others)) continue;
+      [best, left] = [next, still];
+    }
+    if (degrees === 0 && best !== unit && others.length === 0) break;
+  }
+  unit.x = best.x;
+  unit.y = best.y;
+}
+
 type Body = Point & { radius: number };
 
 /** Whether another unit is in the way. Units that already overlap may still move apart. */

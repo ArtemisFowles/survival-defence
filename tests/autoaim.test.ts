@@ -40,7 +40,6 @@ describe('abilities that aim themselves', () => {
     ['longshot', 'volley'],
     ['bulwark', 'quake'],
     ['frostweaver', 'icelance'],
-    ['frostweaver', 'glacier'],
     ['stormcaller', 'fork'],
     ['soulbinder', 'soulburst'],
   ] as const)('%s sends %s where no other place would hit more', (type, id) => {

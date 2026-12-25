@@ -1,7 +1,7 @@
 import type { Level, Point } from '../data/level';
 import { MONSTERS, monsterType, type MonsterType, type MonsterTypeId } from '../data/units';
 import { extraHealth, TOGETHER, WAVE_TIMING } from '../data/waves';
-import { burnAround, castIfInRange, continueDash, keepUp, learn, slide, updateBuffs, updateZones } from './abilities';
+import { burnAround, castIfInRange, continueDash, continueRide, keepUp, learn, slide, turnBeam, updateBuffs, updateZones, whyNotCast } from './abilities';
 import { endCharge, foes, heroFights, inReach, LOOKS_AGAIN, monsterFights, refill, updateArrows, updateSpits } from './combat';
 import { distance } from './geometry';
 import { castHelperSpell, sendHero, updateHelper } from './helper';
@@ -56,7 +56,11 @@ function applyCommand(world: World, command: Command, events: GameEvent[]): void
   if (command.type === 'testWave') goToWave(world, command.wave);
   if (command.type === 'leave') return leave(world, hero, events);
   if (hero.respawnIn > 0) return;
+  if (hero.holding?.beam && endsBeam(hero, command)) hero.holding = null;
   switch (command.type) {
+    case 'aim':
+      if (Number.isFinite(command.x) && Number.isFinite(command.y)) turnBeam(hero, command);
+      return;
     case 'move':
     case 'attackMove': {
       if (!Number.isFinite(command.x) || !Number.isFinite(command.y)) return;
@@ -116,6 +120,25 @@ function applyCommand(world: World, command: Command, events: GameEvent[]): void
       return; // Dealt with above.
   }
   hero.autoTargetId = null;
+}
+
+/** Going anywhere, attacking or using something else ends a beam. Letting go of a movement key does not. */
+function endsBeam(hero: Hero, command: Command): boolean {
+  switch (command.type) {
+    case 'steer':
+      return command.dx !== 0 || command.dy !== 0;
+    case 'cast':
+      return whyNotCast(hero, command.slot) === null;
+    case 'move':
+    case 'attackMove':
+    case 'attack':
+    case 'stop':
+    case 'letGo':
+    case 'teleport':
+      return true;
+    default:
+      return false;
+  }
 }
 
 /** Takes a hero whose player has gone out of the game. The last one stays. */
@@ -271,7 +294,14 @@ function updateHero(world: World, hero: Hero, events: GameEvent[]): void {
     continueDash(world, hero, hero.dash, events);
     return;
   }
+  if (hero.ride) {
+    continueRide(world, hero, hero.ride, events);
+    return;
+  }
+  // With a beam it stands still, even as that ends.
+  const rooted = !!hero.holding?.beam;
   keepUp(world, hero, events);
+  if (rooted) return;
 
   const order = hero.order;
   switch (order.type) {

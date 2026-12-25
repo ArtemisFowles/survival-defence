@@ -55,6 +55,7 @@ export function cleanCommand(raw: unknown, heroId: number): Command | null {
   switch (c.type) {
     case 'move':
     case 'attackMove':
+    case 'aim':
       return real(x) && real(y) ? { type: c.type, heroId, x, y } : null;
     case 'attack':
       return whole(targetId, Number.MAX_SAFE_INTEGER) ? { type: 'attack', heroId, targetId } : null;

@@ -113,11 +113,17 @@ export interface Ability {
   /** Goes on for as long as the key is held and there is mana or fury to feed it. */
   hold?: { perSecond: number; everySeconds: number; /** Times its usual speed. */ speed: number };
 
+  /**
+   * The hero stands still and pours it out for this long, `castRange` far, and can turn it meanwhile. Each strike goes to the
+   * one monster closest to it, no further than `width` / 2 to the side.
+   */
+  beam?: { width: number; everySeconds: number; seconds: number[]; degreesPerSecond: number };
+
   // --- What it does for the hero ---
   /** Moves the hero to the chosen place. After a leap, the rest happens on landing. */
   dash?: 'leap' | 'through' | 'blink';
-  /** The hero goes along with the chain, and ends beside the last monster. */
-  ride?: true;
+  /** The hero goes along with the chain, one monster every so many seconds, and ends beside the last. Nothing can hurt it on the way. */
+  ride?: { everySeconds: number };
   /** Takes this much damage, plus this fraction of the hero's full health. */
   shield?: { amount: number[]; ofHealth?: number[]; seconds: number };
   /** Only for heroes with fury: gains this much for each monster struck, up to the most. */
@@ -615,13 +621,13 @@ export const ABILITIES = {
   },
   stormride: {
     name: 'Storm ride',
-    text: 'Rides the wind from monster to monster, running each one through.',
+    text: 'Rides the wind from monster to monster, running each one through. Nothing can touch you on the way.',
     mana: 90,
     cooldownSeconds: 65,
     levelNeeded: ULTIMATE,
     castRange: 420,
     chain: { targets: [7, 9, 11], hop: 230 },
-    ride: true,
+    ride: { everySeconds: 0.2 },
     damage: [200, 300, 400],
   },
 
@@ -654,16 +660,16 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     passive: [{ flow: 0.05 }, { flow: 0.08 }, { flow: 0.11 }, { flow: 0.14 }],
   },
-  glacier: {
-    name: 'Falling glacier',
-    text: 'A mountain of ice comes down on a very wide area. What survives is slowed.',
+  winterbreath: {
+    name: "Winter's breath",
+    text: 'A jet of snow and frost that follows your mouse and freezes whichever monster is closest to it. You stand still meanwhile, and moving ends it.',
     mana: 130,
     cooldownSeconds: 70,
     levelNeeded: ULTIMATE,
-    castRange: 500,
-    radius: 260,
-    damage: [240, 350, 460],
-    slow: { toSpeed: 0.4, seconds: [4, 5, 6] },
+    castRange: 460,
+    beam: { width: 70, everySeconds: 0.1, seconds: [6, 7, 8], degreesPerSecond: 300 },
+    damage: [28, 40, 52],
+    slow: { toSpeed: 0.5, seconds: [1.5, 1.5, 1.5] },
   },
 
   // --- Soulbinder ---

@@ -49,8 +49,10 @@ function play(types:any[]){
         if(h.health<st.health*0.5&&!whyNotHelp(h,0)) cmds.push({type:'helperCast',heroId:h.id,slot:0,x:0,y:0});
         const near=live.filter(m=>d(m,h)<440).sort((a,b)=>d(a,h)-d(b,h));
         if(near.length>=6&&h.health<st.health*0.6&&!whyNotHelp(h,1)) cmds.push({type:'helperCast',heroId:h.id,slot:1,x:near[0]!.x,y:near[0]!.y});
-        if(h.holding){ if(!live.some(m=>d(m,h)<115)) cmds.push({type:'letGo',heroId:h.id}); }
-        if(near.length) for(let s=3;s>=0;s--){
+        /* A beam goes to the closest, and is given up when nobody is left. */
+        if(h.holding?.beam){ const m=near[0]; if(m&&d(m,h)<440) cmds.push({type:'aim',heroId:h.id,x:m.x,y:m.y}); else cmds.push({type:'letGo',heroId:h.id}); }
+        else if(h.holding){ if(!live.some(m=>d(m,h)<115)) cmds.push({type:'letGo',heroId:h.id}); }
+        if(near.length&&!h.holding?.beam) for(let s=3;s>=0;s--){
           if(mode==='attack'||whyNotCast(h,s)||h.holding&&h.holding.slot===s) continue; const {ability:a0,id}=abilityIn(h,s)!; const a:Ability=a0;
           const range=a.castRange??(a.radius??250); const reach=near.filter(m=>d(m,h)<range*0.9);
           if(a.shared){ if(h.health<st.health*0.65){cmds.push({type:'cast',heroId:h.id,slot:s,x:h.x,y:h.y});break;} continue;}
@@ -65,7 +67,7 @@ function play(types:any[]){
           cmds.push({type:'cast',heroId:h.id,slot:s,x:best.x,y:best.y});break;
         }
       }
-      if(t%30===1&&h.order.type!=='cast'){const left=(m:any)=>{const r=w.level.routes[m.route]!;let n=d(m,r[m.nextPoint]);for(let i=m.nextPoint;i<r.length-1;i++)n+=d(r[i],r[i+1]);return n;};
+      if(t%30===1&&h.order.type!=='cast'&&!h.holding?.beam){const left=(m:any)=>{const r=w.level.routes[m.route]!;let n=d(m,r[m.nextPoint]);for(let i=m.nextPoint;i<r.length-1;i++)n+=d(r[i],r[i+1]);return n;};
         /* A boss is met as early as may be. */const big=live.find(m=>(MONSTERS as any)[m.type].boss);
         const next=live.map(m=>({m,n:left(m)})).filter(q=>q.n<750).sort((a,b)=>a.n-b.n)[0]; const hold={x:goal.x,y:goal.y+260};
         const to=next?next.m:big??hold; cmds.push({type:'attackMove',heroId:h.id,x:to.x,y:to.y});}

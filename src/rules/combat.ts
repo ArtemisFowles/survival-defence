@@ -288,6 +288,7 @@ export function provoke(monster: Monster, by: Hero | Guard, evenIfBusy = false):
 }
 
 function hurtHero(world: World, hero: Hero, damage: number, events: GameEvent[]): void {
+  if (hero.ride) return;
   // Not rounded: early attacks do 4, and rounding what is left of 1.45 down to 1 would make armour far too good.
   damage *= 1 - heroStats(hero).toughness;
   const absorbed = Math.min(hero.shield, damage);
@@ -303,6 +304,7 @@ function hurtHero(world: World, hero: Hero, damage: number, events: GameEvent[])
   hero.buffs = [];
   hero.holding = null;
   hero.dash = null;
+  hero.ride = null;
   hero.flow = { casts: 0, ticksLeft: 0 };
   hero.deaths++;
   events.push({ type: 'heroDied', heroId: hero.id, x: hero.x, y: hero.y });

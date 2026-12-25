@@ -9,6 +9,7 @@ import {
   DoubleSide,
   DynamicDrawUsage,
   InstancedBufferAttribute,
+  Float32BufferAttribute,
   InstancedBufferGeometry,
   InstancedInterleavedBuffer,
   InstancedMesh,
@@ -605,6 +606,75 @@ export const wakeMaterial = (colour: string, kind: keyof typeof WAKES, strength 
           if (kind > 1.5) c = (colour * body * (0.5 + m) + vec3(1.0) * hot * body * 0.35);
         }
         gl_FragColor = vec4(c * much, 1.0);
+        ${END}
+      }`,
+  });
+
+/** Two bands crossed along x from the origin, one unit long, narrow at the start: the body of a jet from any side. */
+export function jetShape(): BufferGeometry {
+  const at: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  const STEPS = 12;
+  for (const upright of [0, 1]) {
+    const first = at.length / 3;
+    for (let i = 0; i <= STEPS; i++) {
+      for (const side of [-1, 1]) {
+        at.push(i / STEPS, upright * side, (1 - upright) * side);
+        uv.push(i / STEPS, side * 0.5 + 0.5);
+      }
+      const n = first + i * 2;
+      if (i < STEPS) index.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
+    }
+  }
+  const shape = new BufferGeometry();
+  shape.setAttribute('position', new Float32BufferAttribute(at, 3));
+  shape.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  shape.setIndex(index);
+  return shape;
+}
+
+/** Snow and frost driven along at great speed. `reach` is its length on the map, so that the flakes keep their size. */
+export const jetMaterial = () =>
+  new ShaderMaterial({
+    uniforms: { ...shared(), reach: { value: 300 }, much: { value: 1 } },
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+    blending: CustomBlending,
+    blendSrc: OneFactor,
+    blendDst: OneMinusSrcAlphaFactor,
+    vertexShader: `
+      uniform float now;
+      varying vec2 vAt;
+      varying float vUpright;
+      void main() {
+        vAt = vec2(uv.x, uv.y * 2.0 - 1.0);
+        vUpright = step(0.001, abs(position.y));
+        // Opens out as it goes, and trembles.
+        float open = mix(0.22, 1.0, pow(uv.x, 0.7)) * (1.0 + 0.07 * sin(now * 31.0 - uv.x * 14.0));
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position.x, position.y * open, position.z * open, 1.0);
+      }`,
+    fragmentShader: `
+      uniform sampler2D patchMap;
+      uniform float now, reach, much;
+      varying vec2 vAt;
+      varying float vUpright;
+      void main() {
+        float far = vAt.x * reach / 210.0, side = abs(vAt.y);
+        float n = texture2D(patchMap, vec2(far * 0.5 - now * 2.3, vAt.y * 0.22 + vUpright * 0.4)).r;
+        float m = texture2D(patchMap, vec2(far * 1.4 - now * 4.1, vAt.y * 0.6 + vUpright * 0.7)).g;
+        float body = smoothstep(0.0, 0.5, 1.0 - side - (1.0 - n) * 0.75);
+        float heart = smoothstep(0.55, 0.0, side + (0.5 - m) * 0.5);
+        // Flakes and splinters of ice, drawn out by their speed.
+        vec2 cell = vec2(far * 7.0 - now * 21.0, vAt.y * 6.0 + vUpright * 3.0);
+        vec2 which = floor(cell), within = fract(cell) - 0.5;
+        float luck = fract(sin(dot(which, vec2(12.98, 78.23))) * 43758.5);
+        float flake = step(0.72, luck) * smoothstep(0.5, 0.0, length(within * vec2(1.0, 2.6))) * smoothstep(1.0, 0.6, side);
+        float ends = smoothstep(0.0, 0.05, vAt.x) * smoothstep(1.0, 0.86, vAt.x + (n - 0.5) * 0.1);
+        float a = (body * 0.42 + heart * 0.4) * ends * much;
+        vec3 c = mix(vec3(0.3, 0.52, 0.68), vec3(0.86, 0.95, 1.0), clamp(heart * 0.9 + (m - 0.5) * 0.5, 0.0, 1.0));
+        gl_FragColor = vec4(c * a + vec3(0.8, 0.95, 1.0) * flake * 0.55 * ends * much, a);
         ${END}
       }`,
   });

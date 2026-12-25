@@ -54,6 +54,8 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 | Space | Teleport, when standing on a pad |
 | Tab | Switch Q, E, F and R between the hero and its helper. Movement stays with the hero |
 | Mouse wheel | See further, up to 30% wider, or come back in |
+| Arrow keys | Move the camera away from your hero |
+| V, or the button under the map | Bring the camera back to your hero, or let it go |
 | C | Show or hide your hero's numbers, such as damage, critical chance, lifesteal and cooldown reduction |
 | M | Sound on or off. The volume is in the bar at the top |
 | P | Pause |
@@ -102,7 +104,7 @@ Each hero has one primary attribute, which adds more. For strength and agility t
 | Tidebreaker | Strength | Close | Anchor drop | Undertow | *Wide swing* | Maelstrom |
 | Duskhunter | Agility | Afar | Heartseeker | Hunter's mark | *Split shot* | Blood moon |
 | Windlancer | Agility | Close | Skewer | Tailwind | *Frenzy* | Storm ride |
-| Frostweaver | Intellect | Afar | Ice lance | Deep freeze | *Gathering cold* | Falling glacier |
+| Frostweaver | Intellect | Afar | Ice lance | Deep freeze | *Gathering cold* | Winter's breath |
 | Soulbinder | Intellect | Afar | Soul burst | Grave pull | *Soul feast* | Unbound |
 
 Those in italics are **passives**: always at work once learned, with nothing to press. The usual pattern
@@ -111,6 +113,12 @@ Q and E become Fire breath and Wing beat for as long as it lasts.
 
 Berserker uses **fury** in place of mana. It starts at none, and comes from blows struck and from monsters caught by
 Iron chains and Crushing leap. Whirlwind burns it for as long as E is held down.
+
+Frostweaver's **Winter's breath** (R) is a jet of frost that follows the mouse for 6 to 8 seconds. Ten times a second it hurts the one monster closest
+to it, so it can be kept on one or swept over many. Frostweaver stands still meanwhile. Any movement key, a right-click or another ability ends it.
+On a phone it aims itself, a finger on the map turns it, and tapping the ability again ends it.
+
+Windlancer's **Storm ride** (R) goes through one monster every 0.2 seconds, and nothing can hurt or stop Windlancer on the way.
 
 ### The helper
 

@@ -306,11 +306,12 @@ const PICTURES: Record<AbilityId | 'soothe' | 'callGuard' | 'mire' | 'recall', P
     { of: 'ice', path: 'M24 44L32 4l12 40Z', deep: 5 },
     { light: '#f0fcff', path: 'M7 28L15 18 29 2', soft: 2, line: 1 },
   ] },
-  glacier: { behind: '#58b0e0', from: [24, 42], rays: true, sparks: 24, strokes: [
-    { light: '#cfefff', path: 'M4 0l6 18M44 0l-6 18M14 0l4 10M34 0l-4 10', soft: 3, line: 1.6 },
-    { of: 'ice', path: 'M10 6l14-4 15 5 3 15-8 9-9 13-9-14-9-8Z', deep: 9 },
-    { of: 'shard', path: 'M0 48v-6l12-2 8 3 9-1 8-3 11 3v6Z', deep: 3 },
-    { light: '#ffffff', path: 'M16 8l8 14 11-12M24 22l1 18', soft: 1.4, line: 0.6 },
+  winterbreath: { behind: '#58b0e0', from: [8, 40], sparks: 24, strokes: [
+    { light: '#8fd8ff', path: 'M6 42L48 14V-8L22 -6Z', soft: 7, power: 0.3 },
+    { light: '#7cc4e8', path: 'M7 41L48 8V-2L36 -4Z', soft: 3 },
+    { light: '#ffffff', path: 'M6 42L44 0M14 42q12-2 32-20M6 34q2-14 14-32', soft: 1.6, line: 1.2 },
+    { of: 'ice', path: 'M30 30l5-1 2 4-4 3-4-2ZM38 40l3-1 2 3-3 2ZM14 14l4-1 1 4-3 2-3-2Z', deep: 2 },
+    { of: 'ice', path: 'M0 48V36l8 2 5 5-1 5Z', deep: 4 },
   ] },
 
   // --- Soulbinder ---

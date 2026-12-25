@@ -207,6 +207,7 @@ describe('a game together', () => {
 describe('what a guest sends', () => {
   it('is only ever for its own hero', () => {
     expect(cleanCommand({ type: 'move', heroId: 1, x: 5, y: 6 }, 3)).toEqual({ type: 'move', heroId: 3, x: 5, y: 6 });
+    expect(cleanCommand({ type: 'aim', heroId: 1, x: 5, y: 6 }, 3)).toEqual({ type: 'aim', heroId: 3, x: 5, y: 6 });
   });
 
   it('is dropped when it makes no sense or is not for guests', () => {

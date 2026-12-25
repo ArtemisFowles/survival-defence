@@ -8,8 +8,9 @@ import { nextRandom } from './random';
 import { formOf, heroStats } from './stats';
 import { callSummon } from './summons';
 import { alive, chainFrom } from './targets';
+import { dragTowards } from './movement';
 import { clearLine, nearestFit } from './terrain';
-import { TICKS_PER_SECOND, toTicks, type Dash, type Guard, type GameEvent, type Hero, type Monster, type World, type Zone } from './world';
+import { TICKS_PER_SECOND, toTicks, type Dash, type Guard, type GameEvent, type Hero, type Monster, type Ride, type World, type Zone } from './world';
 import { asin, atan2, cos, sin } from './trig';
 
 /** What a key does now, and at which rank. Another form can have abilities of its own. */
@@ -48,7 +49,7 @@ export function whyNotCast(hero: Hero, slot: number): string | null {
   if (!found || !state) return 'No such ability';
   if (found.rank === 0) return 'Not learned yet';
   if (found.ability.passive) return 'Always at work';
-  if (hero.dash) return 'Still moving';
+  if (hero.dash || hero.ride) return 'Still moving';
   if (hero.holding?.slot === slot) return 'Already at it';
   if (state.cooldown > 0) return 'Not ready yet';
   if (hero.mana < found.ability.mana) return heroStats(hero).fury ? 'Not enough fury' : 'Not enough mana';
@@ -58,15 +59,15 @@ export function whyNotCast(hero: Hero, slot: number): string | null {
 /** Where an ability would really take effect, given the place chosen for it. */
 export function castPoint(world: World, hero: Hero, ability: Ability, at: Point): Point {
   const here = { x: hero.x, y: hero.y };
-  const { castRange, dash, line, cone } = ability;
+  const { castRange, dash, line, cone, beam } = ability;
   if (castRange === undefined) return here;
   const away = distance(here, at);
   if (dash) {
     const to = away > castRange ? pointAlong(here, at, castRange / away) : at;
     return nearestFit(world.level, to, HEROES[hero.type].radius);
   }
-  // A line or cone always runs its whole length.
-  if (line || cone) return away > 0 ? pointAlong(here, at, castRange / away) : { x: here.x + castRange, y: here.y };
+  // A line, cone or beam always runs its whole length.
+  if (line || cone || beam) return away > 0 ? pointAlong(here, at, castRange / away) : { x: here.x + castRange, y: here.y };
   return { x: at.x, y: at.y };
 }
 
@@ -82,7 +83,7 @@ export function castIfInRange(
   const { id, ability, rank: known } = abilityIn(hero, slot)!;
   const from = { x: hero.x, y: hero.y };
   const centre = castPoint(world, hero, ability, at);
-  const needsRange = ability.castRange !== undefined && !ability.dash && !ability.line && !ability.cone;
+  const needsRange = ability.castRange !== undefined && !ability.dash && !ability.line && !ability.cone && !ability.beam;
   if (needsRange && distance(hero, centre) > ability.castRange!) return false;
 
   const state = hero.abilities[slot]!;
@@ -101,15 +102,19 @@ export function castIfInRange(
   events.push({ type: 'cast', heroId: hero.id, ability: id, ...centre, from });
   helpCaster(world, hero, id, rank, centre);
 
-  if (chain.length > 0) {
+  if (chain.length > 0 && ability.ride) {
+    settle(hero);
+    hero.ride = { ability: id, rank, targetId: chain[0]!.id, struck: [], left: ability.chain!.targets[rank]!, ticksLeft: RIDE_TICKS };
+  } else if (chain.length > 0) {
     events.push({ type: 'chain', heroId: hero.id, points: chain.map(({ x, y }) => ({ x, y })), ability: id });
     for (const monster of chain) strike(world, hero, id, rank, monster, events);
-    if (ability.ride) {
-      const last = chain.at(-1)!;
-      const gap = HEROES[hero.type].radius + MONSTERS[last.type].radius + 4;
-      Object.assign(hero, nearestFit(world.level, { x: last.x - gap, y: last.y }, HEROES[hero.type].radius));
-      settle(hero);
-    }
+  }
+  if (ability.beam) {
+    const facing = atan2(centre.y - from.y, centre.x - from.x);
+    hero.holding = { slot, nextPulseIn: 1, beam: { facing, wanted: facing, ticksLeft: toTicks(ability.beam.seconds[rank]!) } };
+    hero.order = { type: 'idle', post: from };
+    addToFlow(hero);
+    return true;
   }
   if (ability.hold) {
     hero.holding = { slot, nextPulseIn: 1 };
@@ -151,6 +156,8 @@ function addToFlow(hero: Hero): void {
 export const CHAIN_REACH = 120;
 export const DASH_TICKS = 9;
 const PULL_TICKS = 8;
+/** Of the time for each monster of a ride, this much is spent getting there. */
+const RIDE_TICKS = 3;
 
 /** The parts of an ability that are for the hero: shield, buffs, hiding and company. */
 function helpCaster(world: World, hero: Hero, id: AbilityId, rank: number, centre: Point): void {
@@ -323,15 +330,14 @@ function pull(world: World, hero: Hero, monster: Monster, id: AbilityId, middle:
   events.push({ type: 'pulled', heroId: hero.id, monsterId: monster.id, ability: id });
 }
 
-/** Moves a dragged monster one tick. Returns false if it is not being dragged. */
+/** Moves a dragged monster one tick, as far as the bodies in its way allow. Returns false if it is not being dragged. */
 export function slide(world: World, monster: Monster): boolean {
   const { pulledBy } = monster;
   if (!pulledBy) return false;
   const hero = world.heroes.find((h) => h.id === pulledBy.heroId && h.respawnIn === 0);
   const to = pulledBy.to ?? (hero && besideHero(hero, monster));
   if (to) {
-    const next = pointAlong(monster, to, 1 / pulledBy.ticksLeft);
-    Object.assign(monster, nearestFit(world.level, next, MONSTERS[monster.type].radius));
+    dragTowards(world, monster, MONSTERS[monster.type].radius, to, distance(monster, to) / pulledBy.ticksLeft);
   }
   if (!to || --pulledBy.ticksLeft === 0) monster.pulledBy = null;
   return true;
@@ -349,16 +355,95 @@ export function continueDash(world: World, hero: Hero, dash: Dash, events: GameE
   strikeArea(world, hero, ability, rank, { x: hero.x, y: hero.y }, events);
 }
 
+/** Takes a riding hero one tick further: through a monster to its far side, a moment there, and on to the next. */
+export function continueRide(world: World, hero: Hero, ride: Ride, events: GameEvent[]): void {
+  const { hop } = (ABILITIES[ride.ability] as Ability).chain!;
+  const { everySeconds } = (ABILITIES[ride.ability] as Ability).ride!;
+  if (ride.targetId === 0 && --ride.ticksLeft > 0) return;
+  let target = world.monsters.find((m) => m.id === ride.targetId && alive(m));
+  if (!target) {
+    // Chosen only now, as they move about and die meanwhile.
+    const skip = world.monsters.filter((m) => ride.struck.includes(m.id));
+    if (ride.left > 0) [target] = chainFrom(world, hero, { targets: 1, hop, skip });
+    if (!target) {
+      hero.ride = null;
+      if (hero.order.type === 'idle') hero.order.post = { x: hero.x, y: hero.y };
+      return;
+    }
+    ride.targetId = target.id;
+    ride.ticksLeft = RIDE_TICKS;
+  }
+  const from = { x: hero.x, y: hero.y };
+  const { radius } = HEROES[hero.type];
+  const away = distance(hero, target);
+  const beyond = away + radius + MONSTERS[target.type].radius + 4;
+  const to = away > 0 ? pointAlong(hero, target, beyond / away) : { x: hero.x + beyond, y: hero.y };
+  Object.assign(hero, nearestFit(world.level, pointAlong(hero, to, 1 / ride.ticksLeft), radius));
+  if (--ride.ticksLeft > 0) return;
+  events.push({ type: 'chain', heroId: hero.id, points: [{ x: target.x, y: target.y }], from, ability: ride.ability });
+  ride.struck.push(target.id);
+  ride.left--;
+  ride.targetId = 0;
+  ride.ticksLeft = toTicks(everySeconds) - RIDE_TICKS + 1;
+  strike(world, hero, ride.ability, ride.rank, target, events);
+}
+
 /** After a jump, a walk to somewhere no longer makes sense. Steering and attacking carry on. */
 function settle(hero: Hero): void {
   if (hero.order.type === 'steer' || hero.order.type === 'attack') return;
   hero.order = { type: 'idle', post: { x: hero.x, y: hero.y } };
 }
 
-/** Carries on with an ability whose key is held, for as long as there is something to feed it. */
+/** The beam a hero is standing still for, if any. */
+export function beamOf(hero: Hero): { id: AbilityId; ability: Ability; rank: number; facing: number } | null {
+  const beam = hero.holding?.beam;
+  return beam ? { ...abilityIn(hero, hero.holding!.slot)!, facing: beam.facing } : null;
+}
+
+/** Turns a hero's beam towards a place, as fast as it can turn. */
+export function turnBeam(hero: Hero, to: Point): void {
+  const beam = hero.holding?.beam;
+  if (beam && distance(hero, to) > 1) beam.wanted = atan2(to.y - hero.y, to.x - hero.x);
+}
+
+/**
+ * The one monster a beam goes to: whichever is closest to its middle. Of several that are right in it, the first in the way.
+ * Walls stop it.
+ */
+export function beamTarget(world: World, hero: Point, { beam, castRange }: Ability, facing: number): Monster | null {
+  const end = { x: hero.x + cos(facing) * castRange!, y: hero.y + sin(facing) * castRange! };
+  let best: { monster: Monster; off: number; along: number } | null = null;
+  for (const monster of monstersInLine(world, hero, end, beam!.width)) {
+    const along = progressAlong(monster, hero, end);
+    const off = Math.max(0, distance(monster, pointAlong(hero, end, along)) - MONSTERS[monster.type].radius);
+    if (best && (off > best.off || (off === best.off && along >= best.along))) continue;
+    if (clearLine(world.level, hero, monster, 0)) best = { monster, off, along };
+  }
+  return best && best.monster;
+}
+
+function keepBeam(world: World, hero: Hero, holding: NonNullable<Hero['holding']>, events: GameEvent[]): void {
+  const beam = holding.beam!;
+  const { id, ability, rank } = abilityIn(hero, holding.slot)!;
+  const { degreesPerSecond, everySeconds } = ability.beam!;
+  hero.cooldown = Math.max(hero.cooldown, 2);
+  const off = beam.wanted - beam.facing;
+  const turn = atan2(sin(off), cos(off));
+  const most = (degreesPerSecond * Math.PI) / 180 / TICKS_PER_SECOND;
+  beam.facing = Math.abs(turn) <= most ? beam.wanted : beam.facing + Math.sign(turn) * most;
+  if (--holding.nextPulseIn === 0) {
+    holding.nextPulseIn = toTicks(everySeconds);
+    const monster = beamTarget(world, hero, ability, beam.facing);
+    if (monster) strike(world, hero, id, rank - 1, monster, events);
+  }
+  if (--beam.ticksLeft === 0) hero.holding = null;
+}
+
+/** Carries on with an ability whose key is held, for as long as there is something to feed it, or with a beam until its time is up. */
 export function keepUp(world: World, hero: Hero, events: GameEvent[]): void {
   const { holding } = hero;
   if (!holding) return;
+  if (holding.beam) return keepBeam(world, hero, holding, events);
   const { id, ability, rank } = abilityIn(hero, holding.slot)!;
   const { perSecond, everySeconds } = ability.hold!;
   hero.cooldown = Math.max(hero.cooldown, 2); // Too busy for ordinary attacks.

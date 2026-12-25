@@ -6,8 +6,9 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.25.1**, on `main`: T improves the ultimate, as Shift+R reloaded the owner's page. Never put anything on R with Shift.
-  0.25.0 was all spells, arrows and blades redrawn, a loading screen, and notes from the owner's first evening of co-op. Waiting for the owner to try it.
+- Version **0.26.0**, on `main`: pulled monsters no longer stack, a jet of frost for Frostweaver's ultimate, a slower Storm ride, and a camera that can leave the hero. Waiting for the owner to try it.
+  0.25.1 put improving the ultimate on T, as Shift+R reloaded the owner's page. Never put anything on R with Shift.
+  0.25.0 was all spells, arrows and blades redrawn, a loading screen, and notes from the owner's first evening of co-op.
   0.24.0 was a middle shop, a shop that fits on one screen, and items whose rank can be seen.
   0.23.0 brought a row of stalls, tomes, cleave items, mana that matters, pictures of what is at work on monsters, a boss of its own for every tenth
   wave, and a dragon that spits fire. 0.22.0 made it run twice as smoothly, with a cartoon look on phones. 0.21.0 was stage 1 of 3 for phones and tablets. 0.20.0 has waves of one kind of monster each and a boss every tenth. 0.19.0 brought co-op for up to four. Stages 1 to 5 are done, plus attributes, 3D, twelve heroes, nine kinds of
@@ -30,7 +31,8 @@ and what went wrong before. Update it when any of that changes.
 6. **Does connecting work between real homes?** The public introducer could not be reached from where this was built. It was tested with a local one.
 7. **Bosses**: is 25 lives for a boss that gets through, and the whole game for the last, right? And do they fall about halfway for a real player?
 8. **Should middle shop items go into grand ones?** Asked with 0.24.0, not answered.
-9. The game's name and setting. "Survival defence" is a working title.
+9. **Should Soulbinder's "Soul feast" be renamed?** An ability of the original game has the same name. Asked with 0.25.1, not answered.
+10. The game's name and setting. "Survival defence" is a working title.
 
 ## How the owner wants to work
 
@@ -130,6 +132,18 @@ on whoever hurts it from further away, or an archer beyond 200 could still stand
 **Balance at 0.25.0**, with items on seed 1: most heroes lose at waves 17 to 27, Wildkeeper and Soulbinder get past 30, Duskhunter falls at 10. Duskhunter is no worse than before:
 on seeds 2 to 5 the simulated one falls at waves 7 to 13, and at 7 to 17 in 0.24.0. Find out whether that is the hero or how it is played before changing any numbers.
 
+**Pulls** (0.26.0). Monsters dragged together used to end in one spot and all hit the hero at once. `dragTowards()` in `movement.ts` now takes each as close as the bodies in the way allow.
+Ordinary fights were measured and never stacked them.
+
+**Winter's breath** (0.26.0) replaced Falling glacier, as asked: a `beam` ability. Ten times a second it strikes the one monster closest to its middle, and walls stop it. It starts at once towards the mouse
+with no click to aim, turns 300 degrees a second (`aim` command), and holds the hero still. A movement key *pressed during it* ends it, not one still held from before (`input.steps`). On touch it aims itself.
+Its damage is a guess: with items on seed 1 Frostweaver now gets past wave 30, against 26 before.
+
+**Storm ride** (0.26.0). The owner likes it but could not see the blows, so it takes 0.2 seconds a monster (`ride.everySeconds`), half of it on the way (`RIDE_TICKS`) and the rest beside the one just hit.
+Each next monster is chosen on arrival. Nothing can hurt or stop Windlancer for that second or two: our choice, as it used to be over in an instant. Over four seeds Windlancer loses at about the same waves.
+
+**Camera** (0.26.0). Arrow keys let it go of the hero, V or the button under the map ties it again. Lamps and rain follow the camera. Computer only so far.
+
 **Close fighters** have 20 armour of their own (`CLOSE_ARMOUR`), as asked: the six heroes without `arrowSpeed`.
 
 **Noticing.** A hero in the middle half of the path's width must be noticed; right at the edge monsters may run past. So all notice from 200 (`NOTICES`).
@@ -185,7 +199,7 @@ Steps 0 to 4 on a computer are the moonlit look, 5 and 6 the cartoon as a last r
 
 **Sound** is made in code (`sound.ts`): effects, rain and wind, and no music. Each is a list of layers. Keep new ones about as loud as their kin.
 
-**Later, not now:** ramps and tunnels, moving the camera with the arrow keys, an intellect hero who turns intellect into physical damage.
+**Later, not now:** ramps and tunnels, an intellect hero who turns intellect into physical damage.
 
 ## Technical rules
 
@@ -202,7 +216,7 @@ Steps 0 to 4 on a computer are the moonlit look, 5 and 6 the cartoon as a last r
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 245 tests at 0.25.0
+    npm test                          # 250 tests at 0.26.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"
