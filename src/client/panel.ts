@@ -9,6 +9,7 @@ import { TICKS_PER_SECOND, type Hero } from '../rules/world';
 import type { UnderWay } from './underway';
 import { abilityIcon } from './abilityicons';
 import { ABILITY_KEYS, ULTIMATE_KEY } from './input';
+import { byFinger } from './touch';
 
 /** Sets text only when it has changed, so an unchanged page is left alone. */
 export function setText(el: Element, text: string): void {
@@ -34,9 +35,10 @@ function facts(ability: Ability, power: number, sooner = 0, fuel = 'Mana'): stri
   const list = (values: number[]) => [...new Set(values)].join(' / ');
   const powered = (values: number[]) => list(values.map((v) => Math.round(v * (1 + power))));
   const lines: string[] = [];
+  const { beam } = ability;
   if (ability.passive) return statLines(ability.passive, power);
   if (ability.damage) {
-    const { pulses, hold, beam, attackShare } = ability;
+    const { pulses, hold, attackShare } = ability;
     const plus = attackShare ? `, plus ${list(attackShare.map((v) => Math.round(v * 100)))}% of attack damage` : '';
     const every = pulses?.everySeconds ?? hold?.everySeconds ?? beam?.everySeconds;
     const often = every ? `, every ${every} seconds` : '';
@@ -65,6 +67,8 @@ function facts(ability: Ability, power: number, sooner = 0, fuel = 'Mana'): stri
     lines.push(`Takes ${powered(ability.shield.amount)}${plus} damage, lasts ${ability.shield.seconds} seconds`);
   }
   if (ability.fury) lines.push(`Gives ${ability.fury.perMonster} fury for each monster, up to ${ability.fury.most}`);
+  if (ability.hold) lines.push(byFinger() ? 'Tap to start, and again to stop' : 'Lasts while the key is held');
+  if (beam) lines.push(byFinger() ? 'A finger on the map turns it. Tap again to stop' : 'Moving ends it');
   if (ability.hold) lines.push(`Uses ${ability.hold.perSecond} fury a second. You move ${Math.round((ability.hold.speed - 1) * 100)}% faster`);
   if (ability.againAfterKill) lines.push(`Ready again in ${ability.againAfterKill} second if it kills`);
   if (ability.buff) {
@@ -77,7 +81,7 @@ function facts(ability: Ability, power: number, sooner = 0, fuel = 'Mana'): stri
   }
   const start = ability.hold ? ' to start' : '';
   if (ability.cooldownSeconds === 0) lines.push(`${fuel} ${ability.mana}${start}. No wait between uses`);
-  else lines.push(`${ability.mana > 0 ? `${fuel} ${ability.mana}${start}, every` : 'Every'} ${+(ability.cooldownSeconds * (1 - sooner)).toFixed(1)} seconds`);
+  else lines.push(`${ability.mana > 0 ? `${fuel} ${ability.mana}${start}, cooldown` : 'Cooldown'} ${+(ability.cooldownSeconds * (1 - sooner)).toFixed(1)} seconds`);
   return lines;
 }
 
@@ -212,7 +216,7 @@ export class AbilityBar {
       ui.box.classList.toggle('aiming', aiming === slot || hero.holding?.slot === slot);
       const reason = whyNotLearn(hero, slot);
       ui.learn.hidden = reason !== null;
-      setText(ui.need, reason ?? `${ABILITY_KEYS[slot] === 'R' ? ULTIMATE_KEY : `Shift+${ABILITY_KEYS[slot]}`} to improve`);
+      setText(ui.need, reason ?? (byFinger() ? 'Tap the + to improve' : `${ABILITY_KEYS[slot] === 'R' ? ULTIMATE_KEY : `Shift+${ABILITY_KEYS[slot]}`} to improve`));
     });
   }
 }

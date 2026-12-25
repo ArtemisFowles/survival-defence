@@ -71,8 +71,10 @@ Hold it sideways. The game notices by itself that it is played with fingers (`?t
 | Tap the ground | Move there |
 | Hold, or draw a finger along | The hero follows it |
 | Tap a monster | Attack it |
+| Hold an ability, a helper's spell or an item | Read what it does, its damage, mana and cooldown, without using it. Letting go closes it |
+| Draw two fingers | Look around the map. "Back to hero" brings the camera back |
 | Tap an ability | Use it. It aims itself at the place in range that hits the most, bosses first. Leaps go the way the hero is heading |
-| Hold Whirlwind | Keep spinning until you let go |
+| Tap Whirlwind | Start spinning. Tap again to stop |
 | + on an ability | Spend a skill point on it |
 | Pinch | See more or less |
 | Stats, Helper, Items, Shop | Open and close these. Teleport appears on a pad |
@@ -112,7 +114,7 @@ for a hero is high damage on Q, something useful on E, a passive on F and the ul
 Q and E become Fire breath and Wing beat for as long as it lasts.
 
 Berserker uses **fury** in place of mana. It starts at none, and comes from blows struck and from monsters caught by
-Iron chains and Crushing leap. Whirlwind burns it for as long as E is held down.
+Iron chains and Crushing leap. Whirlwind burns it for as long as E is held down, or on a phone from one tap to the next.
 
 Frostweaver's **Winter's breath** (R) is a jet of frost that follows the mouse for 6 to 8 seconds. Ten times a second it hurts the one monster closest
 to it, so it can be kept on one or swept over many. Frostweaver stands still meanwhile. Any movement key, a right-click or another ability ends it.

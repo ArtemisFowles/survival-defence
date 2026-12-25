@@ -302,7 +302,7 @@ export class ItemBar {
           const effect = describeOnHit(itemOf(id).onHit);
           if (effect) {
             make('p', 'effect', ui.tip, effect);
-            make('p', 'dim', ui.tip, `Only one on-hit effect works at a time. Press ${slot + 1} to choose this one.`);
+            make('p', 'dim', ui.tip, `Only one on-hit effect works at a time. Press ${slot + 1}, or tap it, to choose this one.`);
           }
         }
         ui.box.classList.toggle('empty', id === null);

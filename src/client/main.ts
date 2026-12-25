@@ -48,6 +48,7 @@ const element = (id: string) => document.getElementById(id)!;
 const canvas = element('game') as HTMLCanvasElement;
 const ui = {
   explain: element('explain'),
+  read: element('read'),
   explainName: element('explain').querySelector('b')!,
   explainText: element('explain').querySelector('p')!,
   explainTime: element('explain').querySelector('small')!,
@@ -155,6 +156,11 @@ const touch = new Touch(canvas, {
     if (distance(to, myHero()) > UNDER_FINGER) send({ type: 'move', heroId: me, ...to }, false);
   },
   zoom: (notches) => renderer.zoomBy(notches),
+  pan: (from, to) => !choosing && renderer.dragMap(from, to),
+  read(about) {
+    ui.read.hidden = !about;
+    ui.read.replaceChildren(...(about ? [...about.childNodes].map((node) => node.cloneNode(true)) : []));
+  },
   changed(on) {
     document.body.classList.toggle('touch', on);
     renderer.setSmall(on);
@@ -198,7 +204,6 @@ element('camera').addEventListener('click', () => {
 
 const input = new Input(canvas, {
   touching: () => touch.on,
-  touchedSlot: () => touch.slot,
   heroId: me, // Replaced by the right one as commands are sent.
   toMap: (e) => renderer.toMap(e),
   monsterAt: (mouse) => renderer.monsterAt(world, mouse, alpha()),
@@ -216,11 +221,6 @@ const input = new Input(canvas, {
         : hero.respawnIn > 0
           ? 'Your hero is dead'
           : whyNotCast(hero, slot);
-    // There are no movement keys to end a beam with on a phone, and the ground is for turning it.
-    if (touch.on && who === 'hero' && hero.holding?.beam && hero.holding.slot === slot) {
-      send({ type: 'letGo', heroId: me });
-      return false;
-    }
     if (problem) {
       showHint(problem);
       return false;
@@ -264,9 +264,11 @@ const input = new Input(canvas, {
 const abilityBar = new AbilityBar(
   element('abilities'),
   (slot) => {
-    // With the mouse, one click starts a held ability and another ends it.
-    if (!touch.on && myHero().holding?.slot === slot && !myHero().holding!.beam) return send({ type: 'letGo', heroId: me });
-    clickedSlot = touch.on ? null : slot; // A finger holds the button down instead.
+    // One click or tap starts a held ability and another ends it. With a mouse a beam is ended by moving instead,
+    // but on a phone there are no movement keys, and the ground is for turning it.
+    const { holding } = myHero();
+    if (holding?.slot === slot && (touch.on || !holding.beam)) return send({ type: 'letGo', heroId: me });
+    clickedSlot = slot;
     input.pressAbility('hero', slot);
   },
   (slot) => send({ type: 'learn', heroId: me, slot }),
@@ -461,8 +463,15 @@ function send(command: Command, marked = true): void {
 function sendSteering(): void {
   const hero = myHero();
   if (!accepting() || hero.respawnIn > 0) return;
-  if (hero.holding?.beam && input.steps === stepsBefore) return;
   const { dx, dy } = input.steering;
+  if (hero.holding?.beam) {
+    if (input.steps === stepsBefore) return;
+    // The key may have been up again before anyone looked.
+    if (dx === 0 && dy === 0) {
+      stepsBefore = input.steps;
+      return send({ type: 'letGo', heroId: me });
+    }
+  }
   const changed = dx !== steered.dx || dy !== steered.dy;
   const waitingToMove = (dx !== 0 || dy !== 0) && hero.order.type === 'idle';
   sinceSteered++;

@@ -20,7 +20,7 @@ function facts(spell: HelperSpell, hero: Hero, world: World): string {
     const { health, damage, lastsSeconds } = guardStats({ kind: 'guard', heroLevel: hero.level, strength: waveStrength(world) });
     parts.push(`${health} health, ${damage} damage, stays ${lastsSeconds} seconds.`);
   }
-  parts.push(`Mana ${spell.mana}, every ${spell.cooldownSeconds} seconds.`);
+  parts.push(`Mana ${spell.mana}, cooldown ${spell.cooldownSeconds} seconds.`);
   return parts.join(' ');
 }
 

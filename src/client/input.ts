@@ -25,7 +25,6 @@ export interface InputHooks {
   /** Fingers are in charge, and dealt with elsewhere. */
   touching(): boolean;
   /** The ability button a finger is holding down. */
-  touchedSlot(): number | null;
   /** Turns a mouse position into a map position. */
   toMap(mouse: { clientX: number; clientY: number }): Point;
   /** The monster under the mouse, as currently drawn. */
@@ -137,7 +136,7 @@ export class Input {
 
   /** Whether the key or touch button of an ability is down at the moment. */
   isHeld(slot: number): boolean {
-    return this.held.has(ABILITY_KEYS[slot]!.toLowerCase()) || this.hooks.touchedSlot() === slot;
+    return this.held.has(ABILITY_KEYS[slot]!.toLowerCase());
   }
 
   /** The slot being aimed for one of the two, if any. */

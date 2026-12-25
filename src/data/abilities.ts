@@ -242,7 +242,7 @@ export const ABILITIES = {
   },
   whirlwind: {
     name: 'Whirlwind',
-    text: 'Hold the key to spin round and round, cutting everything close by and moving faster, until your fury runs out.',
+    text: 'Spin round and round, cutting everything close by and moving faster, until your fury runs out.',
     mana: 10,
     cooldownSeconds: 0,
     levelNeeded: BASIC,
@@ -662,7 +662,7 @@ export const ABILITIES = {
   },
   winterbreath: {
     name: "Winter's breath",
-    text: 'A jet of snow and frost that follows your mouse and freezes whichever monster is closest to it. You stand still meanwhile, and moving ends it.',
+    text: 'A jet of snow and frost that follows your aim and freezes whichever monster is closest to it. You stand still meanwhile.',
     mana: 130,
     cooldownSeconds: 70,
     levelNeeded: ULTIMATE,

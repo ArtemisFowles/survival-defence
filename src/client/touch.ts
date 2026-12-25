@@ -12,12 +12,16 @@ export interface TouchHooks {
   follow(at: Mouse): void;
   /** As with the wheel: above 0 to see more. */
   zoom(notches: number): void;
+  /** Two fingers draw the map along with them. */
+  pan(from: Mouse, to: Mouse): void;
+  /** A button is held to be read about, or null once it is let go. */
+  read(about: Element | null): void;
   /** Fingers have taken over, or a mouse has. */
   changed(on: boolean): void;
 }
 
 /** Buttons that must work while another finger is on the map, for which browsers send no clicks. */
-const AT_ONCE = '#abilities button, #helper button, #items button, #touch button, #corner button, #teleport';
+const AT_ONCE = '#abilities button, #helper button, #items button, #touch button, #corner button, #teleport, #camera';
 /** Held this long, in thousandths of a second, or moved this many pixels, a finger leads the hero. */
 const HELD = 220;
 const MOVED = 14;
@@ -25,6 +29,13 @@ const MOVED = 14;
 const EVERY = 130;
 /** Pixels of pinching for one notch of zoom. */
 const PINCH = 40;
+/** A finger on the map means nothing for this long, in case a second one is about to join it. */
+const JOINED = 90;
+/** Two fingers must go this many pixels together to move the map, or apart to zoom, so that one does not set off the other. */
+const TOGETHER = 16;
+const APART = 26;
+/** A button with something to say about itself is read, not pressed, once held this long. */
+const TO_READ = 350;
 
 /** `?touch` in the address tries it out on a computer. */
 const FORCED = new URLSearchParams(location.search).has('touch');
@@ -34,11 +45,12 @@ export const byFinger = () => FORCED || COARSE.matches;
 
 export class Touch {
   on = false;
-  /** The ability whose button is held down. */
-  slot: number | null = null;
   private readonly fingers = new Map<number, Mouse>();
-  private lead: { id: number; from: Mouse; since: number; last: number; following: boolean; onThing: boolean } | null = null;
-  private button: number | null = null;
+  private lead: { id: number; from: Mouse; since: number; last: number; following: boolean; acted: boolean; onThing: boolean } | null = null;
+  /** What two fingers have done since the second came down. */
+  private pair: { middle: Mouse; apart: number; panning: boolean; zooming: boolean } | null = null;
+  /** The finger on a button that waits to see whether it is pressed or read. */
+  private held: { id: number; button: HTMLButtonElement; about: Element; since: number; reading: boolean } | null = null;
   private readonly upright = matchMedia('(orientation: portrait)');
 
   constructor(
@@ -50,7 +62,8 @@ export class Touch {
     COARSE.addEventListener('change', () => this.set(byFinger()));
     canvas.addEventListener('pointerdown', (e) => this.on && this.down(e));
     window.addEventListener('pointermove', (e) => this.move(e));
-    for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, (e) => this.up(e.pointerId));
+    window.addEventListener('pointerup', (e) => this.up(e.pointerId, true));
+    window.addEventListener('pointercancel', (e) => this.up(e.pointerId, false));
     window.addEventListener('blur', () => this.letGo());
     document.addEventListener('pointerdown', (e) => this.pressButton(e), options);
     document.addEventListener(
@@ -86,7 +99,7 @@ export class Touch {
 
   /** Where a finger is on the map, if only one is. */
   get at(): Mouse | null {
-    return (this.lead && this.fingers.get(this.lead.id)) ?? null;
+    return (this.lead?.acted ? this.fingers.get(this.lead.id) : null) ?? null;
   }
 
   private notice(type: string): void {
@@ -104,56 +117,108 @@ export class Touch {
 
   private letGo(): void {
     this.fingers.clear();
-    this.lead = null;
-    this.slot = this.button = null;
+    this.lead = this.pair = null;
+    this.release(false);
   }
 
   private pressButton(e: PointerEvent): void {
     const button = this.on ? (e.target as Element).closest?.<HTMLButtonElement>(AT_ONCE) : null;
     if (!button) return;
     e.preventDefault();
-    const abilities = document.getElementById('abilities')!;
-    if (button.classList.contains('cast') && abilities.contains(button)) {
-      this.slot = [...abilities.children].indexOf(button.parentElement!);
-      this.button = e.pointerId;
-    }
-    button.click();
+    // Only the main button of a box with a description waits. The small ones on it act at once.
+    const about = button === button.parentElement!.querySelector(':scope > button') && button.parentElement!.querySelector(':scope > .tip');
+    if (!about || about.childElementCount === 0) return button.click();
+    this.release(true);
+    button.classList.add('pressed');
+    this.held = { id: e.pointerId, button, about, since: performance.now(), reading: false };
+  }
+
+  /** Lets go of a button, which presses it unless it was being read about. */
+  private release(press: boolean): void {
+    const { held } = this;
+    if (!held) return;
+    this.held = null;
+    held.button.classList.remove('pressed');
+    if (held.reading) this.hooks.read(null);
+    else if (press) held.button.click();
   }
 
   private down(e: PointerEvent): void {
     const at = { clientX: e.clientX, clientY: e.clientY };
     this.fingers.set(e.pointerId, at);
     if (this.fingers.size > 1) {
-      this.lead = null; // Two fingers zoom.
+      this.lead = null; // Two fingers are for looking about.
+      this.pair = this.fingers.size === 2 ? { ...this.span(), panning: false, zooming: false } : null;
       return;
     }
     const now = performance.now();
-    this.lead = { id: e.pointerId, from: at, since: now, last: now, following: false, onThing: this.hooks.press(at) };
+    this.lead = { id: e.pointerId, from: at, since: now, last: now, following: false, acted: false, onThing: false };
+  }
+
+  /** The middle between two fingers, and how far apart they are. */
+  private span(): { middle: Mouse; apart: number } {
+    const [a, b] = [...this.fingers.values()] as [Mouse, Mouse];
+    return {
+      middle: { clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 },
+      apart: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+    };
+  }
+
+  /** What a single finger that came down on the map does there. */
+  private act(): void {
+    const { lead } = this;
+    if (!lead || lead.acted) return;
+    lead.acted = true;
+    lead.onThing = this.hooks.press(lead.from);
   }
 
   private move(e: PointerEvent): void {
     const was = this.fingers.get(e.pointerId);
     if (!was) return;
-    const at = { clientX: e.clientX, clientY: e.clientY };
-    this.fingers.set(e.pointerId, at);
-    if (this.fingers.size === 2) {
-      const other = [...this.fingers].find(([id]) => id !== e.pointerId)![1];
-      const apart = (p: Mouse) => Math.hypot(p.clientX - other.clientX, p.clientY - other.clientY);
-      this.hooks.zoom((apart(was) - apart(at)) / PINCH);
+    this.fingers.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+    const { pair } = this;
+    if (!pair) return;
+    const { middle, apart } = this.span();
+    // Until it is clear what is meant, both are measured from where the fingers came down.
+    if (!pair.panning && Math.hypot(middle.clientX - pair.middle.clientX, middle.clientY - pair.middle.clientY) > TOGETHER) {
+      pair.panning = true;
+      pair.middle = middle;
+    }
+    if (!pair.zooming && Math.abs(apart - pair.apart) > APART) {
+      pair.zooming = true;
+      pair.apart = apart;
+    }
+    if (pair.panning) {
+      this.hooks.pan(pair.middle, middle);
+      pair.middle = middle;
+    }
+    if (pair.zooming) {
+      this.hooks.zoom((pair.apart - apart) / PINCH);
+      pair.apart = apart;
     }
   }
 
-  private up(id: number): void {
+  private up(id: number, lifted: boolean): void {
+    if (this.held?.id === id) this.release(lifted);
+    if (!this.fingers.has(id)) return;
+    if (this.lead?.id === id) {
+      if (lifted) this.act(); // A tap too short to have been dealt with.
+      this.lead = null;
+    }
     this.fingers.delete(id);
-    if (this.lead?.id === id) this.lead = null;
-    if (this.button === id) this.slot = this.button = null;
+    this.pair = null;
   }
 
   /** Call once a frame. The map moves under a finger that is still, so the hero is sent on again and again. */
   update(now: number): void {
-    const { lead } = this;
+    const { lead, held } = this;
+    if (held && !held.reading && now - held.since > TO_READ) {
+      held.reading = true;
+      this.hooks.read(held.about);
+    }
     const at = lead && this.fingers.get(lead.id);
-    if (!lead || !at) return;
+    if (!lead || !at || now - lead.since < JOINED) return;
+    this.act();
     const moved = Math.hypot(at.clientX - lead.from.clientX, at.clientY - lead.from.clientY) > MOVED;
     // On a monster or a shop, only drawing the finger away means going somewhere.
     if (moved || (!lead.onThing && now - lead.since > HELD)) lead.following = true;

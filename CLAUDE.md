@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.26.0**, on `main`: pulled monsters no longer stack, a jet of frost for Frostweaver's ultimate, a slower Storm ride, and a camera that can leave the hero. Waiting for the owner to try it.
+- Version **0.27.0**, on `main`: on phones, two fingers move the camera, holding an ability shows what it does, and the buttons on the left are smaller. Waiting for the owner to try it.
+  0.26.0 was: pulled monsters no longer stack, a jet of frost for Frostweaver's ultimate, a slower Storm ride, and a camera that can leave the hero.
   0.25.1 put improving the ultimate on T, as Shift+R reloaded the owner's page. Never put anything on R with Shift.
   0.25.0 was all spells, arrows and blades redrawn, a loading screen, and notes from the owner's first evening of co-op.
   0.24.0 was a middle shop, a shop that fits on one screen, and items whose rank can be seen.
@@ -99,7 +100,9 @@ the rules, the network and the desktop game are the same, as touch only sends th
    `autoaim.ts` (where an ability goes) and the end of `style.css` (everything under `body.touch`). `?touch` in the address tries it on a computer.
    Aiming asks the rules who would be hit from each place in range and takes the most, a boss counting as six. Leaps go where the hero is heading, and into the
    crowd only when it stands still. Blink then goes away from monsters. With nobody in range nothing is spent. The helper's spells go near the hero first.
-2. *Comfortable*, not started: descriptions of abilities by holding a button (there are none on touch now; the shop has its own since 0.24.0), the hero choice screen, dragging to aim.
+2. *Comfortable*, begun in 0.27.0 with what the owner asked for: looking around with two fingers, descriptions by holding a button (`#read`, anything with a `.tip` beside its button), small
+   buttons on screens under 500 high. Since a held button is read, buttons with a description act when the finger lifts, and Whirlwind goes from one tap to the next. A finger on the map waits 90 ms
+   for a second one (`JOINED`), so that looking around does not send the hero off. Left: the hero choice screen, dragging to aim.
 3. *Polished*, not started (speed was done in 0.22.0): stopping when the player switches apps, keeping the screen awake, full screen, co-op between phone and computer.
 
 **Shops** (0.23.0). The four stalls between the corridor and the goal are looks only: one trading place with a range of 420, reaching both sides. Each opens the shop with its own goods' heading lit.
@@ -142,7 +145,7 @@ Its damage is a guess: with items on seed 1 Frostweaver now gets past wave 30, a
 **Storm ride** (0.26.0). The owner likes it but could not see the blows, so it takes 0.2 seconds a monster (`ride.everySeconds`), half of it on the way (`RIDE_TICKS`) and the rest beside the one just hit.
 Each next monster is chosen on arrival. Nothing can hurt or stop Windlancer for that second or two: our choice, as it used to be over in an instant. Over four seeds Windlancer loses at about the same waves.
 
-**Camera** (0.26.0). Arrow keys let it go of the hero, V or the button under the map ties it again. Lamps and rain follow the camera. Computer only so far.
+**Camera** (0.26.0). Arrow keys let it go of the hero, V or the button under the map ties it again. Lamps and rain follow the camera. On phones since 0.27.0: two fingers draw the map along, and "Back to hero" shows only while the camera is away.
 
 **Close fighters** have 20 armour of their own (`CLOSE_ARMOUR`), as asked: the six heroes without `arrowSpeed`.
 
@@ -216,7 +219,7 @@ Steps 0 to 4 on a computer are the moonlit look, 5 and 6 the cartoon as a last r
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 250 tests at 0.26.0
+    npm test                          # 250 tests at 0.27.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"

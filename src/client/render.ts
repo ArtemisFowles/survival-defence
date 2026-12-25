@@ -683,9 +683,21 @@ export class Renderer {
     this.astray = { x: this.astray.x * back, y: this.astray.y * back };
     if (dx === 0 && dy === 0) return;
     this.lockCamera(false);
-    const { width, height } = this.ground!.level;
     const step = (LOOK_SPEED * this.wide * dt) / Math.hypot(dx, dy);
-    this.free = { x: Math.min(width, Math.max(0, this.free!.x + dx * step)), y: Math.min(height, Math.max(0, this.free!.y + dy * step)) };
+    this.moveCamera(dx * step, dy * step);
+  }
+
+  /** Moves the camera so that the ground stays under the fingers drawing it along. */
+  dragMap(from: Mouse, to: Mouse): void {
+    const [a, b] = [this.toMap(from), this.toMap(to)];
+    this.lockCamera(false);
+    this.moveCamera(a.x - b.x, a.y - b.y);
+  }
+
+  private moveCamera(dx: number, dy: number): void {
+    const { width, height } = this.ground!.level;
+    const { x, y } = this.free!;
+    this.free = { x: Math.min(width, Math.max(0, x + dx)), y: Math.min(height, Math.max(0, y + dy)) };
   }
 
   /** Where the player's hero was last drawn. */
