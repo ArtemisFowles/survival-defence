@@ -844,6 +844,10 @@ export class Renderer {
           this.say(e, 'Critical', 92, 22, COLOURS.gold, 0.7);
           effects.burst(e, '#a06a18', 10, 60, 0, 30);
           break;
+        case 'killingBlow':
+          // Only for whoever struck it, and above the numbers of the others that were hit.
+          if (e.heroId === this.me) this.say(e, 'Killing blow!', 112, 34, '#ff4338', 1.4);
+          break;
         case 'evaded': {
           const at = world.heroes.find((h) => h.id === e.heroId);
           if (!at) break;

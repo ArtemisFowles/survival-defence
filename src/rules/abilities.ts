@@ -145,8 +145,10 @@ export function castIfInRange(
       ? monstersInLine(world, from, centre, ability.line.width)
       : monstersInCone(world, from, centre, ability.cone!.degrees);
     for (const monster of struck) strike(world, hero, id, rank, monster, events);
-    if (ability.againAfterKill !== undefined && struck.some((m) => !alive(m))) {
+    const killed = struck.filter((m) => !alive(m)).sort((a, b) => distance(a, centre) - distance(b, centre))[0];
+    if (ability.againAfterKill !== undefined && killed) {
       state.cooldown = Math.min(state.cooldown, toTicks(ability.againAfterKill));
+      events.push({ type: 'killingBlow', heroId: hero.id, x: killed.x, y: killed.y });
     }
   }
   if (ability.dash === 'blink') {

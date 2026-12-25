@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.34.0**, on `main`: thorns that return a share of the blow, richer boss rewards, a shop on the right that can be moved, and wraiths before spiders.
+- Version **0.34.1**, on `main`: "Killing blow!" when Flicker strike is ready again.
+  0.34.0 was: thorns that return a share of the blow, richer boss rewards, a shop on the right that can be moved, and wraiths before spiders.
   0.33.0 was: a dragon for half the time with free abilities, shooting on the move in Blood moon, a damage meter, pings between players, and attack damage in every close fighter's area attack. The owner is trying it with a friend.
   0.32.0 was: chat, pings on the ground for bots, and bots that hold the junction.
   0.31.2 was: no more hiss of rain, and a sound for each weapon.
@@ -239,6 +240,8 @@ without items they do what they did, at the level each rank is learned. With ite
 On seeds 1 and 2 with items Bulwark went from losing at waves 17 and 23 to 20 and 23, Tidebreaker 17 and 17 to 20 and 20, Windlancer 17 and 17 to 21 and 21. Nightblade went from 25 to 22 on average over twelve seeds, though the ultimate
 does as much or more when measured alone. That is chance: one more point of damage on the *old* ultimate cost three waves too. **So a difference of three or four waves in `balance.sh` means nothing by itself**: nudge a number by a point and see whether that swings as far, and measure the ability alone.
 
+**Killing blow** (0.34.1, as asked): when Nightblade's Q kills and so is ready again, red words say it once a dash, over the one it killed closest to where she lands (`killingBlow` event). Only that player sees it, our choice.
+
 **Cleave items** are for close fighters only, the best one counts, and it adds to the hero's own. They do not take the place of an on-hit effect.
 
 **Armour, not flat blocking.** The owner first suggested blocking, say, 40 from each attack. That makes a hero immune early and does little
@@ -309,7 +312,7 @@ Each hero has a weapon (`WEAPONS`) with a sound for the swing or shot and one fo
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 292 tests at 0.34.0
+    npm test                          # 293 tests at 0.34.1
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"

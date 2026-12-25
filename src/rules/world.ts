@@ -71,8 +71,9 @@ export type GameEvent =
   | { type: 'landed'; heroId: number; ability: AbilityId; x: number; y: number }
   | { type: 'pulled'; heroId: number; monsterId: number; ability: AbilityId }
   | { type: 'monsterKilled'; monsterId: number; x: number; y: number }
-  /** Something a boss left for a hero. */
-  /** `gold` in place of the item, for a hero with no room for it. */
+  /** An ability that is ready again at once if it kills did so, at the one it killed closest to where it ended. */
+  | { type: 'killingBlow'; heroId: number; x: number; y: number }
+  /** Something a boss left for a hero. `gold` in place of the item, for a hero with no room for it. */
   | { type: 'spoils'; heroId: number; item: ItemId; gold?: number }
   | { type: 'leak'; monsterId: number }
   | { type: 'waveStarted'; wave: number }

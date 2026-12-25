@@ -1693,9 +1693,17 @@ describe('the newer heroes', () => {
 
   it('Flicker strike is ready again within a second if it kills', () => {
     const { world, hero } = ready('nightblade');
-    still(world, 700, 350).health = 1;
-    step(world, [cast(0, 850, 350)]);
+    for (const x of [680, 700, 760]) still(world, x, 350).health = 1;
+    const events = step(world, [cast(0, 850, 350)]);
     expect(hero.abilities[0]!.cooldown).toBeLessThanOrEqual(toTicks(1));
+    // Said once, however many it kills.
+    expect(events.filter((e) => e.type === 'killingBlow')).toEqual([{ type: 'killingBlow', heroId: 1, x: 760, y: 350 }]);
+  });
+
+  it('Flicker strike says nothing of a killing blow if all it struck still stand', () => {
+    const { world } = ready('nightblade');
+    still(world, 700, 350);
+    expect(step(world, [cast(0, 850, 350)]).some((e) => e.type === 'killingBlow')).toBe(false);
   });
 
   it('Evasion makes about its share of attacks miss', () => {
