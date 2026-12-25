@@ -401,7 +401,7 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 340,
     line: { width: 120 },
-    damage: [4, 5, 7, 10, 13, 17, 21, 24],
+    damage: [4, 5, 7, 13, 20, 30, 39, 46],
     slow: { toSpeed: 0.5, seconds: [1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2] },
     pulses: { count: 11, everySeconds: 1 },
   },

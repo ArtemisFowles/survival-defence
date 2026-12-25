@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.31.0**, on `main`: treants that taunt, hunt spiders and can be sent elsewhere, Regrowth by share of health, 10 seconds to give an item back, and a question before the page is left. Waiting for the owner to try it with 0.30.0 and 0.29.
+- Version **0.31.1**, on `main`: stronger Tangling roots from rank 4.
+  0.31.0 was: treants that taunt, hunt spiders and can be sent elsewhere, Regrowth by share of health, 10 seconds to give an item back, and a question before the page is left. Waiting for the owner to try it with 0.30.0 and 0.29.
   0.30.0 was: one or two bots beside a single player.
   0.29.1 was: treants that take after their hero, and cheaper mana potions, to match the healing ones.
   0.29.0 was: items a quarter weaker, less from each point of agility and intellect, cleave and critical hits on separate items, grand items made from middle ones, cheaper healing potions, and golems that reach.
@@ -182,7 +183,9 @@ With items and monsters hitting a quarter as hard (`DMG=0.25`), to see the late 
 **Strength of Q** (0.28.1, as asked). One Q should take 80 to 130% of the health of an ordinary monster (devil, skeleton, spider, wraith) without items early on, as a rank is learned, and less if it slows.
 Tuskers, beetles, trolls, golems and bosses take more; hounds may die at once. From wave 30 it is judged *with* items. Beyond wave 42 only Heartseeker may kill in one, everybody else needs two or, for those who live by
 their attacks, three or four. Heartseeker (one target) and Iron chains (weak, for pulling) were left alone. This overrides "the first four ranks kept their numbers" and "2.7 times" above for Q.
-Tangling roots strikes 11 times, once a second, instead of 21. The owner said half the damage; it was cut by two thirds at first, and since 0.29.1 is about half up to rank 7, so its share is above the 80 to 130%, but it is only ready every 15 seconds. With all their gold in items casters take 75 to 100% at waves 41 to 46, with one Sunheart orb about 50%, with none 21 to 27%.
+Tangling roots strikes 11 times, once a second, instead of 21. The owner said half the damage; it was cut by two thirds at first, and since 0.29.1 is about half up to rank 7, so its share is above the 80 to 130%, but it is only ready every 15 seconds.
+The owner then found 32 a second at rank 6 far too weak, so 0.31.1 raised ranks 4 to 8, by 1.3 to 1.9 times (57 there). Judge it apart from the others: the whole 10 seconds used to do as much as one cast of a Q that is ready every 4 seconds,
+and few monsters stay in it that long. For one that does, it is 104% of a devil at wave 21 and 52% at 41 without items, 195% and 142% with them. The simulated Wildkeeper went from losing at waves 17 to 23 to 17 to 30. With all their gold in items casters take 75 to 100% at waves 41 to 46, with one Sunheart orb about 50%, with none 21 to 27%.
 That gap comes from the items, not from Q. On seed 1 without items heroes lose at waves 13 to 17 (13 to 21 before), Duskhunter at 7. With items Wildkeeper went from 33 to 20, Tidebreaker 31 to 21 and Windlancer 27 to 17; the rest are within four waves, Bulwark, Nightblade and Stormcaller later than before.
 
 With 0.29.0 on seed 1 heroes with items lose at waves 13 to 23, close to the 13 to 17 without. Nightblade reached 30 there but fell at 21 to 23 on three other seeds, and Wildkeeper at 17 on those.
@@ -275,7 +278,7 @@ Steps 0 to 4 on a computer are the moonlit look, 5 and 6 the cartoon as a last r
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 284 tests at 0.31.0
+    npm test                          # 284 tests at 0.31.1
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"
