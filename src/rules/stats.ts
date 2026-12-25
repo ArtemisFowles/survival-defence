@@ -5,7 +5,7 @@ import { ITEMS, MOST_COOLDOWN_REDUCTION, type Item, type ItemStats } from '../da
 import { CLOSE_ARMOUR, HEROES, MONSTERS, type HeroType, type MonsterType } from '../data/units';
 import type { Guard, Hero, Monster } from './world';
 
-const TRAITS = ['cleave', 'moreTargets', 'burn', 'evasion', 'abilityLeech', 'manaPerKill', 'flow', 'farDamage', 'allDamage', 'allLeech'] as const;
+const TRAITS = ['cleave', 'moreTargets', 'extraArrow', 'burn', 'evasion', 'abilityLeech', 'manaPerKill', 'flow', 'farDamage', 'allDamage', 'allLeech'] as const;
 
 export type HeroStats = HeroType &
   Required<

@@ -1,4 +1,4 @@
-import { ABILITIES, EXTRA_ARROW, FLOW, MOST_FRENZY, type Ability, type AbilityId, type AbilityStats } from '../data/abilities';
+import { ABILITIES, atRank, EXTRA_ARROW, FLOW, MOST_FRENZY, type Ability, type AbilityId, type AbilityStats } from '../data/abilities';
 import { ATTRIBUTE_IDS, ATTRIBUTES, PER_POINT, PER_PRIMARY_POINT, type AttributeId } from '../data/attributes';
 import { MOST_COOLDOWN_REDUCTION } from '../data/items';
 import { SUMMONS } from '../data/summons';
@@ -29,14 +29,24 @@ export function make<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
-/** What an ability does at each rank, in words, with a hero's ability power counted in. */
-function facts(ability: Ability, power: number, sooner = 0, fuel = 'Mana'): string[] {
-  // The same at every rank is said only once.
-  const list = (values: number[]) => [...new Set(values)].join(' / ');
+/**
+ * A number that grows with rank: what it is now and what the next rank makes it, or from first to last when
+ * no rank is given. Nothing is learned at rank 0, so that shows the first.
+ */
+function growing(values: (number | string)[], rank?: number): string {
+  const last = values.length - 1;
+  const [now, then] = rank === undefined ? [values[0], values[last]] : [values[Math.min(last, Math.max(0, rank - 1))], values[Math.min(last, rank)]];
+  return now === then ? String(now) : `${now} ${rank === undefined ? 'to' : '→'} ${then}`;
+}
+
+/** What an ability does, in words, with a hero's ability power counted in. See `growing()` for `rank`. */
+function facts(ability: Ability, power: number, sooner = 0, fuel = 'Mana', rank?: number): string[] {
+  const list = (values: number[]) => growing(values, rank);
+  const ranks = ability.levelNeeded.map((_, i) => i);
   const powered = (values: number[]) => list(values.map((v) => Math.round(v * (1 + power))));
   const lines: string[] = [];
   const { beam } = ability;
-  if (ability.passive) return statLines(ability.passive, power);
+  if (ability.passive) return statLines(ability.passive, power, rank);
   if (ability.damage) {
     const { pulses, hold, attackShare } = ability;
     const plus = attackShare ? `, plus ${list(attackShare.map((v) => Math.round(v * 100)))}% of attack damage` : '';
@@ -49,13 +59,14 @@ function facts(ability: Ability, power: number, sooner = 0, fuel = 'Mana'): stri
   if (ability.onHitChance) lines.push(`${Math.round(ability.onHitChance * 100)}% chance for each strike to set off your on-hit effect`);
   if (ability.stunSeconds) lines.push(`Stun ${list(ability.stunSeconds)} seconds`);
   if (ability.slow) {
-    const less = Math.round((1 - ability.slow.toSpeed) * 100);
+    const { toSpeed } = ability.slow;
+    const less = list(ranks.map((r) => Math.round((1 - atRank(toSpeed, r)) * 100)));
     lines.push(`Slows by ${less}%${ability.pulses ? '' : ` for ${list(ability.slow.seconds)} seconds`}`);
   }
   if (ability.hamper) {
     const { toDamage, pace = 1, seconds } = ability.hamper;
     const faster = pace > 1 ? ` but come ${Math.round((pace - 1) * 100)}% faster` : '';
-    lines.push(`Their attacks do ${Math.round((1 - toDamage) * 100)}% less damage${faster} for ${seconds} seconds`);
+    lines.push(`Their attacks do ${list(ranks.map((r) => Math.round((1 - atRank(toDamage, r)) * 100)))}% less damage${faster} for ${seconds} seconds`);
   }
   if (ability.rootSeconds) lines.push(`Holds them for ${list(ability.rootSeconds)} seconds`);
   if (ability.weaken) {
@@ -72,12 +83,13 @@ function facts(ability: Ability, power: number, sooner = 0, fuel = 'Mana'): stri
   if (ability.hold) lines.push(`Uses ${ability.hold.perSecond} fury a second. You move ${Math.round((ability.hold.speed - 1) * 100)}% faster`);
   if (ability.againAfterKill) lines.push(`Ready again in ${ability.againAfterKill} second if it kills`);
   if (ability.buff) {
-    lines.push(...statLines(ability.buff.stats, power));
+    lines.push(...statLines(ability.buff.stats, power, rank));
     lines.push(`Lasts ${list(ability.buff.seconds)} seconds`);
   }
   if (ability.summon) {
-    const { count, kind } = ability.summon;
+    const { count, kind, older } = ability.summon;
     lines.push(`Calls ${list(count)}, for ${SUMMONS[kind].lastsSeconds} seconds`);
+    if (older) lines.push(`As strong as if you were ${list(older)} levels higher`);
   }
   const start = ability.hold ? ' to start' : '';
   if (ability.cooldownSeconds === 0) lines.push(`${fuel} ${ability.mana}${start}. No wait between uses`);
@@ -99,15 +111,15 @@ export function describeUnderWay(hero: Hero, { ability: id, count }: UnderWay): 
 }
 
 /** What a passive or a buff adds at each rank. */
-function statLines(stats: AbilityStats[], power: number): string[] {
-  const list = (values: number[]) => [...new Set(values)].join(' / ');
+function statLines(stats: AbilityStats[], power: number, rank?: number): string[] {
+  const list = (values: number[]) => growing(values, rank);
   const each = (stat: keyof AbilityStats, times = 1) => list(stats.map((s) => +((s[stat] ?? 0) * times).toFixed(1)));
   const percent = (stat: keyof AbilityStats) => list(stats.map((s) => Math.round((s[stat] ?? 0) * 100)));
   const lines: [keyof AbilityStats, () => string][] = [
     ['damage', () => `Attacks do ${each('damage')} more damage`],
     ['attackSpeed', () => `Attacks ${percent('attackSpeed')}% faster`],
     ['cleave', () => `Monsters beside the target take ${percent('cleave')}% of attack damage`],
-    ['moreTargets', () => `${each('moreTargets')} more targets, for ${Math.round(EXTRA_ARROW * 100)}% damage each`],
+    ['moreTargets', () => `${each('moreTargets')} more targets, for ${list(stats.map((s) => Math.round((EXTRA_ARROW + (s.extraArrow ?? 0)) * 100)))}% damage each`],
     ['frenzy', () => `Each blow in a row makes attacks ${percent('frenzy')}% faster, up to ${MOST_FRENZY} times`],
     ['lifeSteal', () => `Heals for ${percent('lifeSteal')}% of attack damage`],
     ['allDamage', () => `All your damage is ${percent('allDamage')}% higher`],
@@ -193,12 +205,13 @@ export class AbilityBar {
     if (now.some((id, slot) => id !== this.ids[slot])) this.build(now);
     const { abilityPower, cooldownReduction, fury } = heroStats(hero);
     this.root.classList.toggle('fury', fury !== undefined);
-    const shown = `${abilityPower} ${cooldownReduction}`;
+    const shown = `${abilityPower} ${cooldownReduction} ${hero.abilities.map((a) => a.rank)}`;
     if (shown !== this.shown) {
       this.shown = shown;
       this.slots.forEach((ui, slot) => {
         ui.facts.replaceChildren();
-        for (const line of facts(abilityIn(hero, slot)!.ability, abilityPower, cooldownReduction, fury ? 'Fury' : 'Mana')) make('div', '', ui.facts, line);
+        const { ability, rank } = abilityIn(hero, slot)!;
+        for (const line of facts(ability, abilityPower, cooldownReduction, fury ? 'Fury' : 'Mana', rank)) make('div', '', ui.facts, line);
       });
     }
     this.slots.forEach((ui, slot) => {

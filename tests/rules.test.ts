@@ -957,7 +957,7 @@ describe('abilities', () => {
     step(world, [cast(W, 900, 350), move(200, 350)]);
     let { x } = monster;
     run(world, 1);
-    expect(Math.abs(monster.x - x)).toBeCloseTo(M.speed * ABILITIES.frost.slow.toSpeed, 0);
+    expect(Math.abs(monster.x - x)).toBeCloseTo(M.speed * ABILITIES.frost.slow.toSpeed[0]!, 0);
     run(world, ABILITIES.frost.slow.seconds[0]!);
     ({ x } = monster);
     run(world, 1);
@@ -1642,7 +1642,7 @@ describe('the newer heroes', () => {
   it('Evasion makes about its share of attacks miss', () => {
     const { world, hero } = ready('nightblade');
     const [monster] = [Object.assign(addMonster(world, 636, 350), { health: 1e9 })];
-    for (const [rank, share] of [[0, 0], [1, 0.15], [4, 0.6]] as const) {
+    for (const [rank, share] of [[0, 0], [1, 0.15], [4, 0.5], [8, 0.68]] as const) {
       hero.abilities[2]!.rank = rank;
       const events: GameEvent[] = [];
       for (let i = 0; i < 3000; i++) {
@@ -1794,8 +1794,8 @@ describe('the six heroes with passives', () => {
   it('each has damage on Q, a passive on F and an ultimate on R', () => {
     for (const type of NEW) {
       const [q, , f, r] = HEROES[type].abilities.map((id): Ability => ABILITIES[id]);
-      expect(q!.damage).toHaveLength(4);
-      expect(f!.passive).toHaveLength(4);
+      expect(q!.damage).toHaveLength(8);
+      expect(f!.passive).toHaveLength(8);
       expect(r!.levelNeeded[0]).toBe(6);
     }
   });
@@ -1803,9 +1803,30 @@ describe('the six heroes with passives', () => {
   it('every ability has as many numbers as it has ranks', () => {
     for (const ability of Object.values(ABILITIES) as Ability[]) {
       const { damage, passive, stunSeconds, rootSeconds, buff, weaken, slow, shield, chain, attackShare, summon } = ability;
-      const lists = [damage, passive, stunSeconds, rootSeconds, buff?.stats, buff?.seconds, weaken?.more, slow?.seconds, shield?.amount, shield?.ofHealth, chain?.targets, attackShare, summon?.count];
+      const lists = [damage, passive, stunSeconds, rootSeconds, buff?.stats, buff?.seconds, weaken?.more, slow?.seconds, shield?.amount, shield?.ofHealth, chain?.targets, attackShare, summon?.count, summon?.older, ability.beam?.seconds, slow?.toSpeed, ability.hamper?.toDamage].filter((l) => typeof l !== 'number');
       for (const list of lists) if (list) expect(list, ability.name).toHaveLength(ability.levelNeeded.length);
       for (const id of ability.form?.abilities ?? []) expect(ABILITIES).toHaveProperty(id);
+    }
+  });
+
+  it('every rank makes something about an ability better, and nothing worse', () => {
+    for (const ability of Object.values(ABILITIES) as Ability[]) {
+      const { damage, passive = [], stunSeconds, rootSeconds, buff, weaken, slow, shield, chain, attackShare, summon, beam, hamper } = ability;
+      const bonuses = [passive, buff?.stats ?? []].flatMap((stats) => Object.keys(stats[0] ?? {}).concat(Object.keys(stats.at(-1) ?? {})).map((k) => stats.map((s) => (s as Record<string, number>)[k] ?? 0)));
+      const falling = [slow?.toSpeed, hamper?.toDamage].flatMap((l) => (Array.isArray(l) ? [l.map((n) => -n)] : []));
+      const lists = [damage, stunSeconds, rootSeconds, buff?.seconds, weaken?.more, slow?.seconds, shield?.amount, shield?.ofHealth, chain?.targets, attackShare, summon?.count, summon?.older, beam?.seconds, ...bonuses, ...falling].filter((l) => l !== undefined);
+      for (let rank = 1; rank < ability.levelNeeded.length; rank++) {
+        expect(lists.some((l) => l[rank]! > l[rank - 1]!), `${ability.name} ${rank + 1}`).toBe(true);
+        expect(lists.every((l) => l[rank]! >= l[rank - 1]!), `${ability.name} ${rank + 1}`).toBe(true);
+      }
+    }
+  });
+
+  it('there is something to spend the point of each of the first 28 levels on, however the others were spent', () => {
+    for (const { abilities } of Object.values(HEROES)) {
+      const needed = abilities.flatMap((id) => ABILITIES[id].levelNeeded);
+      expect(needed).toHaveLength(28);
+      for (let level = 1; level <= 28; level++) expect(needed.filter((n) => n <= level).length).toBeGreaterThanOrEqual(level);
     }
   });
 
@@ -2301,7 +2322,7 @@ describe('the grand shop', () => {
   });
 
   it('the middle shop lies between the others in price and strength', () => {
-    const grander = { warHammer: 'titanHammer', kestrelCloak: 'eagleMantle', runedRobe: 'archmageRobe', twinCleaver: 'worldSplitter', bloodletter: 'vampireBlade', ironHeart: 'mountainHeart', wardenShield: 'castleShield', barbedMail: 'mailOfSpikes', seerBand: 'timelessCrown', harvestAxe: 'greatScythe' } as const;
+    const grander = { warHammer: 'titanHammer', kestrelCloak: 'eagleMantle', runedRobe: 'archmageRobe', twinCleaver: 'worldSplitter', bloodletter: 'vampireBlade', blazingOrb: 'sunheartOrb', ironHeart: 'mountainHeart', wardenShield: 'castleShield', barbedMail: 'mailOfSpikes', seerBand: 'timelessCrown', harvestAxe: 'greatScythe' } as const;
     expect(ids.filter((id) => stockOf(id) === 'middle').sort()).toEqual(Object.keys(grander).sort());
     for (const [id, better] of Object.entries(grander) as [ItemId, ItemId][]) {
       const [plain, fine, best] = [partsOf(id)[0]!, id, better].map((i) => ({ price: fullPrice(i), stats: (ITEMS[i] as { stats: Record<string, number> }).stats }));
@@ -2314,11 +2335,23 @@ describe('the grand shop', () => {
     }
   });
 
+  it('casters do best with a mixture of what makes spells stronger and what makes them come sooner', () => {
+    const casting = (orbs: number) => {
+      const items = Array.from({ length: 6 }, (_, i) => ({ id: i < orbs ? ('sunheartOrb' as const) : ('timelessCrown' as const), count: 1 }));
+      const { abilityPower, cooldownReduction } = heroStats({ type: 'stormcaller', level: 28, items });
+      return (1 + abilityPower) / (1 - cooldownReduction);
+    };
+    const best = [0, 1, 2, 3, 4, 5, 6].sort((a, b) => casting(b) - casting(a))[0]!;
+    expect(best).toBeGreaterThanOrEqual(2);
+    expect(best).toBeLessThanOrEqual(4);
+    expect(casting(best)).toBeGreaterThan(1.3 * Math.max(casting(0) * 0.9, casting(6)));
+  });
+
   it('charges twelve times as much for the grander kind of an item', () => {
     const pairs: [ItemId, ItemId][] = [
       ['ironBlade', 'warforgedBlade'], ['thickHide', 'titanHide'], ['lightBoots', 'skywardBoots'], ['hourglass', 'greatHourglass'],
       ['healingPotion', 'greatHealingPotion'], ['splitter', 'worldSplitter'], ['thirstingBlade', 'vampireBlade'], ['deepRobe', 'archmageRobe'],
-      ['threefoldRing', 'crownOfThree'], ['frostEdge', 'winterEdge'], ['stormRod', 'thunderRod'], ['hexKnife', 'doomKnife'], ['sageBand', 'timelessCrown'],
+      ['threefoldRing', 'crownOfThree'], ['frostEdge', 'winterEdge'], ['stormRod', 'thunderRod'], ['hexKnife', 'doomKnife'], ['sageBand', 'timelessCrown'], ['kindledOrb', 'sunheartOrb'],
       ['ringMail', 'dragonMail'], ['moonDew', 'moonWell'], ['towerShield', 'castleShield'], ['thornMail', 'mailOfSpikes'],
     ];
     for (const [plain, grander] of pairs) expect([grander, fullPrice(grander)]).toEqual([grander, 12 * fullPrice(plain)]);

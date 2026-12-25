@@ -1,4 +1,4 @@
-import { ABILITIES, BURN, FLOW, type Ability, type AbilityId } from '../data/abilities';
+import { ABILITIES, atRank, BURN, FLOW, type Ability, type AbilityId } from '../data/abilities';
 import type { Point } from '../data/level';
 import { SUMMONS } from '../data/summons';
 import { HEROES, MONSTERS, monsterType, type MonsterType } from '../data/units';
@@ -190,13 +190,13 @@ function helpCaster(world: World, hero: Hero, id: AbilityId, rank: number, centr
   }
   if (ability.summon) {
     const count = ability.summon.count[rank]!;
-    const { kind } = ability.summon;
+    const { kind, older } = ability.summon;
     for (let i = 0; i < count; i++) {
       // Side by side in a small ring.
       const angle = (i * Math.PI * 2) / count;
       const apart = count > 1 ? SUMMONS[kind].radius * 1.4 : 0;
       const spot = { x: centre.x + cos(angle) * apart, y: centre.y + sin(angle) * apart };
-      callSummon(world, hero, kind, nearestFit(world.level, spot, SUMMONS[kind].radius));
+      callSummon(world, hero, kind, nearestFit(world.level, spot, SUMMONS[kind].radius), older?.[rank]);
     }
   }
 }
@@ -235,7 +235,7 @@ function layZone(world: World, hero: Hero, id: AbilityId, rank: number, centre: 
     radius: ability.radius ?? 0,
     strip,
     damage: damageOf(hero, ability, rank),
-    slow: slow ? { toSpeed: slow.toSpeed, ticks: toTicks(slow.seconds[rank]!) } : null,
+    slow: slow ? { toSpeed: atRank(slow.toSpeed, rank), ticks: toTicks(slow.seconds[rank]!) } : null,
     pulsesLeft: pulses.count,
     ticksBetween: toTicks(pulses.everySeconds),
     nextPulseIn: 1,
@@ -265,12 +265,12 @@ function strike(
   }
   if (ability.taunt) provoke(monster, hero, true);
   if (ability.slow) {
-    slowDown(monster, ability.slow.toSpeed, toTicks(ability.slow.seconds[rank]!));
+    slowDown(monster, atRank(ability.slow.toSpeed, rank), toTicks(ability.slow.seconds[rank]!));
     provoke(monster, hero);
   }
   if (ability.hamper) {
     monster.hamperedFor = toTicks(ability.hamper.seconds);
-    monster.hamperedTo = ability.hamper.toDamage;
+    monster.hamperedTo = atRank(ability.hamper.toDamage, rank);
     monster.hamperedPace = ability.hamper.pace ?? 1;
   }
   if (ability.pull) pull(world, hero, monster, id, middle, events);

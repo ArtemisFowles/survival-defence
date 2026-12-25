@@ -5,7 +5,7 @@ The owner asked for this to be kept in mind when designing heroes, items and syn
 **Ideas only**: names, art, text and exact numbers stay our own, as `CLAUDE.md` says.
 
 How it is built: 32 heroes, each with an innate skill from the start, two skills from level 1, one from level 6 and an ultimate from
-level 10. Each goes to rank 10, and damage grows 30 to 500 times over from rank 1 to 10. Ours have four abilities and three or four ranks.
+level 10. Each goes to rank 10, and damage grows 30 to 500 times over from rank 1 to 10. Ours have four abilities, with eight ranks each and four for the ultimate.
 Numbers below are rank 1 to rank 10. The site has no numbers for the Revenant.
 
 ## Strength

@@ -147,6 +147,11 @@ const PICTURES = {
     { of: 'gold', path: 'M24 13l9 6', line: 3 },
     ...gem('ruby', 32, 14, 3),
   ] },
+  kindledOrb: { behind: '#c4602c', from: [24, 20], rays: true, sparks: 14, strokes: [
+    { of: 'gold', path: 'M12 44h24M18 40c-8-4-11-11-9-18M30 40c8-4 11-11 9-18', line: 3 },
+    { of: 'ruby', path: 'M24 7a13 13 0 1 0 0.01 0Z', deep: 9 },
+    { light: '#ffc860', path: 'M24 29c-6-3-5-8-1-11 0 3 2 3 2 0 4 3 5 8-1 11Z', soft: 3, power: 0.9 },
+  ] },
   sageBand: { behind: '#5a74d0', from: [24, 14], sparks: 6, strokes: [ring('steel'), ...gem('sapphire', 24, 13, 6.5)] },
 } satisfies Partial<Record<ItemId, Picture>>;
 
@@ -160,6 +165,7 @@ const MIDDLE: Partial<Record<ItemId, keyof typeof PICTURES>> = {
   ironHeart: 'stoneHeart',
   wardenShield: 'towerShield',
   barbedMail: 'thornMail',
+  blazingOrb: 'kindledOrb',
   seerBand: 'sageBand',
   harvestAxe: 'reapingAxe',
 };
@@ -193,6 +199,7 @@ const GRAND: Partial<Record<ItemId, keyof typeof PICTURES>> = {
   winterEdge: 'frostEdge',
   thunderRod: 'stormRod',
   doomKnife: 'hexKnife',
+  sunheartOrb: 'kindledOrb',
   timelessCrown: 'sageBand',
   greatScythe: 'reapingAxe',
   dragonMail: 'ringMail',

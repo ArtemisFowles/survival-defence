@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.27.0**, on `main`: on phones, two fingers move the camera, holding an ability shows what it does, and the buttons on the left are smaller. Waiting for the owner to try it.
+- Version **0.28.0**, on `main`: eight ranks for Q, E and F and four for the ultimate, casters' damage growing the most, and an orb for spell damage in each shop. Waiting for the owner to try it, to see whether spells get too strong.
+  0.27.0 was: on phones, two fingers move the camera, holding an ability shows what it does, and the buttons on the left are smaller.
   0.26.0 was: pulled monsters no longer stack, a jet of frost for Frostweaver's ultimate, a slower Storm ride, and a camera that can leave the hero.
   0.25.1 put improving the ultimate on T, as Shift+R reloaded the owner's page. Never put anything on R with Shift.
   0.25.0 was all spells, arrows and blades redrawn, a loading screen, and notes from the owner's first evening of co-op.
@@ -107,7 +108,7 @@ the rules, the network and the desktop game are the same, as touch only sends th
 
 **Shops** (0.23.0). The four stalls between the corridor and the goal are looks only: one trading place with a range of 420, reaching both sides. Each opens the shop with its own goods' heading lit.
 0.24.0: the owner had six full slots and could not reach the grand shop's prices, so the **middle shop** makes a plain combined item about three times as strong for 1000 gold,
-in the same slot. Only ten items have it. It mirrors the grand shop, on the right of the corridor. Its items do not go into grand ones: those still need a free slot, or something sold.
+in the same slot. Only eleven items have it. It mirrors the grand shop, on the right of the corridor. Its items do not go into grand ones: those still need a free slot, or something sold.
 On seed 1 with items it took Longshot from wave 21 to 23, Soulbinder from 22 to 30 and Frostweaver from 27 to past 30. Stormcaller went from 27 to 26, and the rest did not move.
 The **shop panel** must fit on one screen without scrolling, as it is used in the middle of a fight: pictures and prices only, with a card for the item pointed at. Checked at
 1366×768, 1000×700 and an 839×345 phone. A 740×340 phone scrolls by a row. On touch the first tap shows the card, which has the button to buy.
@@ -134,6 +135,17 @@ on whoever hurts it from further away, or an archer beyond 200 could still stand
 
 **Balance at 0.25.0**, with items on seed 1: most heroes lose at waves 17 to 27, Wildkeeper and Soulbinder get past 30, Duskhunter falls at 10. Duskhunter is no worse than before:
 on seeds 2 to 5 the simulated one falls at waves 7 to 13, and at 7 to 17 in 0.24.0. Find out whether that is the hero or how it is played before changing any numbers.
+
+**Ranks** (0.28.0, as asked). The owner reaches about level 30, so there are 28 ranks, learned from levels 1, 3, 5, 7, 10, 13, 16 and 19, and 6, 9, 12 and 18 for ultimates. Level 28 comes at about wave 47.
+The first four ranks (three of an ultimate) kept their numbers, so the early game is the same. Exceptions: Evasion was already 60% at rank 4, so it is 50% there and 68% at the last, and Split shot's
+extra arrows gain damage from rank 3, as that rank gave nothing. Last rank against the old best: casters' damage about 2.7 times, other heroes' about 2.2, stuns and shields by a third or less.
+A number that used to be the same at every rank can now be a list (`atRank()`). Tests insist that every rank improves something and that every level has something to spend on.
+With items and monsters hitting a quarter as hard (`DMG=0.25`), to see the late game, Frostweaver went from losing at wave 31 to 40 and Stormcaller from 41 to 50. Soulbinder and Wildkeeper did not move
+(23 and 31), nor most fighters, except Longshot, 23 to 31. One seed only.
+
+**Spell items** (0.28.0). The owner wants a choice between spell damage with mana, and cooldown with mana, and never both in one item. The second was there already (Sage band, Seer band, Timeless crown), so the
+Kindled, Blazing and Sunheart orbs are its partner, at the same price and with the same mana. The bands' mana went up to match, 2 to 3, 5 to 8 and 10 to 16. Robes are the sturdy choice. Three orbs and three crowns
+beat six of either, which a test keeps so. In `balance.sh`, NOORB=1 leaves the orbs out.
 
 **Pulls** (0.26.0). Monsters dragged together used to end in one spot and all hit the hero at once. `dragTowards()` in `movement.ts` now takes each as close as the bodies in the way allow.
 Ordinary fights were measured and never stacked them.
@@ -219,7 +231,7 @@ Steps 0 to 4 on a computer are the moonlit look, 5 and 6 the cartoon as a last r
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 250 tests at 0.27.0
+    npm test                          # 253 tests at 0.28.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"

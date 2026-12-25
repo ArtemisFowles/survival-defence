@@ -162,11 +162,18 @@ export const ITEMS = {
     stats: { agility: 9, damage: 10 },
     onHit: { vulnerable: { chance: 0.2, more: 0.15, seconds: 4 } },
   },
+  // Its partner is the Sage band: one makes spells stronger, the other makes them come sooner, and both give mana back.
+  kindledOrb: {
+    name: 'Kindled orb',
+    gold: 150,
+    parts: ['glassCharm', 'moonDew'],
+    stats: { intellect: 12, manaPerSecond: 3, abilityPower: 0.4 },
+  },
   sageBand: {
     name: 'Sage band',
     gold: 150,
     parts: ['hourglass', 'glassCharm'],
-    stats: { intellect: 14, manaPerSecond: 2, cooldownReduction: 0.15 },
+    stats: { intellect: 14, manaPerSecond: 3, cooldownReduction: 0.15 },
   },
 
   towerShield: {
@@ -258,12 +265,19 @@ export const ITEMS = {
     parts: ['thornMail'],
     stats: { strength: 28, armour: 60, thorns: 38 },
   },
+  blazingOrb: {
+    name: 'Blazing orb',
+    stock: 'middle',
+    gold: 1000,
+    parts: ['kindledOrb'],
+    stats: { intellect: 38, manaPerSecond: 8, abilityPower: 0.9 },
+  },
   seerBand: {
     name: 'Seer band',
     stock: 'middle',
     gold: 1000,
     parts: ['sageBand'],
-    stats: { intellect: 42, manaPerSecond: 5, cooldownReduction: 0.2 },
+    stats: { intellect: 42, manaPerSecond: 8, cooldownReduction: 0.2 },
   },
   harvestAxe: {
     name: 'Harvest axe',
@@ -374,12 +388,19 @@ export const ITEMS = {
     stats: { agility: 100, damage: 110 },
     onHit: { vulnerable: { chance: 0.35, more: 0.4, seconds: 6 } },
   },
+  sunheartOrb: {
+    name: 'Sunheart orb',
+    stock: 'grand',
+    gold: 1800,
+    parts: ['starCharm', 'moonWell'],
+    stats: { intellect: 110, manaPerSecond: 16, abilityPower: 1.6 },
+  },
   timelessCrown: {
     name: 'Timeless crown',
     stock: 'grand',
     gold: 1800,
     parts: ['greatHourglass', 'starCharm'],
-    stats: { intellect: 120, manaPerSecond: 10, cooldownReduction: 0.3 },
+    stats: { intellect: 120, manaPerSecond: 16, cooldownReduction: 0.3 },
   },
   castleShield: {
     name: 'Castle shield',

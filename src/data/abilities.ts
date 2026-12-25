@@ -10,6 +10,8 @@ export interface AbilityStats extends ItemStats {
   cleave?: number;
   /** Attacks also go to this many other monsters in reach. */
   moreTargets?: number;
+  /** Added to `EXTRA_ARROW`, the share of its damage that each of those takes. */
+  extraArrow?: number;
   /** 0.05 means attacks are 5% faster for each blow in a row on the same monster. */
   frenzy?: number;
   /** 0.1 means the hero takes 10% less damage. */
@@ -58,6 +60,10 @@ export interface Form {
   abilities: string[];
 }
 
+/** The same at every rank, or one for each. */
+export type PerRank = number | number[];
+export const atRank = (value: PerRank, rank: number): number => (typeof value === 'number' ? value : value[rank]!);
+
 export interface Ability {
   name: string;
   text: string;
@@ -90,9 +96,9 @@ export interface Ability {
   /** Adds this fraction of the hero's attack damage. 0.5 means half. */
   attackShare?: number[];
   stunSeconds?: number[];
-  slow?: { toSpeed: number; seconds: number[] };
+  slow?: { toSpeed: PerRank; seconds: number[] };
   /** Their attacks do this fraction of their usual damage, and come at `pace` times their usual rate. */
-  hamper?: { toDamage: number; pace?: number; seconds: number };
+  hamper?: { toDamage: PerRank; pace?: number; seconds: number };
   /** Each strike has this chance to set off the hero's on-hit effect, as an attack always does. */
   onHitChance?: number;
   /** Holds them where they are. They can still fight what is in reach. */
@@ -136,11 +142,15 @@ export interface Ability {
   shared?: true;
   /** For as long as the buff lasts. */
   form?: Form;
-  summon?: { kind: SummonId; count: number[] };
+  /** `older` makes them as strong as if the hero were so many levels higher. */
+  summon?: { kind: SummonId; count: number[]; older?: number[] };
 }
 
-const BASIC = [1, 3, 5, 7];
-const ULTIMATE = [6, 9, 12];
+// Together 28 ranks, for the 28 or so levels of a whole game. At every level there is at least one rank to spend its point on.
+// The first four, and the first three of an ultimate, are what the game was balanced on. After them casters' damage climbs
+// ever faster, to keep up with what attack items do for others, and most else only gently.
+const BASIC = [1, 3, 5, 7, 10, 13, 16, 19];
+const ULTIMATE = [6, 9, 12, 18];
 
 export const ABILITIES = {
   sweep: {
@@ -150,7 +160,7 @@ export const ABILITIES = {
     cooldownSeconds: 5,
     levelNeeded: BASIC,
     radius: 105,
-    damage: [60, 95, 130, 165],
+    damage: [60, 95, 130, 165, 205, 250, 300, 355],
   },
   stomp: {
     name: 'Stomp',
@@ -159,8 +169,8 @@ export const ABILITIES = {
     cooldownSeconds: 14,
     levelNeeded: BASIC,
     radius: 130,
-    damage: [15, 25, 35, 45],
-    stunSeconds: [1.5, 2, 2.5, 3],
+    damage: [15, 25, 35, 45, 60, 80, 100, 125],
+    stunSeconds: [1.5, 2, 2.5, 3, 3.2, 3.4, 3.6, 3.8],
   },
   guard: {
     name: 'Guard',
@@ -168,7 +178,7 @@ export const ABILITIES = {
     mana: 45,
     cooldownSeconds: 18,
     levelNeeded: BASIC,
-    shield: { amount: [90, 150, 210, 270], ofHealth: [0.1, 0.14, 0.18, 0.22], seconds: 8 },
+    shield: { amount: [90, 150, 210, 270, 310, 350, 395, 440], ofHealth: [0.1, 0.14, 0.18, 0.22, 0.24, 0.26, 0.28, 0.3], seconds: 8 },
   },
   quake: {
     name: 'Quake',
@@ -178,8 +188,8 @@ export const ABILITIES = {
     levelNeeded: ULTIMATE,
     castRange: 360,
     cone: { degrees: 80 },
-    damage: [220, 330, 440],
-    stunSeconds: [2, 2.5, 3],
+    damage: [220, 330, 440, 600],
+    stunSeconds: [2, 2.5, 3, 3.5],
   },
   volley: {
     name: 'Flurry',
@@ -189,8 +199,8 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 340,
     cone: { degrees: 50 },
-    damage: [30, 45, 60, 75],
-    attackShare: [0.7, 0.8, 0.9, 1],
+    damage: [30, 45, 60, 75, 95, 120, 150, 185],
+    attackShare: [0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4],
   },
   frost: {
     name: 'Frost',
@@ -200,7 +210,7 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 420,
     radius: 125,
-    slow: { toSpeed: 0.45, seconds: [3, 4, 5, 6] },
+    slow: { toSpeed: [0.45, 0.45, 0.45, 0.45, 0.41, 0.37, 0.33, 0.3], seconds: [3, 4, 5, 6, 6.5, 7, 7.5, 8] },
   },
   farshot: {
     name: 'Long draw',
@@ -213,6 +223,10 @@ export const ABILITIES = {
       { reach: 0.2, farDamage: 0.17 },
       { reach: 0.3, farDamage: 0.24 },
       { reach: 0.4, farDamage: 0.3 },
+      { reach: 0.43, farDamage: 0.38 },
+      { reach: 0.46, farDamage: 0.46 },
+      { reach: 0.49, farDamage: 0.54 },
+      { reach: 0.52, farDamage: 0.62 },
     ],
   },
   storm: {
@@ -223,21 +237,21 @@ export const ABILITIES = {
     levelNeeded: ULTIMATE,
     castRange: 500,
     radius: 170,
-    damage: [40, 55, 70],
+    damage: [40, 55, 70, 95],
     pulses: { count: 13, everySeconds: 0.5 },
   },
 
   // --- Berserker ---
   chains: {
     name: 'Iron chains',
-    text: 'Drags everything around you into reach. Tangled in chain, their blows do half damage.',
+    text: 'Drags everything around you into reach. Tangled in chain, their blows do half damage or less.',
     mana: 0,
     cooldownSeconds: 13,
     levelNeeded: BASIC,
     radius: 240,
     pull: 'toHero',
-    damage: [10, 15, 20, 25],
-    hamper: { toDamage: 0.5, seconds: 5 },
+    damage: [10, 15, 20, 25, 35, 48, 62, 80],
+    hamper: { toDamage: [0.5, 0.5, 0.5, 0.5, 0.46, 0.42, 0.38, 0.35], seconds: 5 },
     fury: { perMonster: 10, most: 40 },
   },
   whirlwind: {
@@ -247,8 +261,8 @@ export const ABILITIES = {
     cooldownSeconds: 0,
     levelNeeded: BASIC,
     radius: 100,
-    damage: [6, 9, 12, 15],
-    attackShare: [0.16, 0.2, 0.24, 0.28],
+    damage: [6, 9, 12, 15, 19, 24, 30, 36],
+    attackShare: [0.16, 0.2, 0.24, 0.28, 0.31, 0.34, 0.37, 0.4],
     onHitChance: 1 / 3,
     hold: { perSecond: 22, everySeconds: 0.3, speed: 1.2 },
   },
@@ -259,12 +273,16 @@ export const ABILITIES = {
     cooldownSeconds: 30,
     levelNeeded: BASIC,
     buff: {
-      seconds: [7, 7, 8, 8],
+      seconds: [7, 7, 8, 8, 8.5, 9, 9.5, 10],
       stats: [
         { allDamage: 0.3, allLeech: 0.15 },
         { allDamage: 0.45, allLeech: 0.2 },
         { allDamage: 0.6, allLeech: 0.25 },
         { allDamage: 0.75, allLeech: 0.3 },
+        { allDamage: 0.83, allLeech: 0.32 },
+        { allDamage: 0.91, allLeech: 0.34 },
+        { allDamage: 0.99, allLeech: 0.36 },
+        { allDamage: 1.08, allLeech: 0.38 },
       ],
     },
   },
@@ -277,8 +295,8 @@ export const ABILITIES = {
     castRange: 400,
     dash: 'leap',
     radius: 120,
-    damage: [240, 360, 480],
-    stunSeconds: [1.5, 2, 2.5],
+    damage: [240, 360, 480, 640],
+    stunSeconds: [1.5, 2, 2.5, 3],
     fury: { perMonster: 10, most: 40 },
   },
 
@@ -293,8 +311,8 @@ export const ABILITIES = {
     castRange: 280,
     dash: 'through',
     line: { width: 90 },
-    damage: [16, 30, 46, 64],
-    attackShare: [0.4, 0.55, 0.7, 0.85],
+    damage: [16, 30, 46, 64, 85, 110, 140, 175],
+    attackShare: [0.4, 0.55, 0.7, 0.85, 0.95, 1.05, 1.15, 1.25],
   },
   knives: {
     name: 'Fan of knives',
@@ -303,8 +321,8 @@ export const ABILITIES = {
     cooldownSeconds: 9,
     levelNeeded: BASIC,
     radius: 160,
-    damage: [35, 60, 85, 110],
-    slow: { toSpeed: 0.6, seconds: [2, 2.5, 3, 3.5] },
+    damage: [35, 60, 85, 110, 140, 175, 215, 260],
+    slow: { toSpeed: 0.6, seconds: [2, 2.5, 3, 3.5, 3.8, 4.1, 4.4, 4.7] },
   },
   evasion: {
     name: 'Evasion',
@@ -312,7 +330,7 @@ export const ABILITIES = {
     mana: 0,
     cooldownSeconds: 0,
     levelNeeded: BASIC,
-    passive: [{ evasion: 0.15 }, { evasion: 0.3 }, { evasion: 0.45 }, { evasion: 0.6 }],
+    passive: [{ evasion: 0.15 }, { evasion: 0.28 }, { evasion: 0.4 }, { evasion: 0.5 }, { evasion: 0.55 }, { evasion: 0.6 }, { evasion: 0.64 }, { evasion: 0.68 }],
   },
   cuts: {
     name: 'Thousand cuts',
@@ -321,9 +339,9 @@ export const ABILITIES = {
     cooldownSeconds: 70,
     levelNeeded: ULTIMATE,
     radius: 150,
-    damage: [35, 50, 65],
+    damage: [35, 50, 65, 90],
     pulses: { count: 12, everySeconds: 0.3, follows: true },
-    buff: { seconds: [3.6, 3.6, 3.6], stats: [{ speed: 60, lifeSteal: 0.2 }, { speed: 60, lifeSteal: 0.25 }, { speed: 60, lifeSteal: 0.3 }] },
+    buff: { seconds: [3.6, 3.6, 3.6, 3.6], stats: [{ speed: 60, lifeSteal: 0.2 }, { speed: 60, lifeSteal: 0.25 }, { speed: 60, lifeSteal: 0.3 }, { speed: 60, lifeSteal: 0.36 }] },
   },
 
   // --- Stormcaller ---
@@ -334,8 +352,8 @@ export const ABILITIES = {
     cooldownSeconds: 4,
     levelNeeded: BASIC,
     castRange: 400,
-    chain: { targets: [4, 5, 6, 7], hop: 170 },
-    damage: [40, 63, 86, 108],
+    chain: { targets: [4, 5, 6, 7, 7, 8, 8, 9], hop: 170 },
+    damage: [40, 63, 86, 108, 140, 180, 230, 290],
   },
   field: {
     name: 'Static field',
@@ -345,8 +363,8 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 400,
     radius: 125,
-    damage: [12, 19, 26, 33],
-    slow: { toSpeed: 0.55, seconds: [0.8, 0.8, 0.8, 0.8] },
+    damage: [12, 19, 26, 33, 43, 56, 71, 90],
+    slow: { toSpeed: 0.55, seconds: [0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8] },
     pulses: { count: 8, everySeconds: 0.5 },
   },
   blink: {
@@ -357,7 +375,7 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 340,
     dash: 'blink',
-    shield: { amount: [40, 80, 120, 160], seconds: 4 },
+    shield: { amount: [40, 80, 120, 160, 195, 230, 265, 300], seconds: 4 },
   },
   ball: {
     name: 'Ball lightning',
@@ -367,7 +385,7 @@ export const ABILITIES = {
     levelNeeded: ULTIMATE,
     castRange: 400,
     radius: 140,
-    damage: [22, 32, 42],
+    damage: [22, 32, 42, 64],
     ball: { size: 28 },
     pulses: { count: 41, everySeconds: 0.5 },
   },
@@ -381,8 +399,8 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 340,
     line: { width: 120 },
-    damage: [5, 7, 9, 11],
-    slow: { toSpeed: 0.5, seconds: [0.7, 0.7, 0.7, 0.7] },
+    damage: [5, 7, 9, 11, 14, 18, 23, 29],
+    slow: { toSpeed: 0.5, seconds: [0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7] },
     pulses: { count: 21, everySeconds: 0.5 },
   },
   regrowth: {
@@ -395,8 +413,8 @@ export const ABILITIES = {
     radius: 130,
     shared: true,
     buff: {
-      seconds: [7, 7, 7, 7],
-      stats: [{ healthPerSecond: 10 }, { healthPerSecond: 15 }, { healthPerSecond: 20 }, { healthPerSecond: 25 }],
+      seconds: [7, 7, 7, 7, 7, 7, 7, 7],
+      stats: [{ healthPerSecond: 10 }, { healthPerSecond: 15 }, { healthPerSecond: 20 }, { healthPerSecond: 25 }, { healthPerSecond: 30 }, { healthPerSecond: 35 }, { healthPerSecond: 41 }, { healthPerSecond: 48 }],
     },
   },
   treants: {
@@ -406,7 +424,7 @@ export const ABILITIES = {
     cooldownSeconds: 30,
     levelNeeded: BASIC,
     castRange: 350,
-    summon: { kind: 'treant', count: [1, 2, 3, 4] },
+    summon: { kind: 'treant', count: [1, 2, 3, 4, 4, 4, 5, 5], older: [0, 0, 0, 0, 6, 12, 12, 18] },
   },
   roots: {
     name: 'Grasping roots',
@@ -416,8 +434,8 @@ export const ABILITIES = {
     levelNeeded: ULTIMATE,
     castRange: 480,
     radius: 220,
-    stunSeconds: [2.5, 3.2, 4],
-    damage: [30, 42, 54],
+    stunSeconds: [2.5, 3.2, 4, 4.5],
+    damage: [30, 42, 54, 82],
     pulses: { count: 8, everySeconds: 0.5 },
   },
 
@@ -430,7 +448,7 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 210,
     line: { width: 170 },
-    damage: [55, 90, 125, 160],
+    damage: [55, 90, 125, 160, 200, 245, 295, 350],
   },
   challenge: {
     name: 'Challenge',
@@ -441,7 +459,7 @@ export const ABILITIES = {
     radius: 280,
     taunt: true,
     hamper: { toDamage: 0.5, pace: 1.5, seconds: 7 },
-    shield: { amount: [80, 130, 180, 230], ofHealth: [0.08, 0.11, 0.14, 0.17], seconds: 7 },
+    shield: { amount: [80, 130, 180, 230, 265, 300, 340, 380], ofHealth: [0.08, 0.11, 0.14, 0.17, 0.19, 0.21, 0.23, 0.25], seconds: 7 },
   },
   scales: {
     name: 'Burning scales',
@@ -454,6 +472,10 @@ export const ABILITIES = {
       { toughness: 0.13, burn: 10 },
       { toughness: 0.18, burn: 14 },
       { toughness: 0.23, burn: 18 },
+      { toughness: 0.25, burn: 23 },
+      { toughness: 0.27, burn: 29 },
+      { toughness: 0.29, burn: 36 },
+      { toughness: 0.31, burn: 44 },
     ],
   },
   dragon: {
@@ -463,11 +485,12 @@ export const ABILITIES = {
     cooldownSeconds: 80,
     levelNeeded: ULTIMATE,
     buff: {
-      seconds: [18, 20, 22],
+      seconds: [18, 20, 22, 24],
       stats: [
         { damage: 25, cleave: 0.6, toughness: 0.15, speed: 30, healthPerSecond: 8 },
         { damage: 45, cleave: 0.8, toughness: 0.2, speed: 40, healthPerSecond: 13 },
         { damage: 70, cleave: 1, toughness: 0.25, speed: 50, healthPerSecond: 18 },
+        { damage: 105, cleave: 1.2, toughness: 0.29, speed: 60, healthPerSecond: 24 },
       ],
     },
     form: { model: 'dragon', name: 'Dragon', attackRange: 190, noticeRange: 240, arrowSpeed: 480, burnReach: 2, abilities: ['breath', 'wings'] },
@@ -480,7 +503,7 @@ export const ABILITIES = {
     levelNeeded: ULTIMATE,
     castRange: 380,
     line: { width: 170 },
-    damage: [120, 190, 260],
+    damage: [120, 190, 260, 370],
   },
   wings: {
     name: 'Wing beat',
@@ -491,8 +514,8 @@ export const ABILITIES = {
     castRange: 400,
     dash: 'leap',
     radius: 150,
-    damage: [70, 110, 150],
-    stunSeconds: [1, 1.3, 1.6],
+    damage: [70, 110, 150, 210],
+    stunSeconds: [1, 1.3, 1.6, 1.9],
   },
 
   // --- Tidebreaker ---
@@ -504,7 +527,7 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 170,
     radius: 120,
-    damage: [60, 100, 140, 180],
+    damage: [60, 100, 140, 180, 225, 275, 330, 390],
   },
   undertow: {
     name: 'Undertow',
@@ -514,8 +537,8 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 380,
     radius: 140,
-    damage: [15, 25, 35, 45],
-    rootSeconds: [2, 2.6, 3.2, 3.8],
+    damage: [15, 25, 35, 45, 60, 78, 98, 120],
+    rootSeconds: [2, 2.6, 3.2, 3.8, 4.1, 4.4, 4.7, 5],
   },
   swing: {
     name: 'Wide swing',
@@ -523,7 +546,7 @@ export const ABILITIES = {
     mana: 0,
     cooldownSeconds: 0,
     levelNeeded: BASIC,
-    passive: [{ cleave: 0.25 }, { cleave: 0.4 }, { cleave: 0.55 }, { cleave: 0.7 }],
+    passive: [{ cleave: 0.25 }, { cleave: 0.4 }, { cleave: 0.55 }, { cleave: 0.7 }, { cleave: 0.78 }, { cleave: 0.86 }, { cleave: 0.93 }, { cleave: 1 }],
   },
   maelstrom: {
     name: 'Maelstrom',
@@ -532,7 +555,7 @@ export const ABILITIES = {
     cooldownSeconds: 75,
     levelNeeded: ULTIMATE,
     radius: 250,
-    damage: [35, 50, 65],
+    damage: [35, 50, 65, 90],
     pull: 'toHero',
     pulses: { count: 10, everySeconds: 0.6, follows: true },
   },
@@ -546,8 +569,8 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 480,
     single: true,
-    chain: { targets: [1, 1, 1, 1], hop: 0 },
-    damage: [140, 235, 330, 425],
+    chain: { targets: [1, 1, 1, 1, 1, 1, 1, 1], hop: 0 },
+    damage: [140, 235, 330, 425, 540, 670, 815, 980],
   },
   mark: {
     name: "Hunter's mark",
@@ -557,8 +580,8 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 450,
     radius: 150,
-    weaken: { more: [0.15, 0.22, 0.29, 0.36], seconds: 7 },
-    slow: { toSpeed: 0.8, seconds: [7, 7, 7, 7] },
+    weaken: { more: [0.15, 0.22, 0.29, 0.36, 0.4, 0.44, 0.48, 0.52], seconds: 7 },
+    slow: { toSpeed: 0.8, seconds: [7, 7, 7, 7, 7, 7, 7, 7] },
   },
   split: {
     name: 'Split shot',
@@ -566,7 +589,16 @@ export const ABILITIES = {
     mana: 0,
     cooldownSeconds: 0,
     levelNeeded: BASIC,
-    passive: [{ moreTargets: 1 }, { moreTargets: 2 }, { moreTargets: 2 }, { moreTargets: 3 }],
+    passive: [
+      { moreTargets: 1 },
+      { moreTargets: 2 },
+      { moreTargets: 2, extraArrow: 0.1 },
+      { moreTargets: 3, extraArrow: 0.1 },
+      { moreTargets: 3, extraArrow: 0.2 },
+      { moreTargets: 4, extraArrow: 0.2 },
+      { moreTargets: 4, extraArrow: 0.3 },
+      { moreTargets: 5, extraArrow: 0.3 },
+    ],
   },
   bloodmoon: {
     name: 'Blood moon',
@@ -575,11 +607,12 @@ export const ABILITIES = {
     cooldownSeconds: 70,
     levelNeeded: ULTIMATE,
     buff: {
-      seconds: [9, 10, 11],
+      seconds: [9, 10, 11, 12],
       stats: [
         { attackSpeed: 0.8, speed: 40, lifeSteal: 0.1 },
         { attackSpeed: 1.2, speed: 50, lifeSteal: 0.14 },
         { attackSpeed: 1.6, speed: 60, lifeSteal: 0.18 },
+        { attackSpeed: 2.1, speed: 70, lifeSteal: 0.22 },
       ],
     },
   },
@@ -593,7 +626,7 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 270,
     line: { width: 80 },
-    damage: [60, 100, 140, 180],
+    damage: [60, 100, 140, 180, 225, 275, 330, 390],
   },
   tailwind: {
     name: 'Tailwind',
@@ -602,12 +635,16 @@ export const ABILITIES = {
     cooldownSeconds: 16,
     levelNeeded: BASIC,
     buff: {
-      seconds: [6, 6.5, 7, 7.5],
+      seconds: [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5],
       stats: [
         { speed: 35, cleave: 0.8 },
         { speed: 45, cleave: 1 },
         { speed: 55, cleave: 1.2 },
         { speed: 65, cleave: 1.5 },
+        { speed: 70, cleave: 1.6 },
+        { speed: 75, cleave: 1.7 },
+        { speed: 80, cleave: 1.85 },
+        { speed: 85, cleave: 2 },
       ],
     },
   },
@@ -617,7 +654,7 @@ export const ABILITIES = {
     mana: 0,
     cooldownSeconds: 0,
     levelNeeded: BASIC,
-    passive: [{ frenzy: 0.04 }, { frenzy: 0.06 }, { frenzy: 0.08 }, { frenzy: 0.1 }],
+    passive: [{ frenzy: 0.04 }, { frenzy: 0.06 }, { frenzy: 0.08 }, { frenzy: 0.1 }, { frenzy: 0.115 }, { frenzy: 0.13 }, { frenzy: 0.145 }, { frenzy: 0.16 }],
   },
   stormride: {
     name: 'Storm ride',
@@ -626,9 +663,9 @@ export const ABILITIES = {
     cooldownSeconds: 65,
     levelNeeded: ULTIMATE,
     castRange: 420,
-    chain: { targets: [7, 9, 11], hop: 230 },
+    chain: { targets: [7, 9, 11, 13], hop: 230 },
     ride: { everySeconds: 0.2 },
-    damage: [200, 300, 400],
+    damage: [200, 300, 400, 560],
   },
 
   // --- Frostweaver ---
@@ -640,7 +677,7 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 440,
     line: { width: 90 },
-    damage: [50, 80, 110, 140],
+    damage: [50, 80, 110, 140, 185, 240, 305, 380],
   },
   deepfreeze: {
     name: 'Deep freeze',
@@ -649,8 +686,8 @@ export const ABILITIES = {
     cooldownSeconds: 12,
     levelNeeded: BASIC,
     radius: 170,
-    damage: [25, 40, 55, 70],
-    stunSeconds: [1.4, 1.8, 2.2, 2.6],
+    damage: [25, 40, 55, 70, 95, 125, 160, 200],
+    stunSeconds: [1.4, 1.8, 2.2, 2.6, 2.8, 3, 3.2, 3.4],
   },
   gathering: {
     name: 'Gathering cold',
@@ -658,7 +695,7 @@ export const ABILITIES = {
     mana: 0,
     cooldownSeconds: 0,
     levelNeeded: BASIC,
-    passive: [{ flow: 0.05 }, { flow: 0.08 }, { flow: 0.11 }, { flow: 0.14 }],
+    passive: [{ flow: 0.05 }, { flow: 0.08 }, { flow: 0.11 }, { flow: 0.14 }, { flow: 0.19 }, { flow: 0.24 }, { flow: 0.3 }, { flow: 0.36 }],
   },
   winterbreath: {
     name: "Winter's breath",
@@ -667,9 +704,9 @@ export const ABILITIES = {
     cooldownSeconds: 70,
     levelNeeded: ULTIMATE,
     castRange: 460,
-    beam: { width: 70, everySeconds: 0.1, seconds: [6, 7, 8], degreesPerSecond: 300 },
-    damage: [28, 40, 52],
-    slow: { toSpeed: 0.5, seconds: [1.5, 1.5, 1.5] },
+    beam: { width: 70, everySeconds: 0.1, seconds: [6, 7, 8, 9], degreesPerSecond: 300 },
+    damage: [28, 40, 52, 72],
+    slow: { toSpeed: 0.5, seconds: [1.5, 1.5, 1.5, 1.5] },
   },
 
   // --- Soulbinder ---
@@ -681,7 +718,7 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 420,
     radius: 100,
-    damage: [44, 68, 92, 116],
+    damage: [44, 68, 92, 116, 152, 195, 248, 310],
   },
   gravity: {
     name: 'Grave pull',
@@ -691,9 +728,9 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 420,
     radius: 170,
-    damage: [20, 32, 44, 56],
+    damage: [20, 32, 44, 56, 75, 98, 125, 155],
     pull: 'toMiddle',
-    slow: { toSpeed: 0.5, seconds: [1.5, 2, 2.5, 3] },
+    slow: { toSpeed: 0.5, seconds: [1.5, 2, 2.5, 3, 3.3, 3.6, 3.9, 4.2] },
   },
   feast: {
     name: 'Soul feast',
@@ -706,6 +743,10 @@ export const ABILITIES = {
       { abilityLeech: 0.06, manaPerKill: 3 },
       { abilityLeech: 0.08, manaPerKill: 4 },
       { abilityLeech: 0.1, manaPerKill: 5 },
+      { abilityLeech: 0.11, manaPerKill: 6 },
+      { abilityLeech: 0.12, manaPerKill: 7 },
+      { abilityLeech: 0.13, manaPerKill: 8 },
+      { abilityLeech: 0.14, manaPerKill: 10 },
     ],
   },
   unbound: {
@@ -715,11 +756,12 @@ export const ABILITIES = {
     cooldownSeconds: 75,
     levelNeeded: ULTIMATE,
     buff: {
-      seconds: [12, 13, 14],
+      seconds: [12, 13, 14, 15],
       stats: [
         { abilityPower: 0.3, cooldownReduction: 0.2, manaPerSecond: 8, speed: 30 },
         { abilityPower: 0.45, cooldownReduction: 0.25, manaPerSecond: 11, speed: 40 },
         { abilityPower: 0.6, cooldownReduction: 0.3, manaPerSecond: 14, speed: 50 },
+        { abilityPower: 0.9, cooldownReduction: 0.33, manaPerSecond: 20, speed: 60 },
       ],
     },
   },

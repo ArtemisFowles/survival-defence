@@ -140,18 +140,19 @@ whether or not it has been dealt with. A boss gets 50 seconds, or 20 from when i
 the right of the loop; even waves come from the right and go round the left. Kills give gold, to spend at the row of stalls just above the goal, which can be reached from the corridor on their other side too, or, for
 about ten times the strength at twelve times the price, at the grand shop down the path left of the long corridor, and
 experience. A new level adds to all three attributes, fills health, gives back half of full mana and gives
-a skill point. Otherwise only abilities and items that say so will heal. Time away after
+a skill point. Q, E and F have eight ranks each and R has four: 28 in all, for the 28 levels or so of a whole game. Pointing at an ability, or holding it on a phone,
+shows what it does now and what the next rank makes of it. Otherwise only abilities and items that say so will heal. Time away after
 death grows by a second with each level.
 
 Monsters gain extra health from wave 5 to 15, and grow stronger faster from wave 9 on. Attacks alone are not enough. Without buying items a hero is meant to lose at around wave 15 to 20.
 
-The **middle shop**, down the shorter path to the right of the long corridor, makes ten of the combined items about three times as strong for 1000 gold each.
+The **middle shop**, down the shorter path to the right of the long corridor, makes eleven of the combined items about three times as strong for 1000 gold each.
 The item handed in gives up its slot to the better one. Its items have a silver edge and two gems, and those of the grand shop a gold edge and three.
 
 The shop shows pictures and prices. Green means there is gold enough for it, and a green edge that it can be bought here and now. Point at an item (or tap it) to read
 what it does, what it is made from and what it goes into.
 
-**Mana** comes back slowly by itself. Potions will do for a start, and after that items such as the Moon dew, Sage band and Deep robe
+**Mana** comes back slowly by itself. Potions will do for a start, and after that items such as the Moon dew, Sage band, Kindled orb and Deep robe
 are what keeps spells coming.
 
 **Tomes** add to an attribute for good and take no slot, for about three times what the same would cost as an item.

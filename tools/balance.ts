@@ -13,8 +13,8 @@ const [part, mode, seed, last='50'] = process.argv.slice(2);
 for(const m of Object.values(MONSTERS) as any[]){m.health=Math.round(m.health*+(process.env.HP??1));m.damage=m.damage*+(process.env.DMG??1);if(m.boss){m.health=Math.round(m.health*+(process.env.BOSSHP??1));m.damage*=+(process.env.BOSSDMG??1);}}
 const d=(a:any,b:any)=>Math.hypot(a.x-b.x,a.y-b.y);
 const t0=Date.now(),LIMIT=1000*+(process.env.SECONDS_EACH??56);
-const BASIC:any={str:['giantHammer','stoneHeart','thirstingBlade'],agi:['hawkCloak','thirstingBlade','splitter'],int:['deepRobe','sageBand','deepRobe']};
-const GRAND:any={str:['titanHammer','mountainHeart','vampireBlade','worldSplitter','titanHammer','crownOfThree'],agi:['eagleMantle','vampireBlade','worldSplitter','doomKnife','mountainHeart','eagleMantle'],int:['archmageRobe','timelessCrown','archmageRobe','timelessCrown','archmageRobe','mountainHeart']};
+const BASIC:any={str:['giantHammer','stoneHeart','thirstingBlade'],agi:['hawkCloak','thirstingBlade','splitter'],int:process.env.NOORB?['deepRobe','sageBand','deepRobe']:['deepRobe','sageBand','kindledOrb']};
+const GRAND:any={str:['titanHammer','mountainHeart','vampireBlade','worldSplitter','titanHammer','crownOfThree'],agi:['eagleMantle','vampireBlade','worldSplitter','doomKnife','mountainHeart','eagleMantle'],int:process.env.NOORB?['archmageRobe','timelessCrown','archmageRobe','timelessCrown','archmageRobe','mountainHeart']:['archmageRobe','timelessCrown','sunheartOrb','timelessCrown','sunheartOrb','mountainHeart']};
 const TANK=['wyrmsworn'];
 BASIC.tank=['towerShield','thornMail','stoneHeart'];GRAND.tank=['mailOfSpikes','mountainHeart','castleShield','titanHammer','vampireBlade','mailOfSpikes'];
 const PLAN:any=Object.fromEntries(Object.entries(GRAND).map(([k,l]:any)=>[k,l.flatMap((id:string)=>[...(ITEMS as any)[id].parts,id])]));

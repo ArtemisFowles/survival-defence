@@ -792,7 +792,7 @@ canvas[aria-hidden]:not(#overlay, #frame) {
   max-height: calc(100% - 234px);
   left: 10px;
   z-index: 1;
-  width: min(680px, calc(100% - 20px));
+  width: min(694px, calc(100% - 20px));
   overflow-y: auto;
   padding: 10px 14px 11px;
   border-radius: 10px;
@@ -881,20 +881,20 @@ canvas[aria-hidden]:not(#overlay, #frame) {
 }
 [data-wares='combined'] .good {
   grid-template-columns: 42px 1fr;
-  gap: 3px 6px;
+  gap: 3px 2px;
   align-items: center;
-  width: 122px;
-  padding: 2px 4px 2px 2px;
+  width: 106px;
+  padding: 2px;
 }
 [data-wares='combined'] .icon {
   grid-row: 1 / 3;
 }
 .good .parts {
   display: flex;
-  gap: 2px;
+  gap: 0;
 }
 .good .parts span {
-  width: 21px;
+  width: 19px;
   border: 1px solid transparent;
   opacity: 0.75;
 }

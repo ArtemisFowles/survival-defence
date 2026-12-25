@@ -64,7 +64,7 @@ export function heroFights(world: World, hero: Hero, target: Monster, events: Ga
     const shot = { heroId: hero.id, x, y, speed: stats.arrowSpeed, ...(changed && { form: changed }) };
     world.arrows.push({ ...shot, id: world.nextId++, targetId: target.id, damage });
     for (const other of othersInReach(world, hero, stats, target).slice(0, stats.moreTargets)) {
-      const share = Math.round(damage * EXTRA_ARROW);
+      const share = Math.round(damage * (EXTRA_ARROW + stats.extraArrow));
       world.arrows.push({ ...shot, id: world.nextId++, targetId: other.id, damage: share, extra: true });
     }
   } else {

@@ -7,12 +7,12 @@ import { guardStats, monsterStats } from './stats';
 import { clearLine } from './terrain';
 import { toTicks, waveStrength, type GameEvent, type Guard, type Hero, type World } from './world';
 
-export function callSummon(world: World, hero: Hero, kind: SummonId, place: Point): Guard {
+export function callSummon(world: World, hero: Hero, kind: SummonId, place: Point, older = 0): Guard {
   const guard: Guard = {
     id: world.nextId++,
     kind,
     heroId: hero.id,
-    heroLevel: hero.level,
+    heroLevel: hero.level + older,
     strength: waveStrength(world),
     ...place,
     post: { ...place },
