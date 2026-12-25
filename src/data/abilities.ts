@@ -353,7 +353,7 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 400,
     chain: { targets: [4, 5, 6, 7, 7, 8, 8, 9], hop: 170 },
-    damage: [34, 40, 46, 90, 118, 150, 168, 186],
+    damage: [34, 40, 46, 90, 122, 178, 216, 262],
   },
   field: {
     name: 'Static field',
@@ -399,7 +399,7 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 340,
     line: { width: 120 },
-    damage: [3, 4, 5, 8, 11, 14, 17, 21],
+    damage: [3, 4, 5, 8, 11, 14, 18, 24],
     slow: { toSpeed: 0.5, seconds: [1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2] },
     pulses: { count: 11, everySeconds: 1 },
   },
@@ -677,7 +677,7 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 440,
     line: { width: 90 },
-    damage: [33, 40, 46, 88, 118, 155, 172, 188],
+    damage: [33, 40, 46, 88, 122, 182, 220, 266],
   },
   deepfreeze: {
     name: 'Deep freeze',
@@ -718,7 +718,7 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 420,
     radius: 100,
-    damage: [34, 39, 46, 88, 118, 150, 170, 190],
+    damage: [34, 39, 46, 88, 122, 182, 220, 268],
   },
   gravity: {
     name: 'Grave pull',

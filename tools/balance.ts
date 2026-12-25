@@ -17,13 +17,15 @@ const BASIC:any={str:['giantHammer','stoneHeart','thirstingBlade'],agi:['hawkClo
 const GRAND:any={str:['titanHammer','mountainHeart','vampireBlade','worldSplitter','titanHammer','crownOfThree'],agi:['eagleMantle','vampireBlade','worldSplitter','doomKnife','mountainHeart','eagleMantle'],int:process.env.NOORB?['archmageRobe','timelessCrown','archmageRobe','timelessCrown','archmageRobe','mountainHeart']:['archmageRobe','timelessCrown','sunheartOrb','timelessCrown','sunheartOrb','mountainHeart']};
 const TANK=['wyrmsworn'];
 BASIC.tank=['towerShield','thornMail','stoneHeart'];GRAND.tank=['mailOfSpikes','mountainHeart','castleShield','titanHammer','vampireBlade','mailOfSpikes'];
-const PLAN:any=Object.fromEntries(Object.entries(GRAND).map(([k,l]:any)=>[k,l.flatMap((id:string)=>[...(ITEMS as any)[id].parts,id])]));
+/* BUILD="three basic ids" and GRANDBUILD="grand ids" try another set of items, for every hero. */
+for(const k of Object.keys(BASIC)){if(process.env.BUILD)BASIC[k]=process.env.BUILD.split(' ');if(process.env.GRANDBUILD)GRAND[k]=process.env.GRANDBUILD.split(' ');}
+const PLAN:any=Object.fromEntries(Object.entries(GRAND).map(([k,l]:any)=>[k,l.flatMap((id:string)=>[...(ITEMS as any)[id].parts.filter((p:string)=>(ITEMS as any)[p].stock==='grand'),id])]));
 function shopFor(w:any,h:any,type:string){
   const k=TANK.includes(type)?'tank':({strength:'str',agility:'agi',intellect:'int'} as any)[(HEROES as any)[type].primary];
   const {x,y}=h; const at=(i:number)=>Object.assign(h,{x:w.level.shops[i].x,y:w.level.shops[i].y});
   h.basic??=0;h.grand??=0;h.middle??=0;
   /* The middle shop's version of each basic item in turn. NOMIDDLE=1 leaves it out. */
-  const better=process.env.NOMIDDLE||mode==='tomes'?[]:BASIC[k].map((id:string)=>Object.keys(ITEMS).find((i)=>(ITEMS as any)[i].stock==='middle'&&(ITEMS as any)[i].parts[0]===id));
+  const better=process.env.NOMIDDLE||mode==='tomes'?[]:BASIC[k].map((id:string)=>Object.keys(ITEMS).find((i)=>(ITEMS as any)[i].stock==='middle'&&(ITEMS as any)[i].parts?.[0]===id));
   if(mode==='tomes'){}
   else if(h.basic<3){at(0);const id=BASIC[k][h.basic]; if(!whyNotBuy(w,h,id)){buy(w,h,id);h.basic++;}}
   else if(h.middle<better.length){at(2);const id=better[h.middle];if(!whyNotBuy(w,h,id)){buy(w,h,id);h.middle++;}}

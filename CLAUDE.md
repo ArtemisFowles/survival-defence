@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.28.1**, on `main`: weaker Q abilities, measured against the health of each wave. Waiting for the owner to try it.
+- Version **0.29.0**, on `main`: items a quarter weaker, less from each point of agility and intellect, cleave and critical hits on separate items, grand items made from middle ones, cheaper healing potions, and golems that reach. Waiting for the owner to try it.
+  0.28.1 was: weaker Q abilities, measured against the health of each wave.
   0.28.0 was: eight ranks for Q, E and F and four for the ultimate, casters' damage growing the most, and an orb for spell damage in each shop.
   0.27.0 was: on phones, two fingers move the camera, holding an ability shows what it does, and the buttons on the left are smaller.
   0.26.0 was: pulled monsters no longer stack, a jet of frost for Frostweaver's ultimate, a slower Storm ride, and a camera that can leave the hero.
@@ -33,7 +34,7 @@ and what went wrong before. Update it when any of that changes.
 5. **Co-op numbers**: how many monsters and lives, equal shares of gold for all, and how much waves overlap (`TOGETHER`). All chosen by us, tested only by a simulated team.
 6. **Does connecting work between real homes?** The public introducer could not be reached from where this was built. It was tested with a local one.
 7. **Bosses**: is 25 lives for a boss that gets through, and the whole game for the last, right? And do they fall about halfway for a real player?
-8. **Should middle shop items go into grand ones?** Asked with 0.24.0, not answered.
+8. **Great mana potion**: still 420 gold, as only healing potions were asked for. Asked with 0.29.0.
 9. **Should Soulbinder's "Soul feast" be renamed?** An ability of the original game has the same name. Asked with 0.25.1, not answered.
 10. The game's name and setting. "Survival defence" is a working title.
 
@@ -109,13 +110,25 @@ the rules, the network and the desktop game are the same, as touch only sends th
 
 **Shops** (0.23.0). The four stalls between the corridor and the goal are looks only: one trading place with a range of 420, reaching both sides. Each opens the shop with its own goods' heading lit.
 0.24.0: the owner had six full slots and could not reach the grand shop's prices, so the **middle shop** makes a plain combined item about three times as strong for 1000 gold,
-in the same slot. Only eleven items have it. It mirrors the grand shop, on the right of the corridor. Its items do not go into grand ones: those still need a free slot, or something sold.
+in the same slot. All seventeen have it since 0.29.0. It mirrors the grand shop, on the right of the corridor.
 On seed 1 with items it took Longshot from wave 21 to 23, Soulbinder from 22 to 30 and Frostweaver from 27 to past 30. Stormcaller went from 27 to 26, and the rest did not move.
 The **shop panel** must fit on one screen without scrolling, as it is used in the middle of a fight: pictures and prices only, with a card for the item pointed at. Checked at
 1366×768, 1000×700 and an 839×345 phone. A 740×340 phone scrolls by a row. On touch the first tap shows the card, which has the button to buy.
 Green means there is gold enough, near the shop or not. Rank shows as edge, light and gems (`itemIcon`).
 
-**Tomes** take no slot, so cost about 64 gold a point against 21 to 26 for items. Buying nothing else is worse than items (lost at waves 13 to 17).
+**Items** (0.29.0, as asked). All bonuses came down by a quarter, on-hit effects and tomes included, as the owner's Nightblade could not be killed at level 21. Only the Thirsting blade was left as it was, by request.
+- A combined grand item is now made from the **middle shop's version, one plain grand item and a fee**, for the same whole price as before. Five more middle items were added so that all have one. Like in the middle shop,
+  a hero without the parts pays for them too. The plain part was chosen so that nothing it gave is lost, which a test checks (cooldowns aside), and seven grand items gained a little for that. Upgrading no longer wastes the middle item, so grand items come sooner.
+- **Cleave and critical hits are never on one item.** Cleave goes with strength (Reaping axe, Harvest axe, Great scythe) and is for close fighters only, critical hits with agility (Tiger, Sabre and Dire fang), near or far. Neither is an on-hit effect.
+- **Healing potions**: 40 gold for 150, 100 for 500 in the middle shop, 200 for 1500 in the grand one (was 480).
+
+**What a point gives** (0.29.0). The owner likes very quick attacks but not five a second at level 22, and chose to change what a point is worth and *not* what a level gives, and not both at once. Agility 1% to 0.6% attack speed,
+intellect 1.5% to 1.3% spell strength and 0.035 to 0.03 mana a second for casters. At 1.2% a caster's spells gained less than a Berserker's, which a test forbids. Casters' top ranks of Q were raised to match.
+There was no limit to attack speed. Beyond 3 a second more now counts for less, and 6 is never reached (`ATTACKS_A_SECOND`), our addition. At level 22 with two Kestrel cloaks Nightblade went from 4.8 to 3.4. If still too strong, look at Evasion (64% at level 16) next.
+
+**Golems** (0.29.0). The owner saw them surround a hero and stop hitting. Eight big bodies wedge against each other 20 to 25 away, and reached 14, so only 1 to 4 of 8 hit. Golems now reach 28, trolls and tuskers 20, and 5 to 7 hit.
+
+**Tomes** take no slot, so cost about 80 gold a point against 30 to 34 for items. Buying nothing else is worse than items (lost at waves 13 to 17).
 
 **Mana** (0.23.0). The owner wants it to matter, for casters above all: potions first, then items that return it. Intellect gave 0.05 a second a point (0.15 for casters) and now gives
 0.015 (0.035). Costs are unchanged. Moon dew and Moon well are new, and Deep robe and Sage band give 2 rather than 1. Without items, the simulated casters are below a quarter
@@ -149,6 +162,8 @@ Tuskers, beetles, trolls, golems and bosses take more; hounds may die at once. F
 their attacks, three or four. Heartseeker (one target) and Iron chains (weak, for pulling) were left alone. This overrides "the first four ranks kept their numbers" and "2.7 times" above for Q.
 Tangling roots strikes 11 times, once a second, instead of 21, for well under half the damage. With all their gold in items casters take 75 to 100% at waves 41 to 46, with one Sunheart orb about 50%, with none 21 to 27%.
 That gap comes from the items, not from Q. On seed 1 without items heroes lose at waves 13 to 17 (13 to 21 before), Duskhunter at 7. With items Wildkeeper went from 33 to 20, Tidebreaker 31 to 21 and Windlancer 27 to 17; the rest are within four waves, Bulwark, Nightblade and Stormcaller later than before.
+
+With 0.29.0 on seed 1 heroes with items lose at waves 13 to 23, close to the 13 to 17 without. Nightblade reached 30 there but fell at 21 to 23 on three other seeds, and Wildkeeper at 17 on those.
 
 **Spell items** (0.28.0). The owner wants a choice between spell damage with mana, and cooldown with mana, and never both in one item. The second was there already (Sage band, Seer band, Timeless crown), so the
 Kindled, Blazing and Sunheart orbs are its partner, at the same price and with the same mana. The bands' mana went up to match, 2 to 3, 5 to 8 and 10 to 16. Robes are the sturdy choice. Three orbs and three crowns
@@ -238,11 +253,12 @@ Steps 0 to 4 on a computer are the moonlit look, 5 and 6 the cartoon as a last r
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 253 tests at 0.28.1
+    npm test                          # 261 tests at 0.29.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"
     tools/balance.sh tomes 1 28       # buying nothing but tomes. `low` is time below a quarter of full mana, `drunk` mana potions. NOMIDDLE=1 leaves out the middle shop
+    BUILD="hawkCloak thirstingBlade splitter" GRANDBUILD="eagleMantle vampireBlade" tools/balance.sh items 1 40  # with other items
     HEROES="0,6 0,2,6,10" tools/balance.sh plain 1 28  # teams of two and of four. Fours need SECONDS_EACH=165
     PLAYERS=4 tools/crowd.sh 1 1 12   # the same as below with overlapping waves
     tools/crowd.sh 2 1 25             # waves with nobody fighting: must end with "left 0"

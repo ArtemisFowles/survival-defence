@@ -51,7 +51,7 @@ export function describeOnHit({ leech, slow, lightning, vulnerable }: OnHit = {}
 const SHOPS: Record<Stock, { tab: string; where: string }> = {
   basic: { tab: 'Shop', where: 'The row of stalls above the goal' },
   middle: { tab: 'Middle shop', where: 'Right of the long corridor. Makes your combined items about three times as strong' },
-  grand: { tab: 'Grand shop', where: 'Left of the long corridor. Ten times as strong, at twelve times the price' },
+  grand: { tab: 'Grand shop', where: 'Left of the long corridor. Combined items are made from those of the middle shop' },
 };
 const ALL = Object.keys(ITEMS) as ItemId[];
 

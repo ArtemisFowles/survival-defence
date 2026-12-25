@@ -1985,10 +1985,10 @@ main:has(#end:not([hidden])) ~ footer {
 }
 .touch [data-wares='combined'] .goods {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
 }
 .touch [data-wares='combined'] .good {
-  grid-template-columns: 38px 1fr;
+  grid-template-columns: 38px minmax(0, 1fr);
   gap: 2px 3px;
   width: auto;
 }
@@ -2000,6 +2000,8 @@ main:has(#end:not([hidden])) ~ footer {
 }
 .touch .good .parts span {
   width: 18px;
+  min-width: 0;
+  flex: 0 1 auto;
 }
 /* The price lies over the foot of the picture. */
 .touch .good:not([data-wares='combined'] *) .price {

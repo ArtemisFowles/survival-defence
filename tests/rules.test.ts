@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ABILITIES, type Ability } from '../src/data/abilities';
 import { HELPER } from '../src/data/helper';
 import { SUMMONS } from '../src/data/summons';
-import { ITEMS, type ItemId } from '../src/data/items';
+import { ITEMS, type Item, type ItemId } from '../src/data/items';
 import { LEVEL, type Level } from '../src/data/level';
 import { experienceForNextLevel } from '../src/data/levelling';
 import { guardStats, heroStats, monsterStats } from '../src/rules/stats';
@@ -11,7 +11,7 @@ import { extraHealth, WAVE_TIMING, WAVES, type Wave } from '../src/data/waves';
 import { abilityIn, burnAround, whyNotCast } from '../src/rules/abilities';
 import { gainExperience, hurtMonster, provoke } from '../src/rules/combat';
 import { distance } from '../src/rules/geometry';
-import { fits, lanePoint } from '../src/rules/terrain';
+import { nearestFit, fits, lanePoint } from '../src/rules/terrain';
 import { activeOnHit, fullPrice, partsOf, priceFor, shopNear, stockOf, whyNotBuy } from '../src/rules/items';
 import { step } from '../src/rules/step';
 import {
@@ -1138,11 +1138,24 @@ describe('the shop', () => {
   it('gives close fighters a cleave from an item, only the best one at a time, on top of their own', () => {
     const cleaves = (type: HeroTypeId, ...ids: ItemId[]) => heroStats({ type, level: 1, items: ids.map((id) => ({ id, count: 1 })) }).cleave;
     expect(cleaves('bulwark')).toBe(0);
-    expect(cleaves('bulwark', 'reapingAxe', 'reapingAxe')).toBe(0.25);
-    expect(cleaves('bulwark', 'reapingAxe', 'greatScythe')).toBe(0.4);
+    expect(cleaves('bulwark', 'reapingAxe', 'reapingAxe')).toBe(ITEMS.reapingAxe.stats.cleave);
+    expect(cleaves('bulwark', 'reapingAxe', 'greatScythe')).toBe(ITEMS.greatScythe.stats.cleave);
     expect(cleaves('longshot', 'reapingAxe')).toBe(0);
     const own = heroStats({ type: 'tidebreaker', level: 1, items: [{ id: 'reapingAxe', count: 1 }], abilities: [0, 0, 1, 0].map((rank) => ({ rank, cooldown: 0 })) });
-    expect(own.cleave).toBe(0.5);
+    expect(own.cleave).toBeCloseTo(0.25 + ITEMS.reapingAxe.stats.cleave);
+  });
+
+  it('never puts cleave and critical hits on one item, and neither takes the place of an on-hit effect', () => {
+    const items = Object.values(ITEMS) as Item[];
+    for (const { name, stats, onHit } of items) {
+      if (stats?.cleave) expect([name, stats.critChance, onHit]).toEqual([name, undefined, undefined]);
+      if (stats?.critChance) expect([name, onHit]).toEqual([name, undefined]);
+    }
+    // Critical hits are for archers too, and a drinking blade goes on working beside both.
+    expect(heroStats({ type: 'longshot', level: 1, items: [{ id: 'tigerFang', count: 1 }] }).critChance).toBeCloseTo(ITEMS.tigerFang.stats.critChance);
+    const { hero } = shopper(0);
+    hero.items = [{ id: 'tigerFang', count: 1 }, { id: 'reapingAxe', count: 1 }, { id: 'thirstingBlade', count: 1 }, null, null, null];
+    expect(activeOnHit(hero)).toBe('thirstingBlade');
   });
 
   it('sells tomes that add to a hero for good, even with every slot full, and cannot be sold back', () => {
@@ -1150,12 +1163,12 @@ describe('the shop', () => {
     hero.items = hero.items.map(() => ({ id: 'ironBlade', count: 1 }));
     const before = heroStats(hero);
     step(world, [buy('tomeOfStrength'), buy('greatTomeOfStrength')]);
-    expect(heroStats(hero).attributes.strength).toBe(before.attributes.strength + 30);
-    expect(hero.health).toBe(before.health + 300);
+    expect(heroStats(hero).attributes.strength).toBe(before.attributes.strength + 24);
+    expect(hero.health).toBe(before.health + 240);
     expect(hero.gold).toBeLessThan(1);
     expect(held(hero)).toEqual(Array(6).fill('ironBlade'));
     step(world, [buy('tomeOfStrength')]);
-    expect(hero.tomes.strength).toBe(30);
+    expect(hero.tomes.strength).toBe(24);
   });
 
   it('asks far more for a point from a tome than from an item', () => {
@@ -1167,7 +1180,7 @@ describe('the shop', () => {
     ] as const) {
       const stat = tome.toLowerCase() as 'strength';
       const points = (id: ItemId) => (ITEMS[id] as { stats: Record<string, number> }).stats[stat]!;
-      for (const [id, n] of [[`tomeOf${tome}`, 5], [`greatTomeOf${tome}`, 25]] as [ItemId, number][]) {
+      for (const [id, n] of [[`tomeOf${tome}`, 4], [`greatTomeOf${tome}`, 20]] as [ItemId, number][]) {
         expect(each(id, n)).toBeGreaterThan(2 * Math.max(each(item, points(item)), each(best, points(best))));
       }
     }
@@ -1206,8 +1219,8 @@ describe('the shop', () => {
     const { world, hero } = shopper(140);
     hero.health = 50;
     step(world, [buy('thickHide')]);
-    expect(hero.health).toBe(140);
-    hero.health = H.health + 90;
+    expect(hero.health).toBe(50 + ITEMS.thickHide.stats.health);
+    hero.health = H.health + ITEMS.thickHide.stats.health;
     step(world, [sell(0)]);
     expect(hero).toMatchObject({ health: H.health, gold: 70 });
     expect(hero.items[0]).toBeNull();
@@ -1233,7 +1246,7 @@ describe('the shop', () => {
     expect(hero.health).toBe(100);
     step(world, [buy('warmMoss')]);
     run(world, 2);
-    expect(hero.health).toBeCloseTo(100 + 2 * 1.5, 0);
+    expect(hero.health).toBeCloseTo(100 + 2 * ITEMS.warmMoss.stats.healthPerSecond, 0);
     step(world, [buy('thirstingBlade')]);
     const { health } = hero;
     addMonster(world, 690, 590, 6).stunnedFor = Infinity;
@@ -1372,10 +1385,10 @@ describe('attributes', () => {
 
   it('start heroes at the numbers they were given', () => {
     expect(H).toMatchObject({ health: 300, damage: 34, mana: 120 });
-    expect(H.secondsPerAttack).toBeCloseTo(1);
+    expect(H.secondsPerAttack).toBeCloseTo(1.1 / 1.06);
     expect(ARCHER).toMatchObject({ health: 170, damage: 23, mana: 150 });
     expect(ARCHER.manaPerSecond).toBeCloseTo(0.71);
-    expect(ARCHER.secondsPerAttack).toBeCloseTo(0.9, 2);
+    expect(ARCHER.secondsPerAttack).toBeCloseTo(0.957, 2);
   });
 
   it('grow with each level, by different amounts for each hero', () => {
@@ -1385,18 +1398,18 @@ describe('attributes', () => {
 
   it('strength adds health, agility attack speed, intellect mana and its return', () => {
     const strong = at('longshot', 1, 'oxBelt');
-    expect(strong).toMatchObject({ health: ARCHER.health + 70, damage: ARCHER.damage, mana: ARCHER.mana });
+    expect(strong).toMatchObject({ health: ARCHER.health + 50, damage: ARCHER.damage, mana: ARCHER.mana });
     const quick = at('bulwark', 1, 'hunterBand');
-    expect(quick.secondsPerAttack).toBeCloseTo(1.1 / 1.17);
+    expect(quick.secondsPerAttack).toBeCloseTo(1.1 / 1.09);
     expect(quick).toMatchObject({ health: H.health, damage: H.damage });
     const wise = at('bulwark', 1, 'glassCharm');
-    expect(wise).toMatchObject({ mana: H.mana + 64, damage: H.damage });
-    expect(wise.manaPerSecond).toBeCloseTo(H.manaPerSecond + 0.12);
+    expect(wise).toMatchObject({ mana: H.mana + 48, damage: H.damage });
+    expect(wise.manaPerSecond).toBeCloseTo(H.manaPerSecond + 0.09);
   });
 
   it('only the primary attribute adds damage', () => {
-    expect(at('bulwark', 1, 'oxBelt').damage).toBe(H.damage + 7);
-    expect(at('longshot', 1, 'hunterBand').damage).toBe(ARCHER.damage + 7);
+    expect(at('bulwark', 1, 'oxBelt').damage).toBe(H.damage + 5);
+    expect(at('longshot', 1, 'hunterBand').damage).toBe(ARCHER.damage + 5);
   });
 
   it('intellect is for casting: little for attacks, more for abilities and mana', () => {
@@ -1408,7 +1421,7 @@ describe('attributes', () => {
         for (const other of others) {
           expect(attacks).toBeLessThan((other.damage / other.secondsPerAttack) * 0.6);
           expect(wise.abilityPower).toBeGreaterThan(other.abilityPower);
-          expect(wise.manaPerSecond).toBeGreaterThan(other.manaPerSecond * 1.3);
+          expect(wise.manaPerSecond).toBeGreaterThan(other.manaPerSecond * 1.2);
         }
       }
     }
@@ -2302,8 +2315,41 @@ describe('the grand shop', () => {
     expect(whyNotBuy(world, hero, 'giantHammer')).toBeNull();
   });
 
-  it('makes combined items only from parts it sells itself, but for the middle shop, which makes the plain ones better', () => {
-    for (const id of ids) for (const part of partsOf(id)) expect(stockOf(part)).toBe(stockOf(id) === 'grand' ? 'grand' : 'basic');
+  it('makes combined items from plain ones in the first shop, better in the middle one, and from those and one of its own in the grand one', () => {
+    const from = { basic: ['basic'], middle: ['basic'], grand: ['middle', 'grand'] };
+    for (const id of ids) {
+      const stocks = partsOf(id).map(stockOf);
+      if (stocks.length > 0) expect([id, stockOf(id) === 'basic' ? [...new Set(stocks)] : stocks]).toEqual([id, from[stockOf(id)]]);
+    }
+    // Every combined item can go all the way.
+    const combined = (stock: string) => ids.filter((id) => stockOf(id) === stock && partsOf(id).length > 0).length;
+    expect(combined('middle')).toBe(combined('basic'));
+    expect(combined('grand')).toBe(combined('basic'));
+  });
+
+  it('making a grand item loses nothing its parts gave, but for cooldowns', () => {
+    for (const id of ids.filter((one) => stockOf(one) === 'grand' && partsOf(one).length > 0)) {
+      const stats = (i: ItemId) => (ITEMS[i] as { stats: Record<string, number> }).stats;
+      const before: Record<string, number> = {};
+      for (const part of partsOf(id)) for (const [stat, n] of Object.entries(stats(part))) before[stat] = (before[stat] ?? 0) + n;
+      for (const [stat, n] of Object.entries(before)) if (stat !== 'cooldownReduction') expect([id, stat, (stats(id)[stat] ?? 0) >= n - 1e-9]).toEqual([id, stat, true]);
+    }
+  });
+
+  it('dearer healing potions heal more for the gold', () => {
+    const [small, strong, great] = (['healingPotion', 'strongHealingPotion', 'greatHealingPotion'] as const).map((id) => ITEMS[id].potion.health / ITEMS[id].gold);
+    expect(strong!).toBeGreaterThan(small!);
+    expect(great!).toBeGreaterThan(strong!);
+  });
+
+  it('a middle item goes into a grand one in the same slot, for the rest of the price', () => {
+    const world = createWorld(1);
+    const hero = placeHero(world, grand.x, grand.y);
+    hero.items = [{ id: 'colossusBelt', count: 1 }, { id: 'warHammer', count: 1 }, ...Array.from({ length: 4 }, () => ({ id: 'ironBlade' as const, count: 1 }))];
+    hero.gold = ITEMS.titanHammer.gold;
+    step(world, [{ type: 'buy', heroId: 1, item: 'titanHammer' }]);
+    expect(hero.gold).toBe(0);
+    expect(hero.items.map((i) => i?.id ?? null)).toEqual(['titanHammer', null, ...Array(4).fill('ironBlade')]);
   });
 
   it('the middle shop can be walked to, and makes an item better without a further slot', () => {
@@ -2322,8 +2368,8 @@ describe('the grand shop', () => {
   });
 
   it('the middle shop lies between the others in price and strength', () => {
-    const grander = { warHammer: 'titanHammer', kestrelCloak: 'eagleMantle', runedRobe: 'archmageRobe', twinCleaver: 'worldSplitter', bloodletter: 'vampireBlade', blazingOrb: 'sunheartOrb', ironHeart: 'mountainHeart', wardenShield: 'castleShield', barbedMail: 'mailOfSpikes', seerBand: 'timelessCrown', harvestAxe: 'greatScythe' } as const;
-    expect(ids.filter((id) => stockOf(id) === 'middle').sort()).toEqual(Object.keys(grander).sort());
+    const grander = { warHammer: 'titanHammer', kestrelCloak: 'eagleMantle', runedRobe: 'archmageRobe', twinCleaver: 'worldSplitter', bloodletter: 'vampireBlade', blazingOrb: 'sunheartOrb', ironHeart: 'mountainHeart', wardenShield: 'castleShield', barbedMail: 'mailOfSpikes', seerBand: 'timelessCrown', harvestAxe: 'greatScythe', sabreFang: 'direFang', squallStriders: 'cycloneStriders', triuneRing: 'crownOfThree', rimeEdge: 'winterEdge', tempestRod: 'thunderRod', baneKnife: 'doomKnife' } as const;
+    expect(ids.filter((id) => stockOf(id) === 'middle' && partsOf(id).length > 0).sort()).toEqual(Object.keys(grander).sort());
     for (const [id, better] of Object.entries(grander) as [ItemId, ItemId][]) {
       const [plain, fine, best] = [partsOf(id)[0]!, id, better].map((i) => ({ price: fullPrice(i), stats: (ITEMS[i] as { stats: Record<string, number> }).stats }));
       expect(fine!.price).toBeGreaterThan(plain!.price);
@@ -2344,15 +2390,15 @@ describe('the grand shop', () => {
     const best = [0, 1, 2, 3, 4, 5, 6].sort((a, b) => casting(b) - casting(a))[0]!;
     expect(best).toBeGreaterThanOrEqual(2);
     expect(best).toBeLessThanOrEqual(4);
-    expect(casting(best)).toBeGreaterThan(1.3 * Math.max(casting(0) * 0.9, casting(6)));
+    expect(casting(best)).toBeGreaterThan(1.15 * Math.max(casting(0), casting(6)));
   });
 
   it('charges twelve times as much for the grander kind of an item', () => {
     const pairs: [ItemId, ItemId][] = [
       ['ironBlade', 'warforgedBlade'], ['thickHide', 'titanHide'], ['lightBoots', 'skywardBoots'], ['hourglass', 'greatHourglass'],
-      ['healingPotion', 'greatHealingPotion'], ['splitter', 'worldSplitter'], ['thirstingBlade', 'vampireBlade'], ['deepRobe', 'archmageRobe'],
+      ['manaPotion', 'greatManaPotion'], ['splitter', 'worldSplitter'], ['thirstingBlade', 'vampireBlade'], ['deepRobe', 'archmageRobe'],
       ['threefoldRing', 'crownOfThree'], ['frostEdge', 'winterEdge'], ['stormRod', 'thunderRod'], ['hexKnife', 'doomKnife'], ['sageBand', 'timelessCrown'], ['kindledOrb', 'sunheartOrb'],
-      ['ringMail', 'dragonMail'], ['moonDew', 'moonWell'], ['towerShield', 'castleShield'], ['thornMail', 'mailOfSpikes'],
+      ['ringMail', 'dragonMail'], ['moonDew', 'moonWell'], ['towerShield', 'castleShield'], ['thornMail', 'mailOfSpikes'], ['reapingAxe', 'greatScythe'], ['tigerFang', 'direFang'],
     ];
     for (const [plain, grander] of pairs) expect([grander, fullPrice(grander)]).toEqual([grander, 12 * fullPrice(plain)]);
   });
@@ -2402,6 +2448,26 @@ describe('crowds', () => {
   });
 });
 
+describe('a hero surrounded', () => {
+  it.each(['golem', 'tough', 'tusker'] as const)('is struck by most of a ring of eight, however big they are: %s', (type) => {
+    const world = createWorld(1, LEVEL);
+    world.nextWaveIn = Infinity;
+    const [from, to] = [LEVEL.routes[0]![2]!, LEVEL.routes[0]![3]!];
+    const hero = placeHero(world, (from.x + to.x) / 2, (from.y + to.y) / 2 + 40);
+    for (let i = 0; i < 8; i++) {
+      const angle = (i * Math.PI) / 4;
+      const at = nearestFit(LEVEL, { x: hero.x + 100 * Math.cos(angle), y: hero.y + 100 * Math.sin(angle) }, MONSTERS[type].radius);
+      Object.assign(addMonster(world, at.x, at.y), { type, health: 1e9 });
+    }
+    const struck = new Set<number>();
+    for (let i = 0; i < 30 * 30; i++) {
+      Object.assign(hero, { health: 1e6, cooldown: 1e6 });
+      for (const e of step(world)) if (e.type === 'attack' && e.targetId === hero.id) struck.add(e.attackerId);
+    }
+    expect(struck.size).toBeGreaterThanOrEqual(5);
+  });
+});
+
 describe('armour and thorns', () => {
   it('armour softens attacks, and thorns strike back at whoever lands one', () => {
     for (const type of ['standard', 'spitter'] as const) {
@@ -2409,13 +2475,13 @@ describe('armour and thorns', () => {
       const hero = placeHero(world, 600, 350);
       hero.items[0] = { id: 'mailOfSpikes', count: 1 };
       const { armour, thorns, abilityPower, health } = heroStats(hero);
-      expect(armour).toBe(140); // 20 of it his own, as he fights close up.
+      expect(armour).toBe(20 + ITEMS.mailOfSpikes.stats.armour); // 20 of it his own, as he fights close up.
       expect(ARCHER.armour).toBe(0);
       Object.assign(hero, { health, cooldown: 1e6 });
       const monster = Object.assign(addMonster(world, 640, 350), { type, strength: 10, health: 9999 });
       const hurt: number[] = [];
       while (hurt.length === 0) for (const e of step(world)) if (e.type === 'hurt' && e.targetId === hero.id) hurt.push(e.damage);
-      expect(hurt).toEqual([Math.round((MONSTERS[type].damage * 10 * 100) / 240)]);
+      expect(hurt).toEqual([Math.round((MONSTERS[type].damage * 10 * 100) / (100 + armour))]);
       expect(monster.health).toBe(9999 - Math.round(thorns * (1 + abilityPower)));
     }
   });
@@ -2456,7 +2522,7 @@ describe('on-hit effects and cooldowns', () => {
     hero.health = 50;
     expect(activeOnHit(hero)).toBe('frostEdge');
     step(world, attack(target.id));
-    expect(target).toMatchObject({ slowedTo: 0.75 });
+    expect(target).toMatchObject({ slowedTo: ITEMS.frostEdge.onHit.slow.toSpeed });
     expect(hero.health).toBeLessThan(51);
     target.slowedFor = 0;
     hero.cooldown = 0;
@@ -2495,7 +2561,7 @@ describe('on-hit effects and cooldowns', () => {
     const before = target.health;
     hero.cooldown = 0;
     step(world, attack(target.id));
-    expect(before - target.health).toBe(Math.round(damage * 1.15));
+    expect(before - target.health).toBe(Math.round(damage * (1 + ITEMS.hexKnife.onHit.vulnerable.more)));
     hero.cooldown = 1e6;
     Object.assign(hero, { mana: 999 });
     hero.abilities[1]!.rank = 1;
@@ -2503,7 +2569,7 @@ describe('on-hit effects and cooldowns', () => {
     const healthy = target.health;
     step(world, [{ type: 'cast', heroId: 1, slot: 1, x: 600, y: 350 }]);
     const spell = Math.round(ABILITIES.stomp.damage[0]! * (1 + heroStats(hero).abilityPower));
-    expect(healthy - target.health).toBe(Math.round(spell * 1.15));
+    expect(healthy - target.health).toBe(Math.round(spell * (1 + ITEMS.hexKnife.onHit.vulnerable.more)));
     run(world, 3);
     expect(target.vulnerableFor).toBe(0);
   });
@@ -2515,32 +2581,43 @@ describe('on-hit effects and cooldowns', () => {
     hero.items[0] = { id: 'frostEdge', count: 1 };
     const target = Object.assign(addMonster(world, 750, 350), { health: 1e6, stunnedFor: 1e6 });
     run(world, 1.5, attack(target.id));
-    expect(target.slowedTo).toBe(0.75);
+    expect(target.slowedTo).toBe(ITEMS.frostEdge.onHit.slow.toSpeed);
   });
 
   it('cooldown reduction adds up to a limit', () => {
     const { world, hero } = striking('sageBand', 'hourglass');
-    // Together less than the 23% they would add up to.
-    expect(heroStats(hero).cooldownReduction).toBeCloseTo(0.206);
+    // Together less than the 17% they would add up to.
+    expect(heroStats(hero).cooldownReduction).toBeCloseTo(0.157);
     Object.assign(hero, { mana: 999 });
     hero.abilities[1]!.rank = 1;
     step(world, [{ type: 'cast', heroId: 1, slot: 1, x: 600, y: 350 }]);
     // One tick has already gone by.
     expect(hero.abilities[1]!.cooldown).toBe(toTicks(ABILITIES.stomp.cooldownSeconds * (1 - heroStats(hero).cooldownReduction)) - 1);
     for (let i = 0; i < 6; i++) hero.items[i] = { id: 'timelessCrown', count: 1 };
-    expect(heroStats(hero).cooldownReduction).toBeGreaterThan(0.49);
+    expect(heroStats(hero).cooldownReduction).toBeGreaterThan(0.48);
     expect(heroStats(hero).cooldownReduction).toBeLessThanOrEqual(0.5);
+  });
+
+  it('attacks never come faster than six a second, however much a hero carries', () => {
+    const rate = (level: number, ...ids: ItemId[]) => 1 / heroStats({ type: 'nightblade', level, items: ids.map((id) => ({ id, count: 1 })) }).secondsPerAttack;
+    expect(rate(1, 'quickGloves') / rate(1)).toBeGreaterThan(1.05);
+    const some = rate(22, 'kestrelCloak');
+    const more = rate(22, 'kestrelCloak', 'twinCleaver');
+    const most = rate(50, 'cycloneStriders', 'cycloneStriders', 'cycloneStriders', 'eagleMantle', 'eagleMantle', 'eagleMantle');
+    expect(more).toBeGreaterThan(some);
+    expect(most).toBeGreaterThan(more);
+    expect(most).toBeLessThan(6);
   });
 
   it('one source of cooldown reduction counts in full', () => {
     const { hero } = striking('timelessCrown');
-    expect(heroStats(hero).cooldownReduction).toBeCloseTo(0.3);
+    expect(heroStats(hero).cooldownReduction).toBeCloseTo(ITEMS.timelessCrown.stats.cooldownReduction);
   });
 
   it('a critical hit does double damage, and only a hero with the chance gets one', () => {
     const { world, hero, target } = striking('keenLens');
-    expect(heroStats(hero).critChance).toBeCloseTo(0.1);
-    for (let i = 0; i < 6; i++) hero.items[i] = { id: 'allSeeingLens', count: 1 }; // 150%, so always.
+    expect(heroStats(hero).critChance).toBeCloseTo(ITEMS.keenLens.stats.critChance);
+    for (let i = 0; i < 6; i++) hero.items[i] = { id: 'allSeeingLens', count: 1 }; // More than 100%, so always.
     expect(heroStats(hero).critChance).toBe(1);
     hero.cooldown = 0;
     const before = target.health;

@@ -1,7 +1,7 @@
 import { PER_POINT, PER_PRIMARY_POINT, type AttributeId } from '../data/attributes';
 import { ABILITIES, BURN, FLOW, MOST_FRENZY, type Ability, type AbilityStats, type Form } from '../data/abilities';
 import { SUMMONS, type Summon } from '../data/summons';
-import { ITEMS, MOST_COOLDOWN_REDUCTION, type Item, type ItemStats } from '../data/items';
+import { ITEMS, MOST_COOLDOWN_REDUCTION, ATTACKS_A_SECOND, type Item, type ItemStats } from '../data/items';
 import { CLOSE_ARMOUR, HEROES, MONSTERS, type HeroType, type MonsterType } from '../data/units';
 import type { Guard, Hero, Monster } from './world';
 
@@ -31,6 +31,14 @@ export function formOf(buffs: Hero['buffs']): { form: Form; rank: number } | nul
 export function cooldownReduced(sources: number[]): number {
   const left = sources.reduce((gap, one) => gap * (1 - Math.min(1, one / MOST_COOLDOWN_REDUCTION)), 1);
   return MOST_COOLDOWN_REDUCTION * (1 - left);
+}
+
+/** Seconds from one attack to the next, once so many a second is as much as a hero can manage. */
+function paced(seconds: number): number {
+  const { inFull, most } = ATTACKS_A_SECOND;
+  const over = 1 / seconds - inFull;
+  const room = most - inFull;
+  return over <= 0 ? seconds : 1 / (inFull + (room * over) / (room + over));
 }
 
 /** However it is come by, a hero always takes at least the rest. */
@@ -107,7 +115,7 @@ export function heroStats({
       base.damage + primary.damage * attributes[base.primary] + added('damage'),
     ),
     speed: (base.speed + added('speed')) * (held?.hold?.speed ?? 1),
-    secondsPerAttack: base.secondsPerAttack / attackSpeed,
+    secondsPerAttack: paced(base.secondsPerAttack / attackSpeed),
     manaPerSecond: base.fury
       ? 0
       : base.manaPerSecond +

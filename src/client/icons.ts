@@ -147,6 +147,12 @@ const PICTURES = {
     { of: 'gold', path: 'M24 13l9 6', line: 3 },
     ...gem('ruby', 32, 14, 3),
   ] },
+  tigerFang: { behind: '#c08a24', from: [30, 18], sparks: 8, strokes: [
+    { of: 'darkleather', path: 'M3 6c8 9 18 11 27 7 6-3 11-6 15-10', line: 2 },
+    { of: 'bone', path: 'M15 12c6 3 14 3 19-1 3 12-2 25-17 35 5-12 4-22-2-34Z', deep: 6 },
+    { of: 'gold', path: 'M14 13c6 4 15 4 21-1', line: 5 },
+    ...gem('emerald', 25, 15, 3.4),
+  ] },
   kindledOrb: { behind: '#c4602c', from: [24, 20], rays: true, sparks: 14, strokes: [
     { of: 'gold', path: 'M12 44h24M18 40c-8-4-11-11-9-18M30 40c8-4 11-11 9-18', line: 3 },
     { of: 'ruby', path: 'M24 7a13 13 0 1 0 0.01 0Z', deep: 9 },
@@ -157,6 +163,7 @@ const PICTURES = {
 
 /** Things from the middle shop look like the plain ones they are made from, in cold light, rimmed with silver and marked with two gems. */
 const MIDDLE: Partial<Record<ItemId, keyof typeof PICTURES>> = {
+  strongHealingPotion: 'healingPotion',
   warHammer: 'giantHammer',
   kestrelCloak: 'hawkCloak',
   runedRobe: 'deepRobe',
@@ -168,6 +175,12 @@ const MIDDLE: Partial<Record<ItemId, keyof typeof PICTURES>> = {
   blazingOrb: 'kindledOrb',
   seerBand: 'sageBand',
   harvestAxe: 'reapingAxe',
+  sabreFang: 'tigerFang',
+  squallStriders: 'galeStriders',
+  triuneRing: 'threefoldRing',
+  rimeEdge: 'frostEdge',
+  tempestRod: 'stormRod',
+  baneKnife: 'hexKnife',
 };
 
 /** Those from the grand shop are in violet light, rimmed with gold and marked with three. Great tomes only have the gold. */
@@ -202,6 +215,7 @@ const GRAND: Partial<Record<ItemId, keyof typeof PICTURES>> = {
   sunheartOrb: 'kindledOrb',
   timelessCrown: 'sageBand',
   greatScythe: 'reapingAxe',
+  direFang: 'tigerFang',
   dragonMail: 'ringMail',
   castleShield: 'towerShield',
   mailOfSpikes: 'thornMail',

@@ -85,12 +85,12 @@ Hold it sideways. The game notices by itself that it is played with fingers (`?t
 | Attribute | Each point adds |
 | --- | --- |
 | Strength | 10 health |
-| Agility | 1% attack speed |
+| Agility | 0.6% attack speed |
 | Intellect | 8 mana, and 0.015 mana a second |
 
 Each hero has one primary attribute, which adds more. For strength and agility that is 1 damage and
-1% stronger abilities a point. Intellect is for casting: 0.4 damage, 1.5% stronger abilities and another
-0.02 mana a second. All three grow with every level, by amounts set for each hero, and items can add more.
+1% stronger abilities a point. Intellect is for casting: 0.4 damage, 1.3% stronger abilities and another
+0.015 mana a second. Beyond three attacks a second more speed counts for less, and never passes six. All three grow with every level, by amounts set for each hero, and items can add more.
 
 ### Heroes
 
@@ -138,7 +138,7 @@ A boss that falls leaves everyone with a free slot a basic item that suits their
 starts 20 seconds after the last monster of the one before has appeared,
 whether or not it has been dealt with. A boss gets 50 seconds, or 20 from when it falls if that is sooner. Odd waves come from the left and go round
 the right of the loop; even waves come from the right and go round the left. Kills give gold, to spend at the row of stalls just above the goal, which can be reached from the corridor on their other side too, or, for
-about ten times the strength at twelve times the price, at the grand shop down the path left of the long corridor, and
+about ten times the strength at twelve times the price, at the grand shop, whose combined items are made from those of the middle shop, down the path left of the long corridor, and
 experience. A new level adds to all three attributes, fills health, gives back half of full mana and gives
 a skill point. Q, E and F have eight ranks each and R has four: 28 in all, for the 28 levels or so of a whole game. Pointing at an ability, or holding it on a phone,
 shows what it does now and what the next rank makes of it. Otherwise only abilities and items that say so will heal. Time away after
@@ -146,7 +146,7 @@ death grows by a second with each level.
 
 Monsters gain extra health from wave 5 to 15, and grow stronger faster from wave 9 on. Attacks alone are not enough. Without buying items a hero is meant to lose at around wave 15 to 20.
 
-The **middle shop**, down the shorter path to the right of the long corridor, makes eleven of the combined items about three times as strong for 1000 gold each.
+The **middle shop**, down the shorter path to the right of the long corridor, makes every combined item about three times as strong for 1000 gold each.
 The item handed in gives up its slot to the better one. Its items have a silver edge and two gems, and those of the grand shop a gold edge and three.
 
 The shop shows pictures and prices. Green means there is gold enough for it, and a green edge that it can be bought here and now. Point at an item (or tap it) to read
@@ -164,8 +164,10 @@ cooldowns count for less the more there are, and never pass 50%. Healing from th
 beside the target of a wide swing. The other effects touch only the target.
 
 A **critical hit** does double damage. Only attacks can be critical, and the chance comes from the Keen lens and All-seeing lens,
-and the axe and scythe made from them. Those two also **cleave**: part of each blow goes on to monsters beside the target. That is for heroes who fight up close,
-only the best one carried works, and it adds to what the hero can do already.
+and the agility items made from them, the Tiger, Sabre and Dire fangs. It works from close up and from afar.
+
+The strength items Reaping axe, Harvest axe and Great scythe **cleave**: part of each blow goes on to monsters beside the target. That is for heroes who fight up close,
+only the best one carried works, and it adds to what the hero can do already. Neither takes the place of an on-hit effect.
 
 Small pictures over a hero's or monster's health bar show what is at work on it and for how many more seconds. Point at one to read what it does.
 
