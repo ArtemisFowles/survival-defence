@@ -50,6 +50,8 @@ export interface InputHooks {
   toggleStats(): void;
   /** Ties the camera to the hero, or lets it go. */
   toggleCamera(): void;
+  /** Shift+R was pressed, which would improve any other ability. */
+  wrongKey(): void;
   /** Calls the bots over. */
   callHelp(): void;
   toggleSound(): void;
@@ -89,6 +91,19 @@ export class Input {
         if (!e.ctrlKey) hooks.zoom(Math.min(1, Math.max(-1, turned / 100)));
       },
       { passive: false },
+    );
+    // R reloads the page with some keys, so it is caught before anything else on the page can take it. Typing a capital R is fine.
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (!e.shiftKey || (e.key.toLowerCase() !== 'r' && e.code !== 'KeyR')) return;
+        const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+        if (plain && e.target instanceof HTMLInputElement) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (plain && !e.repeat) hooks.wrongKey();
+      },
+      { capture: true },
     );
     window.addEventListener('keydown', (e) => this.onKey(e));
     window.addEventListener('keyup', (e) => this.held.delete(e.key.toLowerCase()));
@@ -207,8 +222,6 @@ export class Input {
     const { hooks } = this;
     const { heroId } = hooks;
     const key = e.key.toLowerCase();
-    // With Shift this can reload the page, which would end the game. F5 still does.
-    if (key === 'r' && e.shiftKey) return e.preventDefault();
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     // These would press a button, scroll the page or move between buttons.
     if (key === ' ' || key === 'tab' || key in LOOK_KEYS) e.preventDefault();

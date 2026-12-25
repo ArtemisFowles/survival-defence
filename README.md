@@ -117,6 +117,8 @@ Each hero has one primary attribute, which adds more. For strength and agility t
 | Frostweaver | Intellect | Afar | Ice lance | Deep freeze | *Gathering cold* | Winter's breath |
 | Soulbinder | Intellect | Afar | Soul burst | Grave pull | *Soul feast* | Unbound |
 
+Use Wake the wood again while its treants stand to send them somewhere else. An item bought by mistake can be given back for all that was paid, for 10 seconds.
+
 Those in italics are **passives**: always at work once learned, with nothing to press. The usual pattern
 for a hero is high damage on Q, something useful on E, a passive on F and the ultimate on R. In Dragon form Wyrmsworn attacks from a distance, burns twice as far out, cannot spend skill points, and
 Q and E become Fire breath and Wing beat for as long as it lasts.

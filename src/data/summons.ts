@@ -12,6 +12,10 @@ export interface Summon extends UnitStats {
   grows: 'withMonsters' | { healthPerHeroLevel: number; damagePerHeroLevel: number };
   /** The share it gets of its hero's attack damage, health and extra attack speed when called, items and all. */
   takesAfterHero?: number;
+  /** Turns every monster this close on itself, whomever that was after, when called and every so often from then on. */
+  taunt?: { radius: number; everySeconds: number };
+  /** Leaves its place to go after whoever shoots at it from out of its reach. */
+  huntsShooters?: true;
 }
 
 export const SUMMONS = {
@@ -39,6 +43,8 @@ export const SUMMONS = {
     lastsSeconds: 20,
     grows: { healthPerHeroLevel: 32, damagePerHeroLevel: 3.5 },
     takesAfterHero: 0.5,
+    taunt: { radius: 180, everySeconds: 2.5 },
+    huntsShooters: true,
   },
 } satisfies Record<string, Summon>;
 

@@ -1,8 +1,8 @@
 import { ATTRIBUTE_IDS } from '../data/attributes';
 import { ITEMS, type Item, type ItemId, type ItemStats, type OnHit } from '../data/items';
 import { STOCKS, type Stock, type Wares } from '../data/level';
-import { activeOnHit, fullPrice, itemOf, partsOf, priceFor, sellPrice, shopNear, stockOf, whyNotBuy } from '../rules/items';
-import type { Command, Hero, World } from '../rules/world';
+import { activeOnHit, fullPrice, itemOf, partsOf, priceFor, returnable, sellPrice, shopNear, stockOf, whyNotBuy } from '../rules/items';
+import { TICKS_PER_SECOND, type Command, type Hero, type World } from '../rules/world';
 import { itemIcon } from './icons';
 import { make, setText } from './panel';
 
@@ -310,7 +310,10 @@ export class ItemBar {
       ui.box.classList.toggle('working', choice && id !== null && id === working);
       setText(ui.count, held && held.count > 1 ? String(held.count) : '');
       ui.sell.hidden = !id || !trading;
-      if (id) setText(ui.sell, `Sell ${sellPrice(id)}`);
+      const purchase = held && returnable(world, held);
+      ui.sell.classList.toggle('return', !!purchase);
+      if (purchase) setText(ui.sell, `Return ${purchase.paid} (${Math.ceil((purchase.until - world.tick) / TICKS_PER_SECOND)})`);
+      else if (id) setText(ui.sell, `Sell ${sellPrice(id)}`);
     });
   }
 }

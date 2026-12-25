@@ -1,11 +1,11 @@
 import { ATTRIBUTE_IDS } from '../data/attributes';
-import { ITEMS, ITEM_SLOTS, POTIONS_PER_SLOT, SELL_FRACTION, SPOILS, type Item, type ItemId } from '../data/items';
+import { ITEMS, ITEM_SLOTS, POTIONS_PER_SLOT, RETURN_SECONDS, SELL_FRACTION, SPOILS, type Item, type ItemId } from '../data/items';
 import type { Shop, Stock } from '../data/level';
 import { HEROES, type HeroType } from '../data/units';
 import { distance } from './geometry';
 import { nextRandom } from './random';
 import { heroStats } from './stats';
-import type { GameEvent, Hero, World } from './world';
+import { toTicks, type GameEvent, type HeldItem, type Hero, type Purchase, type World } from './world';
 
 export function itemOf(id: ItemId): Item {
   return ITEMS[id];
@@ -86,12 +86,18 @@ export function buy(world: World, hero: Hero, id: ItemId): void {
   }
   const slot = slotFor(hero, id);
   const used = slotsUsedFor(hero, id);
-  hero.gold -= priceFor(hero, id);
+  const paid = priceFor(hero, id);
+  const parts = used.map((i) => hero.items[i]!);
+  const { health, mana } = hero;
+  hero.gold -= paid;
   changeItems(hero, () => {
     for (const i of used) hero.items[i] = null;
     const held = hero.items[slot];
-    hero.items[slot] = { id, count: held ? held.count + 1 : 1 };
+    hero.items[slot] = { id, count: held ? held.count + 1 : 1, ...(held?.fresh && { fresh: held.fresh }) };
   });
+  const now = hero.items[slot]!;
+  const purchase: Purchase = { until: world.tick + toTicks(RETURN_SECONDS), paid, parts, health: hero.health - health, mana: hero.mana - mana };
+  now.fresh = [...(now.fresh ?? []).filter((p) => p.until > world.tick), purchase];
 }
 
 /** Leaves every hero with a free slot a basic item that suits it, picked at random. */
@@ -107,12 +113,38 @@ export function leaveSpoils(world: World, events: GameEvent[]): void {
   }
 }
 
-/** Sells one from a slot. */
+/** The purchase that would be undone by selling one of these now, if it was bought a moment ago. */
+export function returnable(world: World, held: HeldItem): Purchase | null {
+  const last = held.fresh?.at(-1);
+  return last && last.until > world.tick ? last : null;
+}
+
+/** Sells one from a slot. What was bought a moment ago is given back instead: for all that was paid, and with its parts. */
 export function sell(world: World, hero: Hero, slot: number): void {
   const held = hero.items[slot];
   if (!held || !shopNear(world, hero)) return;
-  hero.gold += sellPrice(held.id);
-  changeItems(hero, () => takeOne(hero, slot));
+  const purchase = returnable(world, held);
+  if (!purchase) {
+    hero.gold += sellPrice(held.id);
+    changeItems(hero, () => takeOne(hero, slot));
+    return;
+  }
+  hero.gold += purchase.paid;
+  // Nor does it keep the health that came with it, or that would be free healing.
+  hero.health = Math.max(1, hero.health - purchase.health);
+  hero.mana = Math.max(0, hero.mana - purchase.mana);
+  const { health, mana } = hero;
+  changeItems(hero, () => {
+    hero.items[slot] = held.count > 1 ? { ...held, count: held.count - 1, fresh: held.fresh!.slice(0, -1) } : null;
+    for (const part of purchase.parts) {
+      const free = hero.items.indexOf(null);
+      if (free >= 0) hero.items[free] = part;
+      else hero.gold += sellPrice(part.id); // Its slot has been filled meanwhile.
+    }
+  });
+  const most = heroStats(hero);
+  hero.health = Math.min(most.health, health);
+  hero.mana = Math.min(most.mana, mana);
 }
 
 export function sellPrice(id: ItemId): number {
@@ -136,7 +168,8 @@ export function useItem(hero: Hero, slot: number): void {
 
 function takeOne(hero: Hero, slot: number): void {
   const held = hero.items[slot];
-  if (held) hero.items[slot] = held.count > 1 ? { ...held, count: held.count - 1 } : null;
+  // The oldest goes first, and with it the oldest chance to give one back.
+  if (held) hero.items[slot] = held.count > 1 ? { ...held, count: held.count - 1, ...(held.fresh && { fresh: held.fresh.slice(-(held.count - 1)) }) } : null;
 }
 
 /** Extra health and mana from an item or tome arrive filled, and leave without killing. */

@@ -5,7 +5,7 @@ import { HELPER } from '../data/helper';
 import { ITEM_SLOTS, ITEMS, type OnHit } from '../data/items';
 import { experienceForNextLevel } from '../data/levelling';
 import { HEROES, type HeroTypeId, type MonsterTypeId } from '../data/units';
-import { abilityIn, beamOf, castPoint, whyNotCast } from '../rules/abilities';
+import { abilityIn, beamOf, canSend, castPoint, whyNotCast } from '../rules/abilities';
 import { distance } from '../rules/geometry';
 import { heroStats } from '../rules/stats';
 import { createWorld, TICKS_PER_SECOND, type Command, type GameEvent, type World } from '../rules/world';
@@ -19,7 +19,7 @@ import { whyNotHelp } from '../rules/helper';
 import { activeOnHit, itemOf, shopNear } from '../rules/items';
 import { padUnder, reachable, step } from '../rules/step';
 import { HelperBar } from './helperbar';
-import { Input, type Caster } from './input';
+import { ABILITY_KEYS, Input, ULTIMATE_KEY, type Caster } from './input';
 import { Minimap } from './minimap';
 import { AbilityBar, AttributePanel, buildHeroChoice, describeUnderWay, seatName, setText } from './panel';
 import { Renderer, type AimPreview } from './render';
@@ -229,8 +229,10 @@ const input = new Input(canvas, {
   useAbility(who, slot) {
     if (!accepting()) return false;
     const hero = myHero();
-    const problem =
-      who === 'helper'
+    const sending = who === 'hero' && canSend(world, hero, slot);
+    const problem = sending
+      ? null
+      : who === 'helper'
         ? whyNotHelp(hero, slot)
         : hero.respawnIn > 0
           ? 'Your hero is dead'
@@ -273,6 +275,7 @@ const input = new Input(canvas, {
   toggleStats: () => attributePanel.toggle(),
   toggleCamera,
   callHelp,
+  wrongKey: () => accepting() && showHint(`Press ${ULTIMATE_KEY} to improve ${ABILITY_KEYS[3]}`),
   toggleSound: () => soundControl.toggle(),
 });
 
@@ -433,6 +436,11 @@ function begin(next: World, hero: number, called: ReadonlyMap<number, string>): 
   ui.end.hidden = true;
 }
 
+// A key or a click that would reload or leave the page asks first, as the game would be gone.
+window.addEventListener('beforeunload', (e) => {
+  if (session || (!choosing && world.status === 'playing')) e.preventDefault();
+});
+
 function toggleShop(): void {
   if (!choosing && world.status === 'playing') shop.toggle(undefined, shopNear(world, myHero())?.stock);
 }
@@ -465,6 +473,7 @@ function send(command: Command, marked = true): void {
   if (!accepting()) return;
   const worksWhileDead = command.type === 'learn' || command.type === 'helperCast' || command.type.startsWith('test');
   if (myHero().respawnIn > 0 && !worksWhileDead) return;
+  if (command.type === 'cast' && canSend(world, myHero(), command.slot)) renderer.mark('moveMark', reachable(world, 17, command));
   if (session) session.command({ ...command, heroId: me });
   else waiting.push({ ...command, heroId: me });
   if (marked && (command.type === 'move' || command.type === 'attackMove')) {
@@ -562,6 +571,7 @@ function aimPreview(): AimPreview | null {
   if (!found || myHero().respawnIn > 0) return null;
   const { ability } = found;
   const { castRange = 0, radius = 26, line, cone } = ability;
+  if (canSend(world, myHero(), slot!)) return { heroId: me, range: null, radius, at };
   const targetId = at ? monsterFor(slot!, input.hovered, at) : undefined;
   if (ability.single) return { heroId: me, range: castRange, radius: 0, at: null, targetId: targetId ?? undefined };
   // Lines, cones and dashes only take the direction, so this shows where they really end.
@@ -695,7 +705,7 @@ function updateText(): void {
   ui.manaFill.classList.toggle('fury', fury !== undefined);
   ui.manaFill.style.transform = `scaleX(${hero.mana / mana})`;
   const active = activeCaster();
-  abilityBar.update(hero, input.aimedSlot('hero'));
+  abilityBar.update(world, hero, input.aimedSlot('hero'));
   element('abilities').classList.toggle('idle', active === 'helper');
   helperBar.update(world, hero, active === 'helper', input.aimedSlot('helper'));
   ui.hint.hidden = performance.now() > hintUntil;

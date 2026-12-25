@@ -3,10 +3,10 @@ import { ATTRIBUTE_IDS, ATTRIBUTES, PER_POINT, PER_PRIMARY_POINT, type Attribute
 import { MOST_COOLDOWN_REDUCTION } from '../data/items';
 import { SUMMONS } from '../data/summons';
 import { HEROES, type HeroTypeId } from '../data/units';
-import { abilityIn, whyNotCast, whyNotLearn } from '../rules/abilities';
+import { abilityIn, canSend, whyNotCast, whyNotLearn } from '../rules/abilities';
 import { guardStats, heroStats, type HeroStats } from '../rules/stats';
 import { giftOf } from '../rules/summons';
-import { TICKS_PER_SECOND, type Hero } from '../rules/world';
+import { TICKS_PER_SECOND, type Hero, type World } from '../rules/world';
 import type { UnderWay } from './underway';
 import { MOST_BOTS } from './bot';
 import { abilityIcon } from './abilityicons';
@@ -148,6 +148,7 @@ function statLines(stats: AbilityStats[], power: number, rank?: number): string[
     ['cooldownReduction', () => `Abilities ready ${percent('cooldownReduction')}% sooner`],
     ['manaPerSecond', () => `${each('manaPerSecond')} more mana a second`],
     ['speed', () => `Moves ${each('speed')} faster`],
+    ['healthShare', () => `Heals ${percent('healthShare')}% of full health a second`],
     ['healthPerSecond', () => `Heals ${each('healthPerSecond', 1 + power)} a second`],
   ];
   return lines.filter(([stat]) => stats[0]![stat]).map(([, say]) => say());
@@ -212,7 +213,7 @@ export class AbilityBar {
     });
   }
 
-  update(hero: Hero, aiming: number | null): void {
+  update(world: World, hero: Hero, aiming: number | null): void {
     const now = hero.abilities.map((_, slot) => abilityIn(hero, slot)!.id);
     if (now.some((id, slot) => id !== this.ids[slot])) this.build(now);
     const { abilityPower, cooldownReduction, fury } = heroStats(hero);
@@ -239,7 +240,9 @@ export class AbilityBar {
       ui.wait.style.transform = `scaleY(${whole > 0 ? Math.min(1, seconds / whole) : 0})`;
       ui.box.classList.toggle('off', rank === 0);
       ui.box.classList.toggle('poor', rank > 0 && hero.mana < ability.mana);
-      ui.box.classList.toggle('ready', whyNotCast(hero, slot) === null && hero.respawnIn === 0);
+      const sending = canSend(world, hero, slot);
+      ui.box.classList.toggle('sending', sending);
+      ui.box.classList.toggle('ready', sending || (whyNotCast(hero, slot) === null && hero.respawnIn === 0));
       ui.box.classList.toggle('aiming', aiming === slot || hero.holding?.slot === slot);
       const reason = whyNotLearn(hero, slot);
       ui.learn.hidden = reason !== null;

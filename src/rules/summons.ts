@@ -1,12 +1,13 @@
 import type { Point } from '../data/level';
 import { SUMMONS, type Summon, type SummonId } from '../data/summons';
 import { HEROES } from '../data/units';
-import { guardFights, inReach } from './combat';
+import { guardFights, inReach, provoke } from './combat';
 import { distance } from './geometry';
 import { walkTowards } from './movement';
 import { guardStats, heroStats, monsterStats } from './stats';
-import { clearLine } from './terrain';
-import { toTicks, waveStrength, type GameEvent, type Guard, type Hero, type World } from './world';
+import { clearLine, nearestFit } from './terrain';
+import { cos, sin } from './trig';
+import { TICKS_PER_SECOND, toTicks, waveStrength, type GameEvent, type Guard, type Hero, type Monster, type World } from './world';
 
 /** What one would have from its hero, if called now. */
 export function giftOf(hero: Hero, kind: SummonId): Guard['gift'] {
@@ -30,6 +31,8 @@ export function callSummon(world: World, hero: Hero, kind: SummonId, place: Poin
     ...place,
     post: { ...place },
     mending: null,
+    tauntIn: 1,
+    shooterId: 0,
     health: 0,
     cooldown: 0,
     detourSide: 1,
@@ -38,6 +41,39 @@ export function callSummon(world: World, hero: Hero, kind: SummonId, place: Poin
   guard.health = guardStats(guard).health;
   world.guards.push(guard);
   return guard;
+}
+
+/** Places side by side in a small ring, one for each of so many. */
+export function ringOf(world: World, kind: SummonId, centre: Point, count: number): Point[] {
+  const { radius } = SUMMONS[kind];
+  const apart = count > 1 ? radius * (count > 4 ? 2 : 1.4) : 0;
+  return Array.from({ length: count }, (_, i) => {
+    const angle = (i * Math.PI * 2) / count;
+    return nearestFit(world.level, { x: centre.x + cos(angle) * apart, y: centre.y + sin(angle) * apart }, radius);
+  });
+}
+
+/** Those a hero called that still stand. */
+export const standing = (world: World, hero: Hero, kind: SummonId) => world.guards.filter((g) => g.heroId === hero.id && g.kind === kind && g.health > 0);
+
+/** Gives those a hero called a new spot to hold, wherever it is. */
+export function sendSummons(world: World, hero: Hero, kind: SummonId, to: Point): void {
+  const all = standing(world, hero, kind);
+  const spots = ringOf(world, kind, to, all.length);
+  all.forEach((guard, i) => {
+    guard.post = spots[i]!;
+    guard.shooterId = 0;
+  });
+}
+
+/** Turns the monsters round a guard on it, unless they are fighting another one already. */
+function taunt(world: World, guard: Guard, radius: number): void {
+  for (const m of world.monsters) {
+    if (m.health <= 0 || distance(m, guard) > radius || !clearLine(world.level, guard, m, 0)) continue;
+    const { mood } = m;
+    if (mood.type === 'chase' && world.guards.some((g) => g.id === mood.targetId && g.health > 0)) continue;
+    provoke(m, guard, true);
+  }
 }
 
 /** Guards fight what comes near their post, and go back to it afterwards. */
@@ -59,9 +95,23 @@ export function updateGuards(world: World, events: GameEvent[]): void {
           clearLine(world.level, guard.post, m, 0),
       )
       .sort((a, b) => distance(a, guard) - distance(b, guard));
-    const target = near.find((m) => inReach(world, guard, stats, m, monsterStats(m))) ?? near[0];
-    if (target) guardFights(world, guard, target, events);
-    else walkTowards(world, guard, stats, guard.post);
+    if (stats.taunt && --guard.tauntIn <= 0) {
+      guard.tauntIn = toTicks(stats.taunt.everySeconds);
+      taunt(world, guard, stats.taunt.radius);
+    }
+    const touching = (m: Monster) => inReach(world, guard, stats, m, monsterStats(m));
+    const shooter = stats.huntsShooters && world.monsters.find((m) => m.id === guard.shooterId && m.health > 0);
+    const target = near.find(touching) ?? near[0] ?? shooter;
+    if (target) {
+      guardFights(world, guard, target, events);
+      continue;
+    }
+    const from = { x: guard.x, y: guard.y };
+    walkTowards(world, guard, stats, guard.post);
+    // Hemmed in on its way, it cuts itself free.
+    if (distance(guard, guard.post) < stats.radius || distance(from, guard) > (stats.speed / TICKS_PER_SECOND) * 0.3) continue;
+    const inTheWay = world.monsters.find((m) => m.health > 0 && touching(m));
+    if (inTheWay) guardFights(world, guard, inTheWay, events);
   }
 }
 

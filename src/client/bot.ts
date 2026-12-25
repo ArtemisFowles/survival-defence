@@ -1,7 +1,7 @@
 import { ITEMS, type Item, type ItemId } from '../data/items';
 import type { Point } from '../data/level';
 import { HEROES, monsterType, type HeroTypeId } from '../data/units';
-import { abilityIn, whyNotCast, whyNotLearn } from '../rules/abilities';
+import { abilityIn, canSend, whyNotCast, whyNotLearn } from '../rules/abilities';
 import { distance } from '../rules/geometry';
 import { whyNotHelp } from '../rules/helper';
 import { fullPrice, itemOf, partsOf, priceFor, shopNear, stockOf, whyNotBuy } from '../rules/items';
@@ -199,6 +199,11 @@ export class Bot {
     if (hero.order.type === 'cast') return;
     // The strongest first.
     for (let slot = hero.abilities.length - 1; slot >= 0; slot--) {
+      // Treants left behind are called to where the fight is now.
+      if (near.length > 1 && canSend(world, hero, slot) && !world.guards.some((g) => g.heroId === heroId && distance(g.post, near[0]!) < 250)) {
+        commands.push({ type: 'cast', heroId, slot, x: near[0]!.x, y: near[0]!.y });
+        return;
+      }
       if (holding?.slot === slot || whyNotCast(hero, slot)) continue;
       const found = abilityIn(hero, slot)!;
       const { ability, id } = found;

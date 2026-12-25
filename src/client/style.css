@@ -765,6 +765,9 @@ canvas[aria-hidden]:not(#overlay, #frame) {
   font: 13px/1 var(--text);
   cursor: pointer;
 }
+.sell.return {
+  background: #7fc48e;
+}
 .sell[hidden] {
   display: none;
 }
@@ -2265,4 +2268,13 @@ main:has(#end:not([hidden])) ~ footer {
 }
 #explain small {
   color: var(--dim);
+}
+
+/* Those it called still stand and can be sent elsewhere. */
+.ability.sending .wait {
+  opacity: 0.35;
+}
+.ability.sending .cast {
+  outline: 2px dashed #8fe0a4;
+  outline-offset: -3px;
 }

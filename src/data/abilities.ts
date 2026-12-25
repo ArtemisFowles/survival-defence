@@ -30,6 +30,8 @@ export interface AbilityStats extends ItemStats {
   allLeech?: number;
   /** Fraction of ability damage returned as health. */
   abilityLeech?: number;
+  /** 0.1 means healing by a tenth of full health a second. The same whatever the ability power. */
+  healthShare?: number;
   manaPerKill?: number;
   /** 0.3 means attacks do 30% more damage at the hero's full reach, and less of that the closer the target. */
   farDamage?: number;
@@ -414,17 +416,17 @@ export const ABILITIES = {
     shared: true,
     buff: {
       seconds: [7, 7, 7, 7, 7, 7, 7, 7],
-      stats: [{ healthPerSecond: 10 }, { healthPerSecond: 15 }, { healthPerSecond: 20 }, { healthPerSecond: 25 }, { healthPerSecond: 30 }, { healthPerSecond: 35 }, { healthPerSecond: 41 }, { healthPerSecond: 48 }],
+      stats: [0.08, 0.1, 0.12, 0.15, 0.18, 0.21, 0.25, 0.29].map((healthShare) => ({ healthShare })),
     },
   },
   treants: {
     name: 'Wake the wood',
-    text: 'Calls treants to hold a spot. They grow stronger with your level, and gain half of your attack damage, health and attack speed, items included.',
+    text: 'Calls treants to hold a spot. They grow stronger with your level, and gain half of your attack damage, health and attack speed, items included. Monsters close by turn on them. Use it again while they stand to send them somewhere else.',
     mana: 75,
     cooldownSeconds: 30,
     levelNeeded: BASIC,
     castRange: 350,
-    summon: { kind: 'treant', count: [1, 2, 3, 4, 4, 4, 5, 5], older: [0, 0, 0, 0, 6, 12, 12, 18] },
+    summon: { kind: 'treant', count: [1, 2, 3, 4, 4, 4, 5, 6], older: [0, 0, 0, 0, 6, 12, 12, 18] },
   },
   roots: {
     name: 'Grasping roots',

@@ -1965,7 +1965,19 @@ export class Renderer {
       pen.stroke();
       pen.fill();
     }
-    for (const g of world.guards) bar(g, SUMMONS[g.kind].radius + 4, g.health / guardStats(g).health, 'friend');
+    for (const g of world.guards) {
+      bar(g, SUMMONS[g.kind].radius + 4, g.health / guardStats(g).health, 'friend');
+      if (!g.mending) continue;
+      const { ability, rank, ticksLeft } = g.mending;
+      const secondsLeft = ticksLeft / TICKS_PER_SECOND;
+      const share = secondsLeft / (ABILITIES[ability] as Ability).buff!.seconds[rank]!;
+      const over = this.onScreen(this.drawnAt(g, alpha), (this.figures.get(g.id)?.puppet.height ?? 60) + 14);
+      const size = 17;
+      const [x, y] = [over.x - size / 2, over.y - size - 5];
+      this.drawSmall(ability, x, y, size, share, COLOURS.good);
+      this.write(String(Math.ceil(secondsLeft)), over.x, y + size * 0.72, size * 0.6, COLOURS.text, 1);
+      this.small.push({ x, y, size, buff: { ability, secondsLeft, share } });
+    }
     for (const h of world.heroes) {
       if (h.respawnIn > 0) continue;
       bar(h, HEROES[h.type].radius + 8, h.health / heroStats(h).health, 'hero');

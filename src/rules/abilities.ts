@@ -5,8 +5,8 @@ import { HEROES, MONSTERS, monsterType, type MonsterType } from '../data/units';
 import { applyOnHit, gainFury, hurtMonster, provoke } from './combat';
 import { distance, pointAlong, progressAlong } from './geometry';
 import { nextRandom } from './random';
-import { formOf, heroStats } from './stats';
-import { callSummon } from './summons';
+import { formOf, guardStats, heroStats } from './stats';
+import { callSummon, ringOf, sendSummons, standing } from './summons';
 import { alive, chainFrom } from './targets';
 import { dragTowards } from './movement';
 import { clearLine, nearestFit } from './terrain';
@@ -56,6 +56,13 @@ export function whyNotCast(hero: Hero, slot: number): string | null {
   return null;
 }
 
+/** Whether using an ability now would send those it called to another place: until it is ready again, for as long as any of them stand. */
+export function canSend(world: World, hero: Hero, slot: number): boolean {
+  const found = abilityIn(hero, slot);
+  const { summon } = found?.ability ?? {};
+  return !!summon && found!.rank > 0 && hero.respawnIn === 0 && hero.abilities[slot]!.cooldown > 0 && standing(world, hero, summon.kind).length > 0;
+}
+
 /** Where an ability would really take effect, given the place chosen for it. */
 export function castPoint(world: World, hero: Hero, ability: Ability, at: Point): Point {
   const here = { x: hero.x, y: hero.y };
@@ -79,6 +86,10 @@ export function castIfInRange(
   at: Point,
   events: GameEvent[],
 ): boolean {
+  if (canSend(world, hero, slot)) {
+    sendSummons(world, hero, abilityIn(hero, slot)!.ability.summon!.kind, at);
+    return true;
+  }
   if (whyNotCast(hero, slot)) return true;
   const { id, ability, rank: known } = abilityIn(hero, slot)!;
   const from = { x: hero.x, y: hero.y };
@@ -179,25 +190,20 @@ function helpCaster(world: World, hero: Hero, id: AbilityId, rank: number, centr
       one.buffs = one.buffs.filter((b) => b.ability !== id);
       one.buffs.push({ ability: id, rank, ticksLeft });
     }
-    const healing = ability.buff.stats[rank]!.healthPerSecond ?? 0;
-    if (ability.shared && healing > 0) {
+    const { healthPerSecond = 0, healthShare = 0 } = ability.buff.stats[rank]!;
+    if (ability.shared && healthPerSecond + healthShare > 0) {
       for (const guard of world.guards) {
-        if (inArea(guard, SUMMONS[guard.kind].radius)) guard.mending = { perTick: (healing * power) / TICKS_PER_SECOND, ticksLeft };
+        if (!inArea(guard, SUMMONS[guard.kind].radius)) continue;
+        const aSecond = healthPerSecond * power + healthShare * guardStats(guard).health;
+        guard.mending = { perTick: aSecond / TICKS_PER_SECOND, ticksLeft, ability: id, rank };
       }
     }
     // What the new form can do is ready at once.
     ability.form?.abilities.forEach((_, slot) => (hero.abilities[slot]!.cooldown = 0));
   }
   if (ability.summon) {
-    const count = ability.summon.count[rank]!;
-    const { kind, older } = ability.summon;
-    for (let i = 0; i < count; i++) {
-      // Side by side in a small ring.
-      const angle = (i * Math.PI * 2) / count;
-      const apart = count > 1 ? SUMMONS[kind].radius * 1.4 : 0;
-      const spot = { x: centre.x + cos(angle) * apart, y: centre.y + sin(angle) * apart };
-      callSummon(world, hero, kind, nearestFit(world.level, spot, SUMMONS[kind].radius), older?.[rank]);
-    }
+    const { kind, count, older } = ability.summon;
+    for (const spot of ringOf(world, kind, centre, count[rank]!)) callSummon(world, hero, kind, spot, older?.[rank]);
   }
 }
 

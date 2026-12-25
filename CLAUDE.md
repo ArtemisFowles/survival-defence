@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.30.0**, on `main`: one or two bots beside a single player. Waiting for the owner to try it together with 0.29.0 and 0.29.1.
+- Version **0.31.0**, on `main`: treants that taunt, hunt spiders and can be sent elsewhere, Regrowth by share of health, 10 seconds to give an item back, and a question before the page is left. Waiting for the owner to try it with 0.30.0 and 0.29.
+  0.30.0 was: one or two bots beside a single player.
   0.29.1 was: treants that take after their hero, and cheaper mana potions, to match the healing ones.
   0.29.0 was: items a quarter weaker, less from each point of agility and intellect, cleave and critical hits on separate items, grand items made from middle ones, cheaper healing potions, and golems that reach.
   0.28.1 was: weaker Q abilities, measured against the health of each wave.
@@ -136,6 +137,17 @@ There was no limit to attack speed. Beyond 3 a second more now counts for less, 
 (`takesAfterHero`), so agility counts too and intellect a little. With damage and speed items they do about 1.6 times as much as before at wave 11, 2.4 at 26 and 4.7 at 46; without items 1.3. The description says what each would be like now.
 Over four seeds the simulated Wildkeeper loses at waves 17 to 31 with intellect items (17 to 20 before) and at 17 to 20 with damage and speed: it does not outlive the early waves long enough to show the late game.
 
+In 0.31.0, all as asked: they turn monsters within 180 on themselves when called and every 2.5 seconds (`taunt`), unless those fight another treant or guard already. One shot at by a spider beyond its place goes after it
+(`huntsShooters`). While the ability is not ready, using it again sends those still standing to any place, for no mana (`canSend`, `sendSummons`). Five at rank 7, six at rank 8.
+They gain none of their hero's critical hits, lifesteal, cleave or on-hit effects. The owner was told and is content with that.
+**Regrowth** (0.31.0, as asked) heals 8% of the full health of whoever has it each second for 7 seconds, rising to 29%, which is twice over. Ability power adds nothing, our choice, as it would run away. It is ready every 14 seconds,
+less with cooldown items. The simulated Wildkeeper loses at waves 17 to 23, no later than before. If too strong, look at the healing of heroes first.
+
+**Giving back** (0.31.0, as asked). For 10 seconds an item can be sold for all that was paid (`RETURN_SECONDS`), its parts coming back too. The health that came with it goes again, or it would be free healing. Tomes cannot be given back.
+
+**Leaving the page** (0.31.0). The owner still lost games to Shift+R. It is now caught before anything else on the page, with Ctrl or Cmd too, and says that T is the key. A browser extension could still act first, so the browser
+asks before a game under way is left. The browser words that question.
+
 **Golems** (0.29.0). The owner saw them surround a hero and stop hitting. Eight big bodies wedge against each other 20 to 25 away, and reached 14, so only 1 to 4 of 8 hit. Golems now reach 28, trolls and tuskers 20, and 5 to 7 hit.
 
 **Tomes** take no slot, so cost about 80 gold a point against 30 to 34 for items. Buying nothing else is worse than items (lost at waves 13 to 17).
@@ -263,7 +275,7 @@ Steps 0 to 4 on a computer are the moonlit look, 5 and 6 the cartoon as a last r
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 279 tests at 0.30.0
+    npm test                          # 284 tests at 0.31.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"

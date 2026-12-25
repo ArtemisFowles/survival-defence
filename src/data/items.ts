@@ -61,6 +61,8 @@ export const ITEM_SLOTS = 6;
 export const POTIONS_PER_SLOT = 5;
 /** Fraction of the full price returned on selling. */
 export const SELL_FRACTION = 0.5;
+/** For this long after buying something it can be given back for all that was paid. */
+export const RETURN_SECONDS = 10;
 /** However much a hero carries, abilities never recover faster than this allows. */
 export const MOST_COOLDOWN_REDUCTION = 0.5;
 /** Attacks a second that count in full. Beyond that each more adds less, and never past the most there can be. */

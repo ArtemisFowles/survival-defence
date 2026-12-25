@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { ABILITIES, type Ability } from '../src/data/abilities';
 import { HELPER } from '../src/data/helper';
 import { SUMMONS } from '../src/data/summons';
-import { ITEMS, type Item, type ItemId } from '../src/data/items';
+import { ITEMS, RETURN_SECONDS, type Item, type ItemId } from '../src/data/items';
 import { LEVEL, type Level } from '../src/data/level';
 import { experienceForNextLevel } from '../src/data/levelling';
 import { guardStats, heroStats, monsterStats } from '../src/rules/stats';
 import { HEROES, MONSTERS, type HeroTypeId, type MonsterTypeId } from '../src/data/units';
 import { extraHealth, WAVE_TIMING, WAVES, type Wave } from '../src/data/waves';
-import { abilityIn, burnAround, whyNotCast } from '../src/rules/abilities';
+import { abilityIn, burnAround, canSend, whyNotCast } from '../src/rules/abilities';
 import { gainExperience, hurtMonster, provoke } from '../src/rules/combat';
 import { distance } from '../src/rules/geometry';
 import { nearestFit, fits, lanePoint } from '../src/rules/terrain';
@@ -1221,15 +1221,47 @@ describe('the shop', () => {
     step(world, [buy('thickHide')]);
     expect(hero.health).toBe(50 + ITEMS.thickHide.stats.health);
     hero.health = H.health + ITEMS.thickHide.stats.health;
+    run(world, RETURN_SECONDS);
     step(world, [sell(0)]);
     expect(hero).toMatchObject({ health: H.health, gold: 70 });
     expect(hero.items[0]).toBeNull();
   });
 
+  it('what was just bought is given back for all that was paid, parts and all, but not as free healing', () => {
+    const { world, hero } = shopper(600);
+    hero.health = 50;
+    step(world, [buy('ironBlade')]);
+    run(world, RETURN_SECONDS);
+    step(world, [buy('splitter')]);
+    step(world, [sell(0)]);
+    expect(held(hero)[0]).toBe('ironBlade');
+    expect(hero.gold).toBe(450);
+    step(world, [sell(0)]);
+    expect(hero.gold).toBe(450 + 75); // That was bought long ago.
+    step(world, [buy('thickHide')]);
+    step(world, [sell(0)]);
+    expect(hero.health).toBe(50);
+    step(world, [buy('healingPotion'), buy('healingPotion')]);
+    step(world, [sell(0), sell(0), sell(0)]);
+    expect(hero).toMatchObject({ gold: 525, health: 50, items: Array(6).fill(null) });
+  });
+
+  it('a potion that was drunk cannot be given back', () => {
+    const { world, hero } = shopper(200);
+    step(world, [buy('healingPotion')]);
+    run(world, RETURN_SECONDS);
+    step(world, [buy('healingPotion')]);
+    hero.health = 50;
+    step(world, [drink(0)]);
+    step(world, [sell(0)]);
+    expect(hero.items[0]).toBeNull();
+    expect(hero.gold).toBe(160);
+  });
+
   it('potions share a slot, work anywhere, and are not wasted at full health', () => {
     const { world, hero } = shopper(80);
     step(world, [buy('healingPotion'), buy('healingPotion')]);
-    expect(hero.items[0]).toEqual({ id: 'healingPotion', count: 2 });
+    expect(hero.items[0]).toMatchObject({ id: 'healingPotion', count: 2 });
     placeHero(world, 200, 350);
     step(world, [drink(0)]);
     expect(hero.items[0]?.count).toBe(2);
@@ -1743,9 +1775,9 @@ describe('the newer heroes', () => {
     Object.assign(other!, { x: 900, post: { x: 900, y: 350 } });
     for (const unit of [hero, one!, other!]) unit.health = 20;
     run(world, 2, [cast(1, 640, 350)]);
-    const rate = ABILITIES.regrowth.buff.stats[0]!.healthPerSecond * (1 + base.abilityPower);
-    expect(hero.health).toBeCloseTo(20 + rate * 2, -1);
-    expect(one!.health).toBeCloseTo(20 + rate * 2, -1);
+    const share = ABILITIES.regrowth.buff.stats[0]!.healthShare;
+    expect(hero.health).toBeCloseTo(20 + share * 2 * base.health, -1);
+    expect(one!.health).toBeCloseTo(20 + share * 2 * guardStats(one!).health, -1);
     expect(other!.health).toBe(20);
     one!.leavesIn = 9999;
     run(world, 10);
@@ -1761,6 +1793,52 @@ describe('the newer heroes', () => {
     expect(world.guards.map((g) => g.kind)).toEqual(['treant', 'treant', 'treant']);
     run(world, 3);
     expect(monster.health).toBeLessThan(9999);
+  });
+
+  it('treants turn monsters on themselves, even those that were after their hero, and again before long', () => {
+    const { world, hero } = ready('wildkeeper');
+    hero.abilities[2]!.rank = 1;
+    const monster = still(world, 760, 350);
+    monster.mood = { type: 'chase', targetId: hero.id, lostFor: 0 };
+    step(world, [cast(2, 700, 350)]);
+    run(world, 0.1);
+    const treant = world.guards[0]!;
+    expect(monster.mood).toMatchObject({ targetId: treant.id });
+    monster.mood = { type: 'chase', targetId: hero.id, lostFor: 0 };
+    run(world, SUMMONS.treant.taunt.everySeconds);
+    expect(monster.mood).toMatchObject({ targetId: treant.id });
+  });
+
+  it('treants can be sent elsewhere while the ability is not ready, for nothing, and only as long as they stand', () => {
+    const { world, hero } = ready('wildkeeper');
+    hero.abilities[2]!.rank = 8;
+    step(world, [cast(2, 700, 350)]);
+    expect(world.guards).toHaveLength(6);
+    const { mana } = hero;
+    step(world, [cast(2, 1000, 350)]); // Further than it could be cast.
+    expect(world.guards).toHaveLength(6);
+    expect(hero.mana).toBeGreaterThanOrEqual(mana);
+    expect(hero.order.type).not.toBe('cast');
+    run(world, 5);
+    for (const g of world.guards) expect(Math.abs(g.x - 1000)).toBeLessThan(60);
+    world.guards = [];
+    expect(canSend(world, hero, 2)).toBe(false);
+  });
+
+  it('treants go after a spider that shoots at them from beyond their place, and come back', () => {
+    const { world, hero } = ready('wildkeeper');
+    hero.abilities[2]!.rank = 1;
+    step(world, [cast(2, 700, 350)]);
+    const treant = world.guards[0]!;
+    treant.leavesIn = 9999;
+    // Out of its notice, so somebody has to be told to shoot.
+    const spider = Object.assign(addMonster(world, 700 + SUMMONS.treant.noticeRange + 30, 350), { type: 'spitter' as const, rootedFor: 9999, strength: 0.01 });
+    world.spits.push({ id: world.nextId++, monsterId: spider.id, targetId: treant.id, x: 710, y: 350, damage: 1, speed: 300 });
+    run(world, 3);
+    expect(treant.x).toBeGreaterThan(740);
+    run(world, 14);
+    expect(world.monsters).toHaveLength(0);
+    expect(treant.x).toBeCloseTo(treant.post.x, -1);
   });
 
   it('treants gain half of what their hero has, items and all, so that damage, health and speed serve better than intellect', () => {

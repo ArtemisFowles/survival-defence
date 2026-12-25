@@ -114,6 +114,7 @@ export function monsterFights(world: World, monster: Monster, foe: Foe, events: 
 function strikeFoe(world: World, foe: Foe, by: Monster | undefined, damage: number, events: GameEvent[]): void {
   if (!foe.isHero) {
     foe.unit.health = Math.max(0, foe.unit.health - damage);
+    if (by && monsterStats(by).spitSpeed) foe.unit.shooterId = by.id;
     events.push({ type: 'hurt', targetId: foe.unit.id, damage });
     return;
   }

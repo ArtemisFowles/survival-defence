@@ -99,6 +99,8 @@ export function heroStats({
   if (!base.arrowSpeed) traits.cleave += Math.max(0, ...items.map((held) => (held && (ITEMS[held.id] as Item).stats?.cleave) ?? 0));
   const reach = 1 + fromAbilities('reach');
   const held: Ability | null = holding ? ABILITIES[base.abilities[holding.slot]!] : null;
+  // Whole numbers, as attributes can have halves.
+  const health = Math.round(base.health + strength.health * attributes.strength + added('health'));
   return {
     ...base,
     ...traits,
@@ -107,8 +109,7 @@ export function heroStats({
     burnRadius: BURN.radius * (form?.burnReach ?? 1),
     attackRange: (form?.attackRange ?? base.attackRange) * reach,
     noticeRange: (form?.noticeRange ?? base.noticeRange) * reach,
-    // Whole numbers, as attributes can have halves.
-    health: Math.round(base.health + strength.health * attributes.strength + added('health')),
+    health,
     // Nothing adds to fury.
     mana: base.fury?.most ?? Math.round(base.mana + intellect.mana * attributes.intellect + added('mana')),
     damage: Math.round(
@@ -123,7 +124,7 @@ export function heroStats({
         primary.manaPerSecond * attributes[base.primary] +
         added('manaPerSecond'),
     // An ability's healing grows with its hero, but an item's does not.
-    healthPerSecond: fromItems('healthPerSecond') + fromAbilities('healthPerSecond') * (1 + abilityPower),
+    healthPerSecond: fromItems('healthPerSecond') + fromAbilities('healthPerSecond') * (1 + abilityPower) + fromAbilities('healthShare') * health,
     lifeSteal: added('lifeSteal'),
     cooldownReduction: cooldownReduced([
       ...items.map((held) => (held && (ITEMS[held.id] as Item).stats?.cooldownReduction) ?? 0),

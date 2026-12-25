@@ -97,6 +97,19 @@ export type Order =
 export interface HeldItem {
   id: ItemId;
   count: number;
+  /** What was bought a moment ago and can still be given back, the latest last. */
+  fresh?: Purchase[];
+}
+
+export interface Purchase {
+  /** The tick from which it is too late. */
+  until: number;
+  paid: number;
+  /** What went into it. */
+  parts: HeldItem[];
+  /** Health and mana that came with it. */
+  health: number;
+  mana: number;
 }
 
 export interface Helper {
@@ -203,7 +216,11 @@ export interface Guard extends Unit {
   gift: { damage: number; health: number; pace: number };
   post: Point;
   /** Health gained each tick, and for how many more. */
-  mending: { perTick: number; ticksLeft: number } | null;
+  mending: { perTick: number; ticksLeft: number; ability: AbilityId; rank: number } | null;
+  /** Ticks until it next turns the monsters round it on itself, if it does that. */
+  tauntIn: number;
+  /** Who last shot at it, or 0. */
+  shooterId: number;
   /** Ticks until it leaves. */
   leavesIn: number;
 }
