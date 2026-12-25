@@ -160,7 +160,7 @@ export const ABILITIES = {
     cooldownSeconds: 5,
     levelNeeded: BASIC,
     radius: 105,
-    damage: [60, 95, 130, 165, 205, 250, 300, 355],
+    damage: [37, 45, 52, 105, 135, 200, 255, 320],
   },
   stomp: {
     name: 'Stomp',
@@ -199,8 +199,8 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 340,
     cone: { degrees: 50 },
-    damage: [30, 45, 60, 75, 95, 120, 150, 185],
-    attackShare: [0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4],
+    damage: [26, 32, 38, 70, 95, 120, 150, 185],
+    attackShare: [0.6, 0.65, 0.7, 0.95, 1.1, 1.2, 1.3, 1.4],
   },
   frost: {
     name: 'Frost',
@@ -311,8 +311,8 @@ export const ABILITIES = {
     castRange: 280,
     dash: 'through',
     line: { width: 90 },
-    damage: [16, 30, 46, 64, 85, 110, 140, 175],
-    attackShare: [0.4, 0.55, 0.7, 0.85, 0.95, 1.05, 1.15, 1.25],
+    damage: [16, 22, 28, 58, 85, 110, 140, 175],
+    attackShare: [0.4, 0.45, 0.5, 0.8, 0.95, 1.05, 1.15, 1.25],
   },
   knives: {
     name: 'Fan of knives',
@@ -353,7 +353,7 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 400,
     chain: { targets: [4, 5, 6, 7, 7, 8, 8, 9], hop: 170 },
-    damage: [40, 63, 86, 108, 140, 180, 230, 290],
+    damage: [34, 40, 46, 90, 118, 150, 168, 186],
   },
   field: {
     name: 'Static field',
@@ -399,9 +399,9 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 340,
     line: { width: 120 },
-    damage: [5, 7, 9, 11, 14, 18, 23, 29],
-    slow: { toSpeed: 0.5, seconds: [0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7] },
-    pulses: { count: 21, everySeconds: 0.5 },
+    damage: [3, 4, 5, 8, 11, 14, 17, 21],
+    slow: { toSpeed: 0.5, seconds: [1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2] },
+    pulses: { count: 11, everySeconds: 1 },
   },
   regrowth: {
     name: 'Regrowth',
@@ -448,7 +448,7 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 210,
     line: { width: 170 },
-    damage: [55, 90, 125, 160, 200, 245, 295, 350],
+    damage: [36, 44, 50, 104, 134, 196, 252, 320],
   },
   challenge: {
     name: 'Challenge',
@@ -527,7 +527,7 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 170,
     radius: 120,
-    damage: [60, 100, 140, 180, 225, 275, 330, 390],
+    damage: [36, 45, 51, 103, 135, 200, 255, 320],
   },
   undertow: {
     name: 'Undertow',
@@ -626,7 +626,7 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 270,
     line: { width: 80 },
-    damage: [60, 100, 140, 180, 225, 275, 330, 390],
+    damage: [36, 46, 52, 108, 140, 205, 265, 330],
   },
   tailwind: {
     name: 'Tailwind',
@@ -677,7 +677,7 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 440,
     line: { width: 90 },
-    damage: [50, 80, 110, 140, 185, 240, 305, 380],
+    damage: [33, 40, 46, 88, 118, 155, 172, 188],
   },
   deepfreeze: {
     name: 'Deep freeze',
@@ -718,7 +718,7 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 420,
     radius: 100,
-    damage: [44, 68, 92, 116, 152, 195, 248, 310],
+    damage: [34, 39, 46, 88, 118, 150, 170, 190],
   },
   gravity: {
     name: 'Grave pull',

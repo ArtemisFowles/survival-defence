@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.28.0**, on `main`: eight ranks for Q, E and F and four for the ultimate, casters' damage growing the most, and an orb for spell damage in each shop. Waiting for the owner to try it, to see whether spells get too strong.
+- Version **0.28.1**, on `main`: weaker Q abilities, measured against the health of each wave. Waiting for the owner to try it.
+  0.28.0 was: eight ranks for Q, E and F and four for the ultimate, casters' damage growing the most, and an orb for spell damage in each shop.
   0.27.0 was: on phones, two fingers move the camera, holding an ability shows what it does, and the buttons on the left are smaller.
   0.26.0 was: pulled monsters no longer stack, a jet of frost for Frostweaver's ultimate, a slower Storm ride, and a camera that can leave the hero.
   0.25.1 put improving the ultimate on T, as Shift+R reloaded the owner's page. Never put anything on R with Shift.
@@ -143,6 +144,12 @@ A number that used to be the same at every rank can now be a list (`atRank()`). 
 With items and monsters hitting a quarter as hard (`DMG=0.25`), to see the late game, Frostweaver went from losing at wave 31 to 40 and Stormcaller from 41 to 50. Soulbinder and Wildkeeper did not move
 (23 and 31), nor most fighters, except Longshot, 23 to 31. One seed only.
 
+**Strength of Q** (0.28.1, as asked). One Q should take 80 to 130% of the health of an ordinary monster (devil, skeleton, spider, wraith) without items early on, as a rank is learned, and less if it slows.
+Tuskers, beetles, trolls, golems and bosses take more; hounds may die at once. From wave 30 it is judged *with* items. Beyond wave 42 only Heartseeker may kill in one, everybody else needs two or, for those who live by
+their attacks, three or four. Heartseeker (one target) and Iron chains (weak, for pulling) were left alone. This overrides "the first four ranks kept their numbers" and "2.7 times" above for Q.
+Tangling roots strikes 11 times, once a second, instead of 21, for well under half the damage. With all their gold in items casters take 75 to 100% at waves 41 to 46, with one Sunheart orb about 50%, with none 21 to 27%.
+That gap comes from the items, not from Q. On seed 1 without items heroes lose at waves 13 to 17 (13 to 21 before), Duskhunter at 7. With items Wildkeeper went from 33 to 20, Tidebreaker 31 to 21 and Windlancer 27 to 17; the rest are within four waves, Bulwark, Nightblade and Stormcaller later than before.
+
 **Spell items** (0.28.0). The owner wants a choice between spell damage with mana, and cooldown with mana, and never both in one item. The second was there already (Sage band, Seer band, Timeless crown), so the
 Kindled, Blazing and Sunheart orbs are its partner, at the same price and with the same mana. The bands' mana went up to match, 2 to 3, 5 to 8 and 10 to 16. Robes are the sturdy choice. Three orbs and three crowns
 beat six of either, which a test keeps so. In `balance.sh`, NOORB=1 leaves the orbs out.
@@ -231,7 +238,7 @@ Steps 0 to 4 on a computer are the moonlit look, 5 and 6 the cartoon as a last r
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 253 tests at 0.28.0
+    npm test                          # 253 tests at 0.28.1
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"
