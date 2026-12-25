@@ -385,6 +385,43 @@ describe('monsters', () => {
     expect(target()).toBe(other.id);
   });
 
+  it('take someone they can reach once others have kept them from their target for a second and a half', () => {
+    for (const type of ['overlord', 'standard'] as const) {
+      const { world, tank, other, monster, put, target } = shared();
+      Object.assign(monster, { type, x: 700, y: 350, health: 1e6 });
+      const { radius, attackRange } = MONSTERS[type];
+      // The tank stands in the way, and is well able to take it.
+      put(tank, 700 - radius - HEROES[tank.type].radius - attackRange / 2, 350);
+      put(other, 560, 350);
+      Object.assign(tank, { cooldown: 1e6 });
+      monster.mood = { type: 'chase', targetId: other.id, lostFor: 0 };
+      const pin = () => Object.assign(monster, { x: 700 + (world.tick % 2), y: 350 });
+      for (let i = 0; i < toTicks(1.5); i++) {
+        pin();
+        step(world);
+        expect(target()).toBe(other.id);
+      }
+      pin();
+      const { health } = tank;
+      run(world, 0.2);
+      expect(target()).toBe(tank.id);
+      expect(tank.health).toBeLessThan(health);
+    }
+  });
+
+  it('keep after their target if nobody else is in reach, or while they are getting on', () => {
+    const { world, tank, other, monster, put, target } = shared();
+    put(tank, 700, 60);
+    put(other, 560, 350);
+    Object.assign(monster, { x: 700, y: 350 });
+    monster.mood = { type: 'chase', targetId: other.id, lostFor: 0 };
+    for (let i = 0; i < toTicks(4); i++) {
+      Object.assign(monster, { x: 700, y: 350 });
+      step(world);
+      expect(target()).toBe(other.id);
+    }
+  });
+
   it('turn on whoever hurts them from afar, but only once their hero has been away', () => {
     const { tank, other, monster, target } = shared();
     provoke(monster, other);

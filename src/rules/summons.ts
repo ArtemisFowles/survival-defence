@@ -72,6 +72,8 @@ function taunt(world: World, guard: Guard, radius: number): void {
     if (m.health <= 0 || distance(m, guard) > radius || !clearLine(world.level, guard, m, 0)) continue;
     const { mood } = m;
     if (mood.type === 'chase' && world.guards.some((g) => g.id === mood.targetId && g.health > 0)) continue;
+    // One that could not get at it a moment ago would only stand there again.
+    if (mood.type === 'chase' && mood.gaveUp === guard.id) continue;
     provoke(m, guard, true);
   }
 }

@@ -2,13 +2,13 @@ import type { Level, Point } from '../data/level';
 import { MONSTERS, monsterType, type MonsterType, type MonsterTypeId } from '../data/units';
 import { extraHealth, TOGETHER, WAVE_TIMING } from '../data/waves';
 import { burnAround, castIfInRange, continueDash, continueRide, keepUp, learn, slide, turnBeam, updateBuffs, updateZones, whyNotCast } from './abilities';
-import { endCharge, foes, heroFights, inReach, LOOKS_AGAIN, monsterFights, refill, shootInPassing, updateArrows, updateSpits } from './combat';
+import { endCharge, type Foe, foes, heroFights, inReach, LOOKS_AGAIN, monsterFights, refill, shootInPassing, updateArrows, updateSpits } from './combat';
 import { distance } from './geometry';
 import { castHelperSpell, sendHero, updateHelper } from './helper';
 import { buy, sell, useItem } from './items';
 import { steer, walkTowards } from './movement';
 import { nextRandom } from './random';
-import { heroStats, monsterStats } from './stats';
+import { guardStats, heroStats, monsterStats } from './stats';
 import { clearGuards, updateGuards } from './summons';
 import { addGold, addLevels, goToWave } from './testing';
 import { clearLine, joinRoute, lanePoint, nearestFit, roomEachSide } from './terrain';
@@ -22,6 +22,7 @@ import {
   type GameEvent,
   type Hero,
   type Monster,
+  type MonsterMood,
   type World,
 } from './world';
 
@@ -428,6 +429,11 @@ function updateMonster(world: World, monster: Monster, events: GameEvent[]): voi
           foe = foes(world).find((f) => f.unit.id === other.id)!;
         }
       }
+      const instead = whenHeldUp(world, monster, mood, stats, foe);
+      if (instead) {
+        monster.mood = mood = { type: 'chase', targetId: instead.unit.id, lostFor: 0, gaveUp: foe.unit.id };
+        foe = instead;
+      }
       if (mood.lostFor < toTicks(stats.giveUpSeconds)) {
         if (stats.charge) charge(monster, foe.unit, stats.charge);
         monsterFights(world, monster, foe, events);
@@ -458,6 +464,25 @@ function updateMonster(world: World, monster: Monster, events: GameEvent[]): voi
   world.leaks++;
   world.lives = Math.max(0, world.lives - (stats.boss?.lives ?? 1));
   events.push({ type: 'leak', monsterId: monster.id });
+}
+
+/** Ticks of getting nowhere after which a monster that cannot reach its target takes one it can. */
+const BLOCKED = toTicks(1.5);
+
+/** Whoever a monster should strike instead, once others have kept it from its target for a while: the closest in reach. */
+function whenHeldUp(world: World, monster: Monster, mood: MonsterMood & { type: 'chase' }, stats: MonsterType, foe: Foe): Foe | undefined {
+  const reaches = ({ unit, isHero }: Foe) => inReach(world, monster, stats, unit, isHero ? heroStats(unit) : guardStats(unit));
+  if (reaches(foe)) {
+    delete mood.held;
+    return undefined;
+  }
+  // Shuffling to and fro behind the others is no more use than standing still.
+  const enough = (stats.speed / TICKS_PER_SECOND) * BLOCKED * 0.3;
+  if (!mood.held || distance(monster, mood.held) > enough) mood.held = { x: monster.x, y: monster.y, ticks: 0 };
+  if (++mood.held.ticks <= BLOCKED) return undefined;
+  const others = foes(world).filter(reaches);
+  const closest = nearest(monster, others.map((f) => f.unit));
+  return others.find((f) => f.unit === closest);
 }
 
 /** Starts a rush if there is room for one, and ends it if it has gone on for too long. */

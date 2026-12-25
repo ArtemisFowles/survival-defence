@@ -233,9 +233,10 @@ export type MonsterMood =
   | { type: 'walk' }
   /**
    * Fixed on a hero or guard. `lostFor` counts ticks since it was last in range or did any harm,
-   * and `awayFor` only since it was last in range.
+   * and `awayFor` only since it was last in range. `held` is where it last got on from and for how many ticks it has not since,
+   * and `gaveUp` whom it turned from because others stood in the way.
    */
-  | { type: 'chase'; targetId: number; lostFor: number; awayFor?: number; };
+  | { type: 'chase'; targetId: number; lostFor: number; awayFor?: number; held?: Point & { ticks: number }; gaveUp?: number };
 
 export interface Monster extends Unit {
   type: MonsterTypeId;

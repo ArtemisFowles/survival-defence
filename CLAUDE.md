@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.34.1**, on `main`: "Killing blow!" when Flicker strike is ready again.
+- Version **0.34.2**, on `main`: monsters kept from their target turn on someone they can reach.
+  0.34.1 was: "Killing blow!" when Flicker strike is ready again.
   0.34.0 was: thorns that return a share of the blow, richer boss rewards, a shop on the right that can be moved, and wraiths before spiders.
   0.33.0 was: a dragon for half the time with free abilities, shooting on the move in Blood moon, a damage meter, pings between players, and attack damage in every close fighter's area attack. The owner is trying it with a friend.
   0.32.0 was: chat, pings on the ground for bots, and bots that hold the junction.
@@ -182,6 +183,9 @@ With all of 0.23.0, heroes with items lose at waves 17 to 27 on seed 1, the same
 them off a Nightblade. Once the hero is out of range it looks round every 3 seconds (`LOOKS_AGAIN`) and takes the closest it can notice. Our addition: by then it also turns
 on whoever hurts it from further away, or an archer beyond 200 could still stand and shoot while a friend ran about.
 
+**Blocked monsters** (0.34.2, as asked). A boss after a treant behind the hero and another treant stood still and hit nobody. Any monster that has got nowhere for 1.5 seconds (`BLOCKED`) and cannot reach its target now takes the closest it can reach.
+Shuffling to and fro counts as getting nowhere, chasing someone who runs does not, so a tank still holds them. Our addition: the taunt of a treant it gave up on does not turn it back (`gaveUp`); Challenge does.
+
 **Tuskers** (0.25.0). "Boars" to the owner, who found them too strong as they kept up their charge for ever. A charge lasts 3 seconds at most, needs a run-up of 60, and is followed by
 10 seconds of rest, whether or not it lands. The heavy blow only comes at the end of a charge.
 
@@ -312,7 +316,7 @@ Each hero has a weapon (`WEAPONS`) with a sound for the swing or shot and one fo
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 293 tests at 0.34.1
+    npm test                          # 295 tests at 0.34.2
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"
