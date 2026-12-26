@@ -1,6 +1,6 @@
 # Survival defence: handover
 
-Read this first when picking the project up. `README.md` has the controls, heroes, rules of play and a map of
+`HANDOVER.md` is the short introduction: where things stand, how a version is made, and what waits for an answer. `README.md` has the controls, heroes, rules of play and a map of
 the code. This file has what is not there: how the owner wants to work, what was decided and why, what is open,
 and what went wrong before. Update it when any of that changes.
 
@@ -19,7 +19,7 @@ and what went wrong before. Update it when any of that changes.
   0.32.0 was: chat, pings on the ground for bots, and bots that hold the junction.
   0.31.2 was: no more hiss of rain, and a sound for each weapon.
   0.31.1 was: stronger Tangling roots from rank 4.
-  0.31.0 was: treants that taunt, hunt spiders and can be sent elsewhere, Regrowth by share of health, 10 seconds to give an item back, and a question before the page is left. Waiting for the owner to try it with 0.30.0 and 0.29.
+  0.31.0 was: treants that taunt, hunt spiders and can be sent elsewhere, Regrowth by share of health, 10 seconds to give an item back, and a question before the page is left.
   0.30.0 was: one or two bots beside a single player.
   0.29.1 was: treants that take after their hero, and cheaper mana potions, to match the healing ones.
   0.29.0 was: items a quarter weaker, less from each point of agility and intellect, cleave and critical hits on separate items, grand items made from middle ones, cheaper healing potions, and golems that reach.
@@ -48,10 +48,11 @@ and what went wrong before. Update it when any of that changes.
 3. **How the game runs on the owner's phone**, and which phone it is. Asked, not answered. And the frame rate on the owner's laptop with twice the monsters. The aim is now 40 or more. Never measured on a real graphics card.
 4. **Is the game hard enough, or too hard?** The owner and a friend have reached the end as Nightblade and Wildkeeper (0.34.3). And do the weapon sounds of 0.31.2 suit? They were checked by measurement only, never heard.
 5. **Co-op numbers**: how many monsters and lives, equal shares of gold for all, and how much waves overlap (`TOGETHER`). All chosen by us, tested only by a simulated team.
-6. **Does connecting work between real homes?** The public introducer could not be reached from where this was built. It was tested with a local one.
+6. **Does connecting work between real homes?** The public introducer could not be reached from where this was built. It was tested with a local one. The owner has since played whole games with a friend, so it seems to, but nobody has said from where.
 7. **Bosses**: is 25 lives for a boss that gets through, and the whole game for the last, right? And do they fall about halfway for a real player?
 8. **Should Soulbinder's "Soul feast" be renamed?** An ability of the original game has the same name. Asked with 0.25.1, not answered.
-9. The game's name and setting. "Survival defence" is a working title.
+9. **The guide** (0.36.0): are nine pages too many, is it enough that phones do not see the shop open, and should bots, pings and chat have a page?
+10. The game's name and setting. "Survival defence" is a working title.
 
 ## How the owner wants to work
 
@@ -85,7 +86,7 @@ at about wave 18 and fours at 20 to 27, against 8 to 18 alone. The simulated tea
 if it is out of sight. The host passes them on, and they count with chat towards six in six seconds. No part of the rules. Bots' flags and names have those colours too.
 
 **Damage meter** (0.33.0, as asked): `meter.ts`, above the small map, a click on its head folds it. `hero.dealt` counts health really taken, not what a last blow did beyond it, and includes treants and guards, burning and thorns.
-The second number is damage a second over the last 10. On phones only the totals.
+The second number is damage a second over the last 10. On phones only its name until tapped (0.35.0).
 
 **Bots** (0.30.0, as asked): one or two beside a single player, never three, each with a hero the player picks on the choice screen. They act by themselves and need not follow the player.
 - `src/client/bot.ts` looks at the world and gives ordinary commands, so the rules know nothing of it. It must walk to shops and pay. A bot counts as a player in `TOGETHER`: our choice, to be judged by the owner.
@@ -350,7 +351,7 @@ To try co-op without the public service, run the `peer` package from npm on some
 `VITE_INTRODUCER=127.0.0.1:<port>`, and open the file in several browsers.
 
 Then play it in a browser. In `npm run dev`, `window.game` gives `world()` and `renderer` for setting up a scene. `tools/still.cjs` takes pictures
-of a staged fight. Check the hero choice screen at 1366×768 and 1000×700.
+of a staged fight, and `tools/look-*.cjs` play the guide, a phone with bots, and a game between a computer and a phone. Check the hero choice screen at 1366×768 and 1000×700.
 
 For a new version: raise it in `package.json` and `package-lock.json` (two places), copy `dist/index.html` to `builds/`, update the README, push.
 
