@@ -141,6 +141,8 @@ Frostweaver's **Winter's breath** (R) is a jet of frost that follows the mouse f
 to it, so it can be kept on one or swept over many. Frostweaver stands still meanwhile. Any movement key, a right-click or another ability ends it.
 On a phone it aims itself, a finger on the map turns it, and tapping the ability again ends it.
 
+Windlancer's **Frenzy** marks whoever an attack is aimed at, up to 10 times, and each mark makes attacks on that monster faster. Marks never wear off, so you can fight something else and come back. A green picture over the monster counts them.
+
 Windlancer's **Storm ride** (R) strikes 7 to 13 times, 0.2 seconds apart, each time from right behind a monster, going from one to the next and round again if there are few, so a single one takes every blow.
 Nothing can hurt or stop Windlancer on the way. While Tailwind is up, each attack and each blow of Storm ride sends wind on through its target, which
 opens into a cone of 45 degrees and strikes every monster up to 200 behind it.

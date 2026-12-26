@@ -2300,17 +2300,34 @@ describe('the six heroes with passives', () => {
     expect([target, a, b, c].map((m) => 9999 - m.health)).toEqual([base.damage, share, share, 0]);
   });
 
-  it('Frenzy builds up on one monster, up to a limit, and starts again on another', () => {
+  it('Frenzy marks each monster up to a limit, for good, and each is attacked as fast as its own marks allow', () => {
     const { world, hero, base } = ready('windlancer', 1);
     const [one, other] = [still(world, 650, 350), still(world, 550, 350)];
+    const speed = (s: { secondsPerAttack: number }) => HEROES.windlancer.secondsPerAttack / s.secondsPerAttack;
     hero.cooldown = 0;
     run(world, 20, [attack(one)]);
-    expect(hero.streak.blows).toBeGreaterThan(10);
-    const speed = (s: { secondsPerAttack: number }) => HEROES.windlancer.secondsPerAttack / s.secondsPerAttack;
+    expect(one.frenzy).toEqual({ [hero.id]: 10 });
     expect(speed(heroStats(hero))).toBeCloseTo(speed(base) + 0.4);
+    // Another starts from nothing, and is not struck at the speed of the first.
     hero.cooldown = 0;
     step(world, [attack(other)]);
-    expect(hero.streak).toEqual({ targetId: other.id, blows: 1 });
+    expect(other.frenzy).toEqual({ [hero.id]: 1 });
+    expect(hero.cooldown).toBe(toTicks(base.secondsPerAttack));
+    // Long after, the first still has all of its marks.
+    run(world, 60, [{ type: 'stop', heroId: hero.id } as Command, { type: 'move', heroId: hero.id, x: 600, y: 350 }]);
+    hero.cooldown = 0;
+    step(world, [attack(one)]);
+    expect(one.frenzy).toEqual({ [hero.id]: 10 });
+    expect(hero.cooldown).toBeLessThan(toTicks(base.secondsPerAttack));
+  });
+
+  it('only a hero with Frenzy leaves marks', () => {
+    const { world, hero } = ready('berserker', 1);
+    const one = still(world, 650, 350);
+    hero.cooldown = 0;
+    run(world, 5, [attack(one)]);
+    expect(one.health).toBeLessThan(9999);
+    expect(one.frenzy).toBeUndefined();
   });
 
   it('Storm ride goes to each monster in turn, then round again, until it has struck 7 times', () => {

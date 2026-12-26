@@ -1,4 +1,4 @@
-import { ABILITIES, FLOW, type Ability, type AbilityId } from '../data/abilities';
+import { ABILITIES, FLOW, MOST_FRENZY, type Ability, type AbilityId } from '../data/abilities';
 import { HEROES } from '../data/units';
 import { TICKS_PER_SECOND, type Hero, type Monster, type World } from '../rules/world';
 
@@ -44,13 +44,16 @@ export interface Trouble {
   text: string;
   /** Whose picture stands for it. Several abilities and items do the same thing, and it is the thing that counts. */
   ability: AbilityId;
+  /** Endless for marks that never wear off. */
   secondsLeft: number;
+  /** For something that builds up: how far it has. */
+  count?: number;
 }
 
 const percent = (n: number) => `${Math.round(Math.abs(n) * 100)}%`;
 
-/** Everything at work on a monster now, the gravest first. */
-export function troubles(monster: Monster): Trouble[] {
+/** Everything at work on a monster now, the gravest first, and last the marks that hero `me` has left on it. */
+export function troubles(monster: Monster, me?: number): Trouble[] {
   const { stunnedFor, rootedFor, vulnerableFor, vulnerableTo, hamperedFor, hamperedTo, hamperedPace, slowedFor, slowedTo } = monster;
   const all: [ticks: number, name: string, ability: AbilityId, text: string][] = [
     [stunnedFor, 'Stunned', 'stomp', 'Cannot move or attack.'],
@@ -61,5 +64,8 @@ export function troubles(monster: Monster): Trouble[] {
       : [hamperedFor, 'Weakened', 'chains', `Does ${percent(1 - hamperedTo)} less damage.`],
     [slowedFor, 'Slowed', 'frost', `Moves ${percent(1 - slowedTo)} slower.`],
   ];
-  return all.filter(([ticks]) => ticks > 0).map(([ticks, name, ability, text]) => ({ name, ability, text, secondsLeft: ticks / TICKS_PER_SECOND }));
+  const found: Trouble[] = all.filter(([ticks]) => ticks > 0).map(([ticks, name, ability, text]) => ({ name, ability, text, secondsLeft: ticks / TICKS_PER_SECOND }));
+  const count = (me !== undefined && monster.frenzy?.[me]) || 0;
+  if (count > 0) found.push({ name: 'Marked', ability: 'frenzy', text: `You attack it faster for each of ${count} mark${count > 1 ? 's' : ''}, of ${MOST_FRENZY} at most. They never wear off.`, secondsLeft: Infinity, count });
+  return found;
 }

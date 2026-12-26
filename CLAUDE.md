@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.39.0**, on `main`: items that heal from ability damage.
+- Version **0.40.0**, on `main`: Frenzy leaves lasting marks on monsters.
+  0.39.0 was: items that heal from ability damage.
   0.38.0 was: Ball lightning shoots like a hero, and Forked lightning reaches one more monster with every rank.
   0.37.1 was: a weaker Static field.
   0.37.0 was: Storm ride strikes a lone monster with every blow, Tailwind sends wind through the target, and a pause no longer lowers the picture.
@@ -260,6 +261,10 @@ In 0.37.0, as asked, it always strikes its full 7 to 13 times: whoever in reach 
 and swing from there. It is 10 clear of it (`RIDE_GAP`, ours), and the side is fixed when it sets off (`ride.from`): before, a hero close by passed the monster, turned round and ended in front of it.
 Measured alone, with few items: 76% of the health of wave 10's boss, 63% of wave 20's, and all of wave 30's with grand items. Over eight seeds the simulated Windlancer loses at wave 22.5 on average with items (23.1 before) and at 13 to 15 without (the same), but it never spends the ultimate on a lone boss, so that says nothing about bosses. If too strong, let blows on the same monster count for less first.
 
+**Frenzy** (0.40.0, as asked) leaves marks on the monster instead of counting blows in a row, so that striking another by accident while kiting loses nothing. Up to 10, and they never wear off, not even when Windlancer dies. The speed for each mark is as it was.
+Our choices: only Windlancer attacks faster for them, each Windlancer has their own (`monster.frenzy`, by hero), only attacks on the target itself leave them (not Tailwind's wind, Skewer or Storm ride), and a green picture with the count shows over the monster to that player only.
+A blow now takes its pace from the marks on its own target, where the first blow on another used to go at the speed built up on the last. Over six seeds the simulated player loses at wave 21.8 on average, 22.3 before, which is chance: it seldom changes target.
+
 **Tailwind** (0.37.0, as asked) is no cleave any more, which the owner found haphazard. An attack goes on through its target into a wedge of 45 degrees, as asked, 200 long, our choice (`pierce`, `PIERCE`, `pierced()`), at the same shares as before. Those beside the target
 are not touched, and walls shelter. Cleave items still work besides. The blows of Storm ride do the same while it is up, for the share of *their* damage, which clears a crowd of 20 in one go: the owner asked for "absolutely insane".
 On attacks it heals by lifesteal as cleave does, on Storm ride not. The wind is `gust()`, drawn as long as it reaches. Bots use Tailwind first if there is mana for both, our addition.
@@ -361,7 +366,7 @@ Each hero has a weapon (`WEAPONS`) with a sound for the swing or shot and one fo
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 307 tests at 0.39.0
+    npm test                          # 308 tests at 0.40.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"

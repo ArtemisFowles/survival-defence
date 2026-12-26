@@ -78,6 +78,10 @@ describe('what is at work on a monster', () => {
     expect(challenged!.secondsLeft).toBeCloseTo(7, 0);
     Object.assign(monster, { slowedFor: 30, slowedTo: 0.6 });
     expect(troubles(monster).map((t) => t.text)).toContain('Moves 40% slower.');
+    // Marks are shown only to whoever left them.
+    monster.frenzy = { 1: 3 };
+    expect(troubles(monster, 1).at(-1)).toMatchObject({ name: 'Marked', count: 3 });
+    expect(troubles(monster, 2).some((t) => t.name === 'Marked')).toBe(false);
   });
 });
 

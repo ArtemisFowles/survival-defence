@@ -1988,7 +1988,7 @@ export class Renderer {
     this.small = [];
     const seen = new Map<string, number>();
     for (const m of world.monsters) {
-      if (!(m.stunnedFor || m.rootedFor || m.vulnerableFor || m.hamperedFor || m.slowedFor)) continue;
+      if (!(m.stunnedFor || m.rootedFor || m.vulnerableFor || m.hamperedFor || m.slowedFor || m.frenzy?.[this.me])) continue;
       const over = this.onScreen(this.drawnAt(m, alpha), (this.figures.get(m.id)?.puppet.height ?? 60) + 14);
       if (over.x > -40 && over.y > -40 && over.x < this.page.w + 40 && over.y < this.page.h + 80) this.drawTroubles(m, over, seen);
     }
@@ -2138,18 +2138,18 @@ export class Renderer {
 
   /** The same over a monster, smaller, with the seconds on the picture as there may be a crowd. */
   private drawTroubles(monster: Monster, over: Point, seen: Map<string, number>): void {
-    const all = troubles(monster);
+    const all = troubles(monster, this.me);
     const size = monsterType(monster.type).boss ? 24 : 17;
     all.forEach((what, i) => {
-      const { ability, name, secondsLeft } = what;
+      const { ability, name, secondsLeft, count } = what;
       // How long it was to begin with, which the rules do not keep.
       const key = `${monster.id} ${name}`;
       const whole = Math.max(secondsLeft, this.longest.get(key) ?? 0);
       seen.set(key, whole);
       const x = over.x + (i - (all.length - 1) / 2) * (size + 3) - size / 2;
       const y = over.y - size - 5;
-      this.drawSmall(ability, x, y, size, secondsLeft / whole, COLOURS.foe);
-      this.write(String(Math.ceil(secondsLeft)), x + size / 2, y + size * 0.72, size * 0.6, COLOURS.text, 1);
+      this.drawSmall(ability, x, y, size, count ? 1 : secondsLeft / whole, count ? COLOURS.good : COLOURS.foe);
+      this.write(String(count ?? Math.ceil(secondsLeft)), x + size / 2, y + size * 0.72, size * 0.6, COLOURS.text, 1);
       this.small.push({ x, y, size, trouble: what });
     });
   }

@@ -14,7 +14,7 @@ export interface AbilityStats extends ItemStats {
   moreTargets?: number;
   /** Added to `EXTRA_ARROW`, the share of its damage that each of those takes. */
   extraArrow?: number;
-  /** 0.05 means attacks are 5% faster for each blow in a row on the same monster. */
+  /** 0.05 means attacks are 5% faster on a monster for each mark the hero has left on it. */
   frenzy?: number;
   /** 0.1 means the hero takes 10% less damage. */
   toughness?: number;
@@ -667,7 +667,7 @@ export const ABILITIES = {
   },
   frenzy: {
     name: 'Frenzy',
-    text: 'You attack faster with each blow in a row on the same monster.',
+    text: 'Each attack marks its target, and you attack it faster for every mark. Marks never wear off, even if you fight something else in between.',
     mana: 0,
     cooldownSeconds: 0,
     levelNeeded: BASIC,

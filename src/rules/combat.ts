@@ -1,4 +1,4 @@
-import { ABILITIES, CLEAVE_REACH, EXTRA_ARROW, PIERCE, type Ability } from '../data/abilities';
+import { ABILITIES, CLEAVE_REACH, EXTRA_ARROW, MOST_FRENZY, PIERCE, type Ability } from '../data/abilities';
 import { experienceForNextLevel } from '../data/levelling';
 import { MONSTERS, monsterType, type UnitStats } from '../data/units';
 import { CRITICAL_DAMAGE, type OnHit } from '../data/items';
@@ -52,7 +52,8 @@ function readyToStrike(
 }
 
 export function heroFights(world: World, hero: Hero, target: Monster, events: GameEvent[]): void {
-  const stats = heroStats(hero);
+  // As fast as the marks on this target allow, whoever was struck last.
+  const stats = heroStats({ ...hero, streak: { targetId: target.id, blows: target.frenzy?.[hero.id] ?? 0 } });
   if (!readyToStrike(world, hero, stats, target, monsterStats(target), events)) return;
   const gap = distance(hero, target) - stats.radius - MONSTERS[target.type].radius;
   const far = 1 + stats.farDamage * Math.min(1, Math.max(0, gap / stats.attackRange));
@@ -202,8 +203,8 @@ function landHit(world: World, hero: Hero, target: Monster, damage: number, even
   const dealt = hurtMonster(world, hero, target, damage, events);
   const stats = heroStats(hero);
   gainFury(hero, stats.fury?.perAttack ?? 0);
-  const { streak } = hero;
-  hero.streak = { targetId: target.id, blows: streak.targetId === target.id ? streak.blows + 1 : 1 };
+  if (stats.frenzy > 0) target.frenzy = { ...target.frenzy, [hero.id]: Math.min(MOST_FRENZY, (target.frenzy?.[hero.id] ?? 0) + 1) };
+  hero.streak = { targetId: target.id, blows: target.frenzy?.[hero.id] ?? 0 };
   const { health, lifeSteal, cleave, pierce } = stats;
   if (hero.respawnIn === 0) hero.health = Math.min(health, hero.health + dealt * lifeSteal);
 

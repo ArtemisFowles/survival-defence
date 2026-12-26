@@ -137,7 +137,7 @@ function statLines(stats: AbilityStats[], power: number, rank?: number): string[
     ['cleave', () => `Monsters beside the target take ${percent('cleave')}% of attack damage`],
     ['pierce', () => `Everything up to ${PIERCE.reach} behind the target, in a ${PIERCE.degrees} degree cone, takes ${percent('pierce')}% of the blow`],
     ['moreTargets', () => `${each('moreTargets')} more targets, for ${list(stats.map((s) => Math.round((EXTRA_ARROW + (s.extraArrow ?? 0)) * 100)))}% damage each`],
-    ['frenzy', () => `Each blow in a row makes attacks ${percent('frenzy')}% faster, up to ${MOST_FRENZY} times`],
+    ['frenzy', () => `Each mark makes your attacks on that monster ${percent('frenzy')}% faster, up to ${MOST_FRENZY} marks`],
     ['lifeSteal', () => `Heals for ${percent('lifeSteal')}% of attack damage`],
     ['allDamage', () => `All your damage is ${percent('allDamage')}% higher`],
     ['allLeech', () => `Heals for ${percent('allLeech')}% of all damage you do`],

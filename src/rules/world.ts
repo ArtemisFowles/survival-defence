@@ -195,7 +195,7 @@ export interface Hero extends Unit {
   } | null;
   dash: Dash | null;
   ride: Ride | null;
-  /** The monster it struck last, and how many times in a row. */
+  /** The monster it struck last, and how many marks of frenzy it has left on that one. */
   streak: { targetId: number; blows: number };
   /** Abilities cast in quick succession, and ticks until that is forgotten. */
   flow: { casts: number; ticksLeft: number };
@@ -278,6 +278,8 @@ export interface Monster extends Unit {
   vulnerableTo: number;
   /** Ticks for which it cannot leave its place. */
   rootedFor: number;
+  /** Marks left by heroes with frenzy, by hero. They stay for as long as it lives. */
+  frenzy?: Record<number, number>;
   /** Being dragged to a hero, or to a place. */
   pulledBy: { heroId: number; to: Point | null; ticksLeft: number } | null;
 }

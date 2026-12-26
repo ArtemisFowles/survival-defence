@@ -815,7 +815,8 @@ function explain(): void {
   const { buff, trouble } = small;
   setText(ui.explainName, trouble?.name ?? ABILITIES[buff!.ability].name);
   setText(ui.explainText, trouble?.text ?? describeUnderWay(myHero(), buff!).map((line) => `${line}.`.replace('..', '.')).join('\n'));
-  setText(ui.explainTime, `${(trouble ?? buff!).secondsLeft.toFixed(1)} seconds left`);
+  const { secondsLeft } = trouble ?? buff!;
+  setText(ui.explainTime, Number.isFinite(secondsLeft) ? `${secondsLeft.toFixed(1)} seconds left` : 'For good');
   ui.explain.style.left = `${Math.min(mouse!.clientX + 14, window.innerWidth - ui.explain.offsetWidth - 8)}px`;
   ui.explain.style.top = `${Math.max(8, mouse!.clientY - ui.explain.offsetHeight - 10)}px`;
 }
