@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.34.3**, on `main`: the camera goes back to the hero when it returns from death.
+- Version **0.34.4**, on `main`: treants take less of their hero's damage and speed.
+  0.34.3 was: the camera goes back to the hero when it returns from death.
   0.34.2 was: monsters kept from their target turn on someone they can reach.
   0.34.1 was: "Killing blow!" when Flicker strike is ready again.
   0.34.0 was: thorns that return a share of the blow, richer boss rewards, a shop on the right that can be moved, and wraiths before spiders.
@@ -41,7 +42,7 @@ and what went wrong before. Update it when any of that changes.
 2. **Shields.** The owner said shields will not keep up late in the game and wanted to talk about it. As a proposal,
    Guard and Challenge now also absorb a share of full health (`shield.ofHealth`). Not yet approved.
 3. **How the game runs on the owner's phone**, and which phone it is. Asked, not answered. And the frame rate on the owner's laptop with twice the monsters. The aim is now 40 or more. Never measured on a real graphics card.
-4. **Is the game hard enough, or too hard?** And do the weapon sounds of 0.31.2 suit? They were checked by measurement only, never heard.
+4. **Is the game hard enough, or too hard?** The owner and a friend have reached the end as Nightblade and Wildkeeper (0.34.3). And do the weapon sounds of 0.31.2 suit? They were checked by measurement only, never heard.
 5. **Co-op numbers**: how many monsters and lives, equal shares of gold for all, and how much waves overlap (`TOGETHER`). All chosen by us, tested only by a simulated team.
 6. **Does connecting work between real homes?** The public introducer could not be reached from where this was built. It was tested with a local one.
 7. **Bosses**: is 25 lives for a boss that gets through, and the whole game for the last, right? And do they fall about halfway for a real player?
@@ -157,6 +158,10 @@ There was no limit to attack speed. Beyond 3 a second more now counts for less, 
 **Treants** (0.29.1, as asked). The owner does not expect Wildkeeper to buy intellect, and wants Q to carry the early game and treants the late one. A treant gets half of its hero's attack damage, health and extra attack speed when called
 (`takesAfterHero`), so agility counts too and intellect a little. With damage and speed items they do about 1.6 times as much as before at wave 11, 2.4 at 26 and 4.7 at 46; without items 1.3. The description says what each would be like now.
 Over four seeds the simulated Wildkeeper loses at waves 17 to 31 with intellect items (17 to 20 before) and at 17 to 20 with damage and speed: it does not outlive the early waves long enough to show the late game.
+
+In 0.34.4, as asked, their shares of damage and attack speed went from a half to 30%, health stays at a half (`takesAfterHero`). The owner and a friend had reached the end of the game: Wildkeeper did 3.5 million damage, Nightblade 2.5, and the owner
+feels Nightblade should be a little ahead. Six treants with damage and speed items now do 57% of what they did at wave 46, 76% at 21 and about 90% at 6; with spell items 80% at 46. If treants did about 70% of that 3.5 million, the two come out about level. How much they did is not known:
+the damage meter counts them with their hero. If still too much, look at the extra levels of the top ranks (`older`) next, which add more than items do for a hero with spell items.
 
 In 0.31.0, all as asked: they turn monsters within 180 on themselves when called and every 2.5 seconds (`taunt`), unless those fight another treant or guard already. One shot at by a spider beyond its place goes after it
 (`huntsShooters`). While the ability is not ready, using it again sends those still standing to any place, for no mana (`canSend`, `sendSummons`). Five at rank 7, six at rank 8.
@@ -317,7 +322,7 @@ Each hero has a weapon (`WEAPONS`) with a sound for the swing or shot and one fo
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 295 tests at 0.34.3
+    npm test                          # 295 tests at 0.34.4
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"

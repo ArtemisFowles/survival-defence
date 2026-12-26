@@ -1900,7 +1900,7 @@ describe('the newer heroes', () => {
     expect(treant.x).toBeCloseTo(treant.post.x, -1);
   });
 
-  it('treants gain half of what their hero has, items and all, so that damage, health and speed serve better than intellect', () => {
+  it('treants gain a share of what their hero has, items and all, so that damage, health and speed serve better than intellect', () => {
     const treant = (...ids: ItemId[]) => {
       const { world, hero } = ready('wildkeeper');
       hero.abilities[2]!.rank = 1;
@@ -1909,9 +1909,9 @@ describe('the newer heroes', () => {
       return guardStats(world.guards[0]!);
     };
     const bare = treant();
-    expect(treant('warforgedBlade').damage).toBe(bare.damage + ITEMS.warforgedBlade.stats.damage / 2);
+    expect(treant('warforgedBlade').damage).toBe(bare.damage + Math.round(ITEMS.warforgedBlade.stats.damage * 0.3));
     expect(treant('titanHide').health - bare.health).toBeCloseTo(ITEMS.titanHide.stats.health / 2, -1);
-    expect(treant('tempestGloves').secondsPerAttack).toBeLessThan(bare.secondsPerAttack * 0.7);
+    expect(treant('tempestGloves').secondsPerAttack).toBeLessThan(bare.secondsPerAttack * 0.8);
     const each = (s: { damage: number; secondsPerAttack: number }) => s.damage / s.secondsPerAttack;
     expect(each(treant('twinCleaver'))).toBeGreaterThan(1.2 * each(treant('blazingOrb')));
   });

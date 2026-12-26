@@ -423,7 +423,7 @@ export const ABILITIES = {
   },
   treants: {
     name: 'Wake the wood',
-    text: 'Calls treants to hold a spot. They grow stronger with your level, and gain half of your attack damage, health and attack speed, items included. Monsters close by turn on them. Use it again while they stand to send them somewhere else.',
+    text: 'Calls treants to hold a spot. They grow stronger with your level, and gain half of your health and 30% of your attack damage and attack speed, items included. Monsters close by turn on them. Use it again while they stand to send them somewhere else.',
     mana: 75,
     cooldownSeconds: 30,
     levelNeeded: BASIC,

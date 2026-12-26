@@ -12,11 +12,11 @@ import { TICKS_PER_SECOND, toTicks, waveStrength, type GameEvent, type Guard, ty
 /** What one would have from its hero, if called now. */
 export function giftOf(hero: Hero, kind: SummonId): Guard['gift'] {
   const own = heroStats(hero);
-  const share = (SUMMONS[kind] as Summon).takesAfterHero ?? 0;
+  const share = (SUMMONS[kind] as Summon).takesAfterHero ?? { damage: 0, health: 0, attackSpeed: 0 };
   return {
-    damage: Math.round(own.damage * share),
-    health: Math.round(own.health * share),
-    pace: 1 + share * (HEROES[hero.type].secondsPerAttack / own.secondsPerAttack - 1),
+    damage: Math.round(own.damage * share.damage),
+    health: Math.round(own.health * share.health),
+    pace: 1 + share.attackSpeed * (HEROES[hero.type].secondsPerAttack / own.secondsPerAttack - 1),
   };
 }
 
