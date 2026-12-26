@@ -1,6 +1,6 @@
 # Handover: start here
 
-For whoever continues this project, written at version **0.37.0**. It takes a few minutes. Then read
+For whoever continues this project, written at version **0.37.1**. It takes a few minutes. Then read
 [`CLAUDE.md`](CLAUDE.md), which has every design decision with its reasons, the technical rules and what went wrong before.
 [`README.md`](README.md) has the controls, the heroes, the rules of play and a map of the code.
 If the three disagree, the code is right, then `CLAUDE.md`. Keep `CLAUDE.md` up to date with every version; this file only when the way of working changes.
@@ -20,6 +20,7 @@ All work is finished, released and pushed. Nothing is half done. The latest vers
 
 | Version | What to hear about |
 | --- | --- |
+| 0.37.1 | Static field slows by 25% (was 45%) and does a fifth less damage. Is Stormcaller still fun to play? |
 | 0.37.0 | Windlancer. Is Storm ride on a lone boss too strong now, and is Tailwind's cone long and wide enough? Does the picture keep its quality after a pause? |
 | 0.36.0 | The "How to play" guide. Are nine pages too many? Is it enough that phones see the stalls but not the open shop? Should bots, pings and chat have a page? |
 | 0.35.1 | Pictures on the phone's side buttons. Is each clear without holding it, the helper above all? |

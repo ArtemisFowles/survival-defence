@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.37.0**, on `main`: Storm ride strikes a lone monster with every blow, Tailwind sends wind through the target, and a pause no longer lowers the picture.
+- Version **0.37.1**, on `main`: a weaker Static field.
+  0.37.0 was: Storm ride strikes a lone monster with every blow, Tailwind sends wind through the target, and a pause no longer lowers the picture.
   0.36.0 was: a guide for new players.
   0.35.1 was: pictures instead of words on the phone's side buttons.
   0.35.0 was: on phones, other players are two letters and a health bar, and the ping is a round button beside the abilities.
@@ -255,6 +256,8 @@ Measured alone, with few items: 76% of the health of wave 10's boss, 63% of wave
 are not touched, and walls shelter. Cleave items still work besides. The blows of Storm ride do the same while it is up, for the share of *their* damage, which clears a crowd of 20 in one go: the owner asked for "absolutely insane".
 On attacks it heals by lifesteal as cleave does, on Storm ride not. The wind is `gust()`, drawn as long as it reaches. Bots use Tailwind first if there is mana for both, our addition.
 
+**Static field** (0.37.1, as asked): the owner found its damage too much for the slow it gives, so it slows by 25% rather than 45%, and does a fifth less at every rank. `balance.sh` says nothing about it, as its player never gets round to learning it.
+
 **Camera** (0.26.0). Arrow keys let it go of the hero, V or the button under the map ties it again, and so does the hero's return from death (0.34.3, as asked). Lamps and rain follow the camera. On phones since 0.27.0: two fingers draw the map along, and "Back to hero" shows only while the camera is away.
 
 **Close fighters** have 20 armour of their own (`CLOSE_ARMOUR`), as asked: the six heroes without `arrowSpeed`.
@@ -344,7 +347,7 @@ Each hero has a weapon (`WEAPONS`) with a sound for the swing or shot and one fo
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 304 tests at 0.37.0
+    npm test                          # 304 tests at 0.37.1
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"

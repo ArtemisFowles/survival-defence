@@ -374,8 +374,8 @@ export const ABILITIES = {
     levelNeeded: BASIC,
     castRange: 400,
     radius: 125,
-    damage: [12, 19, 26, 33, 43, 56, 71, 90],
-    slow: { toSpeed: 0.55, seconds: [0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8] },
+    damage: [10, 15, 21, 26, 34, 45, 57, 72],
+    slow: { toSpeed: 0.75, seconds: [0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8] },
     pulses: { count: 8, everySeconds: 0.5 },
   },
   blink: {
