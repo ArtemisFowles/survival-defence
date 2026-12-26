@@ -55,6 +55,15 @@ describe('keeping the picture smooth', () => {
     expect(pace.step).toBe(2);
   });
 
+  it('takes no notice of slow frames while the game is paused, nor of the first ones after', () => {
+    const pace = new Pace(8, 3);
+    play(pace, 5, () => 24);
+    for (let i = 0; i < 300; i++) pace.rest();
+    expect(pace.frame(1000)).toBe(false);
+    play(pace, 5, () => 24);
+    expect(pace.step).toBe(3);
+  });
+
   it('leaves a step chosen by hand alone', () => {
     const pace = new Pace(8, 1, false);
     play(pace, 10, () => 200);

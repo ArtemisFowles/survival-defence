@@ -451,6 +451,31 @@ export class Effects {
     if (thick > 0.9) this.cloud('glow', to, colour, { count: 1, size: thick * 13, grow: 0.6, life: life * 0.9, strength: 0.7, delay });
   }
 
+  /** Darts of wind flying out from one place in a wedge, spreading as they go. Those they reach at `struck` are blown at. */
+  gust(at: Spot, facing: number, degrees: number, reach: number, colour: string, struck: Point[]): void {
+    const half = (degrees * Math.PI) / 360;
+    const CROSSING = 0.2; // Seconds from one end to the other.
+    const [lines, parts] = this.simple ? [5, 2] : [7, 3];
+    for (let i = 0; i < lines; i++) {
+      const aside = (i / (lines - 1)) * 2 - 1;
+      const n = this.seed++ * 2.3;
+      const angle = facing + aside * half * 0.94;
+      const far = reach * (i % 2 ? 0.8 + scatter(n) * 0.12 : 0.94 + scatter(n) * 0.06);
+      const height = at.height + (scatter(n + 0.4) - 0.5) * 16;
+      const along = (t: number): Spot => ({ x: at.x + Math.cos(angle) * far * t, y: at.y + Math.sin(angle) * far * t, height: height - t * 8 });
+      // Each part shows a little after the one before, so that the whole flies.
+      for (let k = 0; k < parts; k++) {
+        const middle = i === (lines - 1) / 2;
+        this.beam(along(Math.max(0.06, k / parts - 0.08)), along((k + 1) / parts), middle ? '#86cfc2' : colour, { thick: (middle ? 4.2 : 2.6) * (1 + k * 0.2), life: 0.26, delay: (k / parts) * CROSSING, bend: 5 });
+      }
+    }
+    const [x, y] = [Math.cos(facing), Math.sin(facing)];
+    this.cloud('mist', at, '#6fb8ac', { count: 5, spread: 10, out: 40, up: 12, way: { x: x * 260, y: y * 260 }, size: 9, grow: 2.6, life: 0.42, strength: 0.5 });
+    for (const spot of struck.slice(0, 8)) {
+      this.burst(spot, '#e8fffb', 5, 60, (Math.min(1, Math.sqrt((spot.x - at.x) ** 2 + (spot.y - at.y) ** 2) / reach)) * CROSSING, 26);
+    }
+  }
+
   /** An iron chain pulled tight between two places. */
   chain(from: Spot, to: Spot, life: number): void {
     const { effect } = this.add({ x: 0, y: 0 }, life);

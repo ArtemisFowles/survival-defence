@@ -370,6 +370,9 @@ export class SoundPlayer {
         case 'cleave':
           at('cleave', e);
           break;
+        case 'pierce':
+          if (e.struck.length > 0) at('cleave', e);
+          break;
         case 'landed':
           at('landed', e);
           break;

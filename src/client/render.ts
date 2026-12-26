@@ -40,7 +40,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ABILITIES, CLEAVE_REACH, type Ability, type AbilityId } from '../data/abilities';
+import { ABILITIES, CLEAVE_REACH, PIERCE, type Ability, type AbilityId } from '../data/abilities';
 import { HELPER } from '../data/helper';
 import { SUMMONS } from '../data/summons';
 import type { Level, Point, Stock, Wares } from '../data/level';
@@ -820,6 +820,9 @@ export class Renderer {
         case 'cleave':
           effects.slash(e, (this.facing.get(e.heroId) ?? 0) + 0.5, CLEAVE_REACH, 26);
           break;
+        case 'pierce':
+          effects.gust({ x: e.x, y: e.y, height: 30 }, Math.atan2(e.to.y - e.y, e.to.x - e.x), PIERCE.degrees, PIERCE.reach, '#4d9f93', e.struck);
+          break;
         case 'pulled': {
           const hero = world.heroes.find((h) => h.id === e.heroId);
           const monster = world.monsters.find((m) => m.id === e.monsterId);
@@ -892,11 +895,11 @@ export class Renderer {
     }
   }
 
-  /** One blow of a ride: the spear through a monster, and the wind that carried it there. */
+  /** One blow of a ride: the wind that carried it behind a monster, and the spear back through it. */
   private runThrough(hero: Hero, at: Point, from: Point): void {
     const { effects } = this;
     const { colour } = LOOKS.stormride;
-    const way = distance(from, hero) > 1 ? Math.atan2(hero.y - from.y, hero.x - from.x) : (this.facing.get(hero.id) ?? 0);
+    const way = distance(at, hero) > 1 ? Math.atan2(at.y - hero.y, at.x - hero.x) : (this.facing.get(hero.id) ?? 0);
     const [x, y] = [Math.cos(way), Math.sin(way)];
     this.facing.set(hero.id, way);
     this.strike(hero.id);
@@ -1212,7 +1215,7 @@ export class Renderer {
       this.composer.render();
     }
     this.drawOverlay(world, alpha, dt, aim?.targetId);
-    this.watchSpeed();
+    this.watchSpeed(dt > 0);
   }
 
   private building: { level: Level; steps: ReturnType<typeof buildGround>; ready?: Ground } | null = null;
@@ -2284,11 +2287,12 @@ export class Renderer {
     return this.steps[this.pace.step]!;
   }
 
-  private watchSpeed(): void {
+  private watchSpeed(moving: boolean): void {
     const now = performance.now();
     const took = now - this.lastDrawn;
     this.lastDrawn = now;
-    if (this.pace.frame(took)) this.setQuality();
+    if (!moving) this.pace.rest();
+    else if (this.pace.frame(took)) this.setQuality();
   }
 
   /** Draws more finely or more simply by hand, or goes back to choosing by speed. */

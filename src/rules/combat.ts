@@ -1,4 +1,4 @@
-import { ABILITIES, CLEAVE_REACH, EXTRA_ARROW, type Ability } from '../data/abilities';
+import { ABILITIES, CLEAVE_REACH, EXTRA_ARROW, PIERCE, type Ability } from '../data/abilities';
 import { experienceForNextLevel } from '../data/levelling';
 import { MONSTERS, monsterType, type UnitStats } from '../data/units';
 import { CRITICAL_DAMAGE, type OnHit } from '../data/items';
@@ -11,6 +11,7 @@ import { nextRandom } from './random';
 import { guardStats, heroStats, monsterStats, shootsMoving } from './stats';
 import { chainFrom } from './targets';
 import { clearLine } from './terrain';
+import { cos, sin } from './trig';
 import {
   forPlayers,
   TICKS_PER_SECOND,
@@ -202,7 +203,7 @@ function landHit(world: World, hero: Hero, target: Monster, damage: number, even
   gainFury(hero, stats.fury?.perAttack ?? 0);
   const { streak } = hero;
   hero.streak = { targetId: target.id, blows: streak.targetId === target.id ? streak.blows + 1 : 1 };
-  const { health, lifeSteal, cleave } = stats;
+  const { health, lifeSteal, cleave, pierce } = stats;
   if (hero.respawnIn === 0) hero.health = Math.min(health, hero.health + dealt * lifeSteal);
 
   if (cleave > 0) {
@@ -213,7 +214,33 @@ function landHit(world: World, hero: Hero, target: Monster, damage: number, even
     for (const m of beside) alsoHit(world, hero, m, Math.round(damage * cleave), events);
   }
 
+  if (pierce > 0) {
+    for (const m of pierced(world, hero, hero, target, events)) alsoHit(world, hero, m, Math.round(damage * pierce), events);
+  }
+
   applyOnHit(world, hero, target, dealt, events);
+}
+
+/**
+ * The monsters behind a target struck from `from`: those whose bodies touch a wedge that opens at the target and leads away.
+ * Walls shelter them. Also tells of the wind that goes there.
+ */
+export function pierced(world: World, hero: Hero, from: Point, target: Monster, events: GameEvent[]): Monster[] {
+  const away = distance(from, target);
+  const way = away > 0 ? { x: (target.x - from.x) / away, y: (target.y - from.y) / away } : { x: 1, y: 0 };
+  const half = (PIERCE.degrees * Math.PI) / 360;
+  const [across, along] = [cos(half), sin(half)];
+  const behind = world.monsters.filter((m) => {
+    const { radius } = MONSTERS[m.type];
+    if (m === target || m.health <= 0 || distance(m, target) > PIERCE.reach + radius) return false;
+    const [x, y] = [m.x - target.x, m.y - target.y];
+    const beyond = x * way.x + y * way.y;
+    const aside = Math.abs(x * way.y - y * way.x);
+    return beyond > 0 && aside * across - beyond * along <= radius && clearLine(world.level, target, m, 0);
+  });
+  const to = { x: target.x + way.x * PIERCE.reach, y: target.y + way.y * PIERCE.reach };
+  events.push({ type: 'pierce', heroId: hero.id, x: target.x, y: target.y, to, struck: behind.map(({ x, y }) => ({ x, y })) });
+  return behind;
 }
 
 /** What the item whose effect is working adds to a blow that did `dealt` damage. */

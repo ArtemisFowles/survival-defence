@@ -2,7 +2,7 @@ import { ABILITIES, atRank, BURN, FLOW, type Ability, type AbilityId } from '../
 import type { Point } from '../data/level';
 import { SUMMONS } from '../data/summons';
 import { HEROES, MONSTERS, monsterType, type MonsterType } from '../data/units';
-import { applyOnHit, gainFury, hurtMonster, provoke } from './combat';
+import { applyOnHit, gainFury, hurtMonster, pierced, provoke } from './combat';
 import { distance, pointAlong, progressAlong } from './geometry';
 import { nextRandom } from './random';
 import { formOf, guardStats, heroStats } from './stats';
@@ -121,7 +121,7 @@ export function castIfInRange(
 
   if (chain.length > 0 && ability.ride) {
     settle(hero);
-    hero.ride = { ability: id, rank, targetId: chain[0]!.id, struck: [], left: ability.chain!.targets[rank]!, ticksLeft: RIDE_TICKS };
+    hero.ride = { ability: id, rank, targetId: chain[0]!.id, from, struck: [], left: ability.chain!.targets[rank]!, ticksLeft: RIDE_TICKS };
   } else if (chain.length > 0) {
     events.push({ type: 'chain', heroId: hero.id, points: chain.map(({ x, y }) => ({ x, y })), ability: id });
     for (const monster of chain) strike(world, hero, id, rank, monster, events);
@@ -177,6 +177,8 @@ export const DASH_TICKS = 9;
 const PULL_TICKS = 8;
 /** Of the time for each monster of a ride, this much is spent getting there. */
 const RIDE_TICKS = 3;
+/** The gap between a riding hero and the monster it has just gone behind, to turn round and strike. */
+const RIDE_GAP = 10;
 
 /** The parts of an ability that are for the hero: shield, buffs, hiding and company. */
 function helpCaster(world: World, hero: Hero, id: AbilityId, rank: number, centre: Point): void {
@@ -369,7 +371,7 @@ export function continueDash(world: World, hero: Hero, dash: Dash, events: GameE
   strikeArea(world, hero, ability, rank, { x: hero.x, y: hero.y }, events);
 }
 
-/** Takes a riding hero one tick further: through a monster to its far side, a moment there, and on to the next. */
+/** Takes a riding hero one tick further: through a monster to right behind it, a blow from there, and on to the next. */
 export function continueRide(world: World, hero: Hero, ride: Ride, events: GameEvent[]): void {
   const { hop } = (ABILITIES[ride.ability] as Ability).chain!;
   const { everySeconds } = (ABILITIES[ride.ability] as Ability).ride!;
@@ -377,21 +379,22 @@ export function continueRide(world: World, hero: Hero, ride: Ride, events: GameE
   let target = world.monsters.find((m) => m.id === ride.targetId && alive(m));
   if (!target) {
     // Chosen only now, as they move about and die meanwhile.
-    const skip = world.monsters.filter((m) => ride.struck.includes(m.id));
-    if (ride.left > 0) [target] = chainFrom(world, hero, { targets: 1, hop, skip });
+    if (ride.left > 0) target = nextOfRide(world, hero, ride, hop);
     if (!target) {
       hero.ride = null;
       if (hero.order.type === 'idle') hero.order.post = { x: hero.x, y: hero.y };
       return;
     }
     ride.targetId = target.id;
+    ride.from = { x: hero.x, y: hero.y };
     ride.ticksLeft = RIDE_TICKS;
   }
   const from = { x: hero.x, y: hero.y };
   const { radius } = HEROES[hero.type];
-  const away = distance(hero, target);
-  const beyond = away + radius + MONSTERS[target.type].radius + 4;
-  const to = away > 0 ? pointAlong(hero, target, beyond / away) : { x: hero.x + beyond, y: hero.y };
+  // Seen from where it set off, as it may be past the monster already.
+  const away = distance(ride.from, target);
+  const beyond = away + radius + MONSTERS[target.type].radius + RIDE_GAP;
+  const to = away > 0 ? pointAlong(ride.from, target, beyond / away) : { x: target.x + beyond, y: target.y };
   Object.assign(hero, nearestFit(world.level, pointAlong(hero, to, 1 / ride.ticksLeft), radius));
   if (--ride.ticksLeft > 0) return;
   events.push({ type: 'chain', heroId: hero.id, points: [{ x: target.x, y: target.y }], from, ability: ride.ability });
@@ -400,6 +403,18 @@ export function continueRide(world: World, hero: Hero, ride: Ride, events: GameE
   ride.targetId = 0;
   ride.ticksLeft = toTicks(everySeconds) - RIDE_TICKS + 1;
   strike(world, hero, ride.ability, ride.rank, target, events);
+  const { pierce } = heroStats(hero);
+  if (pierce === 0) return;
+  const damage = Math.round(damageOf(hero, ABILITIES[ride.ability], ride.rank) * pierce);
+  for (const monster of pierced(world, hero, hero, target, events)) hurtByAbility(world, hero, monster, damage, events);
+}
+
+/** Whoever in reach was struck least so far, the closest first. Never the same one twice in a row, unless it is alone. */
+function nextOfRide(world: World, hero: Hero, { struck }: Ride, hop: number): Monster | undefined {
+  const inReach = world.monsters.filter((m) => alive(m) && distance(m, hero) <= hop);
+  const others = inReach.filter((m) => m.id !== struck[struck.length - 1]);
+  const times = (m: Monster) => struck.filter((id) => id === m.id).length;
+  return (others.length > 0 ? others : inReach).sort((a, b) => times(a) - times(b) || distance(a, hero) - distance(b, hero))[0];
 }
 
 /** After a jump, a walk to somewhere no longer makes sense. Steering and attacking carry on. */

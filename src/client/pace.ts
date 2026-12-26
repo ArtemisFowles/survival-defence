@@ -66,6 +66,11 @@ export class Pace {
     return this.go(this.step - 1);
   }
 
+  /** Call instead for a frame in which nothing moves, as while paused. How long those take says nothing, as browsers slow a page nobody looks at. */
+  rest(): void {
+    this.begin();
+  }
+
   go(step: number): boolean {
     const to = Math.min(this.steps - 1, Math.max(0, step));
     this.begin();

@@ -65,6 +65,8 @@ function play(types:any[]){
           if(a.dash==='blink') continue;
           if(a.levelNeeded[0]===6&&a.cooldownSeconds>20&&reach.length<4) continue;
           if(!reach.length) continue;
+          /* Tailwind first, so that Storm ride sweeps. */
+          if(id==='stormride'&&!whyNotCast(h,1)&&h.mana>=125){cmds.push({type:'cast',heroId:h.id,slot:1,x:h.x,y:h.y});break;}
           let best:any=reach[0]??h,n=-1;for(const c of reach){const k=near.filter(m=>d(m,c)<(a.radius??80)).length;if(k>n){n=k;best=c;}}
           cmds.push({type:'cast',heroId:h.id,slot:s,x:best.x,y:best.y});break;
         }

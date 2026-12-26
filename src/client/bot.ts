@@ -237,6 +237,12 @@ export class Bot {
       if (ability.shield && !ability.damage && !ability.taunt && hero.health > health * 0.7) continue;
       // An ultimate is kept for a crowd or a boss.
       if (slot === 3 && ability.cooldownSeconds > 20 && reach.length < 4 && !big) continue;
+      // A ride does far more with a buff that sends it on through its targets, so that comes first if there is mana for both.
+      const sweep = ability.ride ? hero.abilities.findIndex((_, s) => !whyNotCast(hero, s) && abilityIn(hero, s)!.ability.buff?.stats[0]!.pierce) : -1;
+      if (sweep >= 0 && hero.mana >= ability.mana + abilityIn(hero, sweep)!.ability.mana) {
+        commands.push({ type: 'cast', heroId, slot: sweep, x: hero.x, y: hero.y });
+        return;
+      }
       if (ability.single) {
         const target = reach.reduce((a, b) => (Number(isBoss(b)) - Number(isBoss(a)) || b.health - a.health) > 0 ? b : a);
         commands.push({ type: 'cast', heroId, slot, x: target.x, y: target.y, targetId: target.id });

@@ -2258,20 +2258,71 @@ describe('the six heroes with passives', () => {
     expect(hero.streak).toEqual({ targetId: other.id, blows: 1 });
   });
 
-  it('Storm ride hits each monster once and ends beside the last', () => {
+  it('Storm ride goes to each monster in turn, then round again, until it has struck 7 times', () => {
     const { world, hero, base } = ready('windlancer');
     const row = [700, 850, 1000].map((x) => still(world, x, 350));
     const when: number[] = [];
+    const whom: number[] = [];
     step(world, [cast(3, 700, 350)]);
-    for (let tick = 1; tick <= 40; tick++) if (step(world).some((e) => e.type === 'chain')) when.push(tick);
-    for (const m of row) expect(m.health).toBe(9999 - powered(base, ABILITIES.stormride.damage[0]!));
+    for (let tick = 1; tick <= 60; tick++) {
+      for (const e of step(world)) if (e.type === 'chain') when.push(tick), whom.push(e.points[0]!.x);
+    }
+    const blows = row.map((m) => (9999 - m.health) / powered(base, ABILITIES.stormride.damage[0]!));
+    expect(blows.reduce((a, b) => a + b)).toBe(ABILITIES.stormride.chain.targets[0]);
+    expect(whom.slice(0, 3)).toEqual([700, 850, 1000]);
+    whom.slice(1).forEach((x, i) => expect(x).not.toBe(whom[i]));
     // One at a time, so that each blow can be seen.
-    expect(when).toHaveLength(3);
-    expect(when[1]! - when[0]!).toBe(6);
-    expect(when[2]! - when[1]!).toBe(6);
+    when.slice(1).forEach((tick, i) => expect(tick - when[i]!).toBe(6));
     expect(hero.ride).toBeNull();
-    expect(distance(hero, row[2]!)).toBeLessThan(60);
     expect(fits(GROUND, hero, HEROES.windlancer.radius)).toBe(true);
+  });
+
+  it('Storm ride gives a single monster every one of its blows', () => {
+    for (const rank of [1, 2, 3, 4]) {
+      const { world, hero, base } = ready('windlancer');
+      hero.abilities[3]!.rank = rank;
+      const monster = still(world, 700, 350);
+      monster.health = 99999;
+      step(world, [cast(3, 700, 350)]);
+      const sides: number[] = [];
+      for (let i = 0; i < 120 && hero.ride; i++) if (step(world).some((e) => e.type === 'chain')) sides.push(Math.sign(hero.x - monster.x));
+      expect(hero.ride).toBeNull();
+      // Behind it each time, seen from where the hero was before.
+      sides.forEach((side, i) => expect(side).toBe(i % 2 ? -1 : 1));
+      const { damage, chain } = ABILITIES.stormride;
+      expect(99999 - monster.health).toBe(chain.targets[rank - 1]! * powered(base, damage[rank - 1]!));
+      expect(distance(hero, monster)).toBeLessThan(60);
+    }
+  });
+
+  /** One to be struck, and others: right behind, behind at the edge of the wedge, beside, too far to the side, beyond its reach, and behind the hero. */
+  const lined = (world: World) => [[640, 350], [700, 350], [780, 400], [640, 385], [700, 420], [870, 350], [560, 350]].map(([x, y]) => still(world, x!, y!));
+
+  it('Tailwind sends attacks on through the target, to those behind it and nobody beside', () => {
+    const { world, hero, base } = ready('windlancer');
+    const all = lined(world);
+    step(world, [cast(1)]);
+    hero.cooldown = 0;
+    const events = step(world, [attack(all[0]!)]);
+    const more = Math.round(base.damage * ABILITIES.tailwind.buff.stats[0]!.pierce);
+    expect(all.map((m) => 9999 - m.health)).toEqual([base.damage, more, more, 0, 0, 0, 0]);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'pierce', to: { x: 840, y: 350 }, struck: [{ x: 700, y: 350 }, { x: 780, y: 400 }] }));
+  });
+
+  it('Storm ride goes right behind a monster and strikes back through it, with the wind of Tailwind if that is up', () => {
+    for (const tailwind of [false, true]) {
+      const { world, hero, base } = ready('windlancer');
+      const all = lined(world);
+      if (tailwind) step(world, [cast(1)]);
+      let first = false;
+      step(world, [cast(3, 640, 350)]);
+      for (let i = 0; i < 10 && !first; i++) first = step(world).some((e) => e.type === 'chain');
+      const blow = powered(base, ABILITIES.stormride.damage[0]!);
+      const more = tailwind ? Math.round(blow * ABILITIES.tailwind.buff.stats[0]!.pierce) : 0;
+      expect(all.map((m) => 9999 - m.health)).toEqual([blow, 0, 0, 0, 0, 0, more]);
+      expect(hero.y).toBeCloseTo(350);
+      expect(hero.x).toBeCloseTo(640 + HEROES.windlancer.radius + MONSTERS.standard.radius + 10);
+    }
   });
 
   it('Storm ride cannot be hurt or interrupted, and goes on to somebody else when one dies first', () => {
@@ -2281,7 +2332,7 @@ describe('the six heroes with passives', () => {
     const { health } = hero;
     step(world, [cast(3, 700, 350)]);
     row[1]!.health = 0;
-    for (let i = 0; i < 40 && hero.ride; i++) {
+    for (let i = 0; i < 60 && hero.ride; i++) {
       expect(whyNotCast(hero, 0)).toBe('Still moving');
       step(world);
       expect(hero.health).toBeGreaterThanOrEqual(health);

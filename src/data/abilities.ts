@@ -8,6 +8,8 @@ import type { SummonId } from './summons';
 export interface AbilityStats extends ItemStats {
   /** Attacks also deal this fraction of their damage to monsters beside the target. */
   cleave?: number;
+  /** Attacks, and the blows of a ride, also deal this fraction of their damage to monsters behind the target, in a wedge as in `PIERCE`. */
+  pierce?: number;
   /** Attacks also go to this many other monsters in reach. */
   moreTargets?: number;
   /** Added to `EXTRA_ARROW`, the share of its damage that each of those takes. */
@@ -39,6 +41,8 @@ export interface AbilityStats extends ItemStats {
 
 /** How far to the side a cleaving blow reaches from its target. */
 export const CLEAVE_REACH = 70;
+/** The wedge that `pierce` opens behind the target: how wide, and how far beyond the target. */
+export const PIERCE = { degrees: 45, reach: 200 };
 /** What each extra arrow deals, as a fraction of the main one. Extra arrows only do damage. */
 export const EXTRA_ARROW = 0.6;
 /** How far out from the hero's body `burn` reaches, and how often it strikes. */
@@ -130,7 +134,10 @@ export interface Ability {
   // --- What it does for the hero ---
   /** Moves the hero to the chosen place. After a leap, the rest happens on landing. */
   dash?: 'leap' | 'through' | 'blink';
-  /** The hero goes along with the chain, one monster every so many seconds, and ends beside the last. Nothing can hurt it on the way. */
+  /**
+   * The hero goes along with the chain, one blow every so many seconds, and ends beside the last. Nothing can hurt it on the way.
+   * It strikes as often as the chain has targets, coming back to the same monsters if there are fewer. `pierce` works on each blow.
+   */
   ride?: { everySeconds: number };
   /** Takes this much damage, plus this fraction of the hero's full health. */
   shield?: { amount: number[]; ofHealth?: number[]; seconds: number };
@@ -639,21 +646,21 @@ export const ABILITIES = {
   },
   tailwind: {
     name: 'Tailwind',
-    text: 'For a while you move faster, and your attacks sweep through monsters beside and behind the target.',
+    text: 'For a while you move faster, and your attacks and Storm ride send a blast of wind on through the target, which widens and strikes every monster behind it.',
     mana: 35,
     cooldownSeconds: 16,
     levelNeeded: BASIC,
     buff: {
       seconds: [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5],
       stats: [
-        { speed: 35, cleave: 0.8 },
-        { speed: 45, cleave: 1 },
-        { speed: 55, cleave: 1.2 },
-        { speed: 65, cleave: 1.5 },
-        { speed: 70, cleave: 1.6 },
-        { speed: 75, cleave: 1.7 },
-        { speed: 80, cleave: 1.85 },
-        { speed: 85, cleave: 2 },
+        { speed: 35, pierce: 0.8 },
+        { speed: 45, pierce: 1 },
+        { speed: 55, pierce: 1.2 },
+        { speed: 65, pierce: 1.5 },
+        { speed: 70, pierce: 1.6 },
+        { speed: 75, pierce: 1.7 },
+        { speed: 80, pierce: 1.85 },
+        { speed: 85, pierce: 2 },
       ],
     },
   },
@@ -667,7 +674,7 @@ export const ABILITIES = {
   },
   stormride: {
     name: 'Storm ride',
-    text: 'Rides the wind from monster to monster, running each one through. Nothing can touch you on the way.',
+    text: 'Rides the wind from monster to monster, going behind each one to strike, and back again if there are few. Nothing can touch you on the way. During Tailwind each blow also sends wind through whatever is behind.',
     mana: 90,
     cooldownSeconds: 65,
     levelNeeded: ULTIMATE,

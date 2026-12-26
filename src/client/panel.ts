@@ -1,4 +1,4 @@
-import { ABILITIES, atRank, EXTRA_ARROW, FLOW, MOST_FRENZY, type Ability, type AbilityId, type AbilityStats } from '../data/abilities';
+import { ABILITIES, atRank, EXTRA_ARROW, FLOW, MOST_FRENZY, PIERCE, type Ability, type AbilityId, type AbilityStats } from '../data/abilities';
 import { ATTRIBUTE_IDS, ATTRIBUTES, PER_POINT, PER_PRIMARY_POINT, type AttributeId } from '../data/attributes';
 import { MOST_COOLDOWN_REDUCTION } from '../data/items';
 import { SUMMONS } from '../data/summons';
@@ -67,7 +67,8 @@ function facts(ability: Ability, power: number, sooner = 0, fuel = 'Mana', rank?
     const lasting = pulses ? ` for ${Math.round((pulses.count - 1) * pulses.everySeconds)} seconds` : beam ? ` for ${list(beam.seconds)} seconds` : '';
     lines.push(`Damage ${powered(ability.damage)}${plus}${often}${lasting}`);
   }
-  if (ability.chain && ability.chain.targets[0]! > 1) lines.push(`Hits up to ${list(ability.chain.targets)} monsters`);
+  if (ability.ride) lines.push(`Strikes ${list(ability.chain!.targets)} times, ${ability.ride.everySeconds} seconds apart`);
+  else if (ability.chain && ability.chain.targets[0]! > 1) lines.push(`Hits up to ${list(ability.chain.targets)} monsters`);
   if (ability.onHitChance) lines.push(`${Math.round(ability.onHitChance * 100)}% chance for each strike to set off your on-hit effect`);
   if (ability.stunSeconds) lines.push(`Stun ${list(ability.stunSeconds)} seconds`);
   if (ability.slow) {
@@ -133,6 +134,7 @@ function statLines(stats: AbilityStats[], power: number, rank?: number): string[
     ['damage', () => `Attacks do ${each('damage')} more damage`],
     ['attackSpeed', () => `Attacks ${percent('attackSpeed')}% faster`],
     ['cleave', () => `Monsters beside the target take ${percent('cleave')}% of attack damage`],
+    ['pierce', () => `Everything up to ${PIERCE.reach} behind the target, in a ${PIERCE.degrees} degree cone, takes ${percent('pierce')}% of the blow`],
     ['moreTargets', () => `${each('moreTargets')} more targets, for ${list(stats.map((s) => Math.round((EXTRA_ARROW + (s.extraArrow ?? 0)) * 100)))}% damage each`],
     ['frenzy', () => `Each blow in a row makes attacks ${percent('frenzy')}% faster, up to ${MOST_FRENZY} times`],
     ['lifeSteal', () => `Heals for ${percent('lifeSteal')}% of attack damage`],
@@ -315,6 +317,7 @@ export class AttributePanel {
     this.line('Cooldown reduction', whole(stats.cooldownReduction) + most);
     this.line('Ability power', `+${whole(stats.abilityPower)}`);
     this.line('Cleave', stats.cleave > 0 ? whole(stats.cleave) : null);
+    this.line('Behind target', stats.pierce > 0 ? whole(stats.pierce) : null);
     // What the hero is by itself, to tell that from what was bought.
     const bare = heroStats({ ...hero, items: [], tomes: undefined });
     const bought = (all: number, own: number) => (all <= own ? '' : own === 0 ? ', all bought' : `, ${Math.round(all - own)} bought`);

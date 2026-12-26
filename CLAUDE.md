@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.36.0**, on `main`: a guide for new players.
+- Version **0.37.0**, on `main`: Storm ride strikes a lone monster with every blow, Tailwind sends wind through the target, and a pause no longer lowers the picture.
+  0.36.0 was: a guide for new players.
   0.35.1 was: pictures instead of words on the phone's side buttons.
   0.35.0 was: on phones, other players are two letters and a health bar, and the ping is a round button beside the abilities.
   0.34.5 was: a weaker Regrowth.
@@ -246,6 +247,14 @@ Its damage is a guess: with items on seed 1 Frostweaver now gets past wave 30, a
 **Storm ride** (0.26.0). The owner likes it but could not see the blows, so it takes 0.2 seconds a monster (`ride.everySeconds`), half of it on the way (`RIDE_TICKS`) and the rest beside the one just hit.
 Each next monster is chosen on arrival. Nothing can hurt or stop Windlancer for that second or two: our choice, as it used to be over in an instant. Over four seeds Windlancer loses at about the same waves.
 
+In 0.37.0, as asked, it always strikes its full 7 to 13 times: whoever in reach was struck least comes next, never the same one twice in a row unless it is alone, so a lone monster takes every blow. The owner wants it to go *right behind* each monster
+and swing from there. It is 10 clear of it (`RIDE_GAP`, ours), and the side is fixed when it sets off (`ride.from`): before, a hero close by passed the monster, turned round and ended in front of it.
+Measured alone, with few items: 76% of the health of wave 10's boss, 63% of wave 20's, and all of wave 30's with grand items. Over eight seeds the simulated Windlancer loses at wave 22.5 on average with items (23.1 before) and at 13 to 15 without (the same), but it never spends the ultimate on a lone boss, so that says nothing about bosses. If too strong, let blows on the same monster count for less first.
+
+**Tailwind** (0.37.0, as asked) is no cleave any more, which the owner found haphazard. An attack goes on through its target into a wedge of 45 degrees, as asked, 200 long, our choice (`pierce`, `PIERCE`, `pierced()`), at the same shares as before. Those beside the target
+are not touched, and walls shelter. Cleave items still work besides. The blows of Storm ride do the same while it is up, for the share of *their* damage, which clears a crowd of 20 in one go: the owner asked for "absolutely insane".
+On attacks it heals by lifesteal as cleave does, on Storm ride not. The wind is `gust()`, drawn as long as it reaches. Bots use Tailwind first if there is mana for both, our addition.
+
 **Camera** (0.26.0). Arrow keys let it go of the hero, V or the button under the map ties it again, and so does the hero's return from death (0.34.3, as asked). Lamps and rain follow the camera. On phones since 0.27.0: two fingers draw the map along, and "Back to hero" shows only while the camera is away.
 
 **Close fighters** have 20 armour of their own (`CLOSE_ARMOUR`), as asked: the six heroes without `arrowSpeed`.
@@ -292,7 +301,7 @@ sends its id. So far only Heartseeker does. Forked lightning and Storm ride coul
 
 **Look.** Dim, moonlit slate-blue with warm firelight and rain, wet masonry, seen from 45 degrees. The owner gave concept images in
 chat, which are not in the repository, and wants to get closer to them. A version with five times the polygons (`npm run build:high`) did not run on their laptop.
-Quality drops by itself to hold about 40 frames a second (`pace.ts`). If a simpler picture is no quicker, as on a phone that holds pages to 30, it goes back up.
+Quality drops by itself to hold about 40 frames a second (`pace.ts`). Frames in which nothing moves, as while paused, are not counted (`rest()`, 0.37.0, as asked): browsers slow a page nobody looks at. If a simpler picture is no quicker, as on a phone that holds pages to 30, it goes back up.
 
 **Spells and shots** (0.25.0, `magic.ts`). The owner found them primitive beside the ground, whose wet detail and reflections they like: leave that alone.
 - *Puffs* are flames, smoke, mist, motes, leaves and drops, *ribbons* are lightning and streaks, *crystals* are ice and rock. Each kind is one pool drawn in one go and moved by the graphics card.
@@ -335,7 +344,7 @@ Each hero has a weapon (`WEAPONS`) with a sound for the swing or shot and one fo
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 300 tests at 0.36.0
+    npm test                          # 304 tests at 0.37.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"

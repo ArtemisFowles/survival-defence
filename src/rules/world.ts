@@ -65,6 +65,8 @@ export type GameEvent =
   | { type: 'whirl'; heroId: number; ability: AbilityId }
   /** A blow that went on to monsters beside its target. */
   | { type: 'cleave'; heroId: number; x: number; y: number }
+  /** Wind sent on through a target at `x`, `y` to `to`, and where it struck. */
+  | { type: 'pierce'; heroId: number; x: number; y: number; to: Point; struck: Point[] }
   /** An ability that needs a monster found none, and was not used up. */
   | { type: 'noTarget'; heroId: number }
   /** The end of a leap. */
@@ -158,8 +160,11 @@ export interface Ride {
   rank: number;
   /** The one it is on its way to, or 0 while it stands by the last. */
   targetId: number;
+  /** Where it set off for that one from. The far side from there is behind the monster. */
+  from: Point;
+  /** Whom each blow so far went to, in order. */
   struck: number[];
-  /** How many more it can go to. */
+  /** How many more blows there are. */
   left: number;
   /** Until it gets there, and then until it sets off again. */
   ticksLeft: number;
