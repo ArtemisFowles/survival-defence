@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.35.1**, on `main`: pictures instead of words on the phone's side buttons.
+- Version **0.36.0**, on `main`: a guide for new players.
+  0.35.1 was: pictures instead of words on the phone's side buttons.
   0.35.0 was: on phones, other players are two letters and a health bar, and the ping is a round button beside the abilities.
   0.34.5 was: a weaker Regrowth.
   0.34.4 was: treants take less of their hero's damage and speed.
@@ -141,6 +142,10 @@ the rules, the network and the desktop game are the same, as touch only sends th
    In 0.35.1, as asked, pause, sound, chat, stats, helper, items and shop are pictures (drawn in `index.html`), with a `.tip` inside each to read when held. The dev menu stays in words: the owner does not want it in the finished game.
    **Anything new on the phone's screen should follow this.**
 3. *Polished*, not started (speed was done in 0.22.0): stopping when the player switches apps, keeping the screen awake, full screen, co-op between phone and computer.
+
+**Guide** (0.36.0, as asked): "How to play" on the first screen and the hero choice screen. Instead of a recorded video, which would need files, the game itself plays nine short scenes in a world of its own, over and over
+(`guidescenes.ts`), with a card and a ring round the part of the screen it is about (`guide.ts`). The last one is a bot playing any hero the player picks. `choosing` stays true meanwhile, so no key or button reaches a game.
+In a lobby it closes by itself when the host starts. `tests/guide.test.ts` plays every scene with every hero. **When a rule, key or shop changes, check the words of the guide too.** On phones the shop itself is not opened in it, as the card would cover it.
 
 **Shops** (0.23.0). The four stalls between the corridor and the goal are looks only: one trading place with a range of 420, reaching both sides. Each opens the shop with its own goods' heading lit.
 0.24.0: the owner had six full slots and could not reach the grand shop's prices, so the **middle shop** makes a plain combined item about three times as strong for 1000 gold,
@@ -329,7 +334,7 @@ Each hero has a weapon (`WEAPONS`) with a sound for the swing or shot and one fo
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 297 tests at 0.35.1
+    npm test                          # 300 tests at 0.36.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"

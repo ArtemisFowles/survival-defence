@@ -29,6 +29,11 @@ messages on where a network allows no direct connection. A very strict network c
 - You see what your friends carry under their health bars, and are told when one of them dies.
 - Only the host can pause or use the dev menu, whose gold and levels go to everyone.
 
+## New here?
+
+**How to play**, on the first screen and beside the heroes, shows you round in nine short scenes: the goal, where monsters come from, fighting, abilities and
+levels, the shops, the teleport pads and your helper. In the last one you can watch any hero fight. Arrow keys turn the pages and Esc closes it.
+
 ## Play with bots
 
 Choose **Single player**, then **Add a bot teammate**, once or twice, and click a face to say which hero it plays. Click **You** to choose your own.
@@ -244,5 +249,6 @@ walled and units block each other.
   and `toon.ts` is the cartoon look of phones and slow computers.
   `QUALITY` in `render.ts` lists the steps taken when a computer can't keep up, and `pace.ts` chooses among them. The lettering is Cinzel and Alegreya Sans,
   both under the SIL Open Font Licence.
+  `guide.ts` shows new players round, and `guidescenes.ts` has its scenes and words.
   `sound.ts` makes every sound in code, from tones and filtered noise. `underway.ts` lists what is at work on a hero.
-- `tests/`: tests for the rules, the sounds, that list and the aiming.
+- `tests/`: tests for the rules, the sounds, that list, the aiming and the guide.

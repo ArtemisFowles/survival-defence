@@ -14,6 +14,7 @@ import { GuestSession, HostSession, type Hooks, type Session } from '../net/sess
 import { Bot, GUARDS } from './bot';
 import { Chat } from './chat';
 import { HERO_COLOURS } from './herocolours';
+import { Guide } from './guide';
 import { startHeartbeat } from './heartbeat';
 import { LoadingScreen } from './loading';
 import { Lobby, StartScreen, TeamPanel } from './lobby';
@@ -367,8 +368,10 @@ element('minimap').addEventListener('pointerdown', (e) => {
 
 // Everything is made while the loading screen is up, so that nothing has to be waited for later on,
 // above all not by friends in a game together. One piece at a time, so that the screen can show how far it is.
+/** The hero last looked at on the choice screen, whom the guide shows first. */
+let looked: HeroTypeId = 'bulwark';
 const loading = new LoadingScreen(element('loading'));
-const showHeroAgain = buildHeroChoice(element('heroes'), (canvas, type) => loading.add('Calling the heroes', 2, () => renderer.portrait(canvas, type)), pickHero, () => session !== null, botHeroes);
+const showHeroAgain = buildHeroChoice(element('heroes'), (canvas, type) => loading.add('Calling the heroes', 2, () => renderer.portrait(canvas, type)), pickHero, () => session !== null, botHeroes, (type) => (looked = type));
 for (const says of ['Raising the walls', 'Growing the forest', 'Laying the stones', 'Hanging the lamps', 'Hanging the lamps']) loading.first(says, 5, () => renderer.build(world.level));
 loading.first('Lighting the fires', 25, () => draw(0));
 loading.first('Forging the iron', 8, () => makeFrame(document.querySelector('footer')!));
@@ -416,6 +419,7 @@ const chat = new Chat((text) => session?.say(text), () => sound.play('chat'));
 element('touch-chat').addEventListener('click', () => chat.open());
 const start = new StartScreen(element('start'), {
   single: chooseHero,
+  guide: showGuide,
   async host(name) {
     const hosting = new HostSession(hooks, VERSION, name);
     door = await openDoor((link) => hosting.welcome(link));
@@ -431,6 +435,50 @@ const start = new StartScreen(element('start'), {
     enter(new GuestSession(hooks, link, VERSION, name));
   },
 });
+// --- Showing a new player round ---
+
+/** The game itself plays out behind the guide, in a world of its own, while `choosing` keeps every key and button from it. */
+const guide = new Guide(element('guide'), renderer, {
+  stage(next) {
+    world = next;
+    me = renderer.me = 1;
+    renderer.reset();
+    purse.reset();
+    meter.reset();
+    renderer.pings = [];
+    abilityBar.build(HEROES[myHero().type].abilities);
+  },
+  happened(events) {
+    if (!document.hidden) sound.hear(world, events, me);
+  },
+  openPanel: (name) => touch.on && showPanel(name),
+  openShop: (open) => shop.toggle(open, 'basic'),
+  touching: () => touch.on,
+  closed: hideGuide,
+});
+let hiddenByGuide: HTMLElement[] = [];
+
+function showGuide(): void {
+  if (guide.open) return;
+  bots = [];
+  paused = false;
+  hintUntil = 0;
+  attributePanel.toggle(false);
+  ui.news.replaceChildren();
+  // Whichever screen it was opened from comes back afterwards.
+  hiddenByGuide = [ui.choose, element('start'), ui.end].filter((screen) => !screen.hidden);
+  for (const screen of hiddenByGuide) screen.hidden = true;
+  guide.show(looked);
+}
+
+function hideGuide(): void {
+  shop.toggle(false);
+  document.body.classList.remove('shopping');
+  showPanel('');
+  for (const screen of hiddenByGuide) screen.hidden = false;
+  hiddenByGuide = [];
+}
+element('how').addEventListener('click', showGuide);
 element('back').addEventListener('click', () => (session ? leaveGame() : showStart()));
 start.hide();
 loading.run(() => showStart());
@@ -438,7 +486,7 @@ loading.run(() => showStart());
 const hooks: Hooks = {
   lobbyChanged(players, place) {
     if (!session) return;
-    if (!choosing || ui.choose.hidden) chooseHero();
+    if (!choosing || (ui.choose.hidden && !guide.open)) chooseHero();
     lobby.show(code, players, place, session.isHost, session.isHost ? session.whyNotStart : null);
     chat.place(element('lobby'), false);
   },
@@ -475,6 +523,7 @@ function leaveGame(why = ''): void {
 }
 
 function showStart(why = ''): void {
+  guide.leave();
   choosing = true;
   input.cancelAim();
   ui.choose.hidden = true;
@@ -483,6 +532,7 @@ function showStart(why = ''): void {
 }
 
 function begin(next: World, hero: number, called: ReadonlyMap<number, string>): void {
+  guide.leave();
   world = next;
   bots = [];
   ui.news.replaceChildren();
@@ -728,6 +778,7 @@ function frame(now: number): void {
   sound.setWeather(!paused && !choosing && renderer.raining);
   // Nothing shows behind the choice screen.
   if (!choosing) draw(dt);
+  else if (guide.open) draw(guide.advance(now));
   requestAnimationFrame(frame);
 }
 
@@ -743,8 +794,9 @@ let lastWritten = 0;
 function draw(dt: number): void {
   if (!choosing) renderer.look(input.looking);
   element('camera').setAttribute('aria-pressed', String(renderer.locked));
-  renderer.posts = bots.flatMap(({ guarding, heroId }) => (guarding ? { at: guarding, name: names.get(heroId) ?? '', colour: HERO_COLOURS[world.heroes.find((h) => h.id === heroId)!.type] } : []));
-  renderer.draw(world, alpha(), dt, input.hovered, aimPreview());
+  if (guide.open) renderer.posts = guide.marks;
+  else renderer.posts = bots.flatMap(({ guarding, heroId }) => (guarding ? { at: guarding, name: names.get(heroId) ?? '', colour: HERO_COLOURS[world.heroes.find((h) => h.id === heroId)!.type] } : []));
+  renderer.draw(world, guide.open ? guide.alpha : alpha(), dt, input.hovered, aimPreview());
   explain();
   // Words and the small map need not change with every frame.
   const now = performance.now();

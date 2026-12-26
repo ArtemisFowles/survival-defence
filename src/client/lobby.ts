@@ -28,6 +28,8 @@ interface Choices {
   /** Both tell once it has worked, or fail with words for the player. */
   host(name: string): Promise<void>;
   join(name: string, code: string): Promise<void>;
+  /** Shows a new player round. */
+  guide(): void;
 }
 
 /** The first screen: alone or with others, and then hosting or joining. */
@@ -44,6 +46,8 @@ export class StartScreen {
     this.first = make('div', 'ways', root);
     const single = make('button', 'play', this.first, 'Single player');
     const multi = make('button', 'play', this.first, 'Multiplayer');
+
+    make('button', 'plain guide', this.first, 'How to play').addEventListener('click', () => choices.guide());
 
     this.together = make('div', 'together', root);
     const named = make('label', '', this.together, 'Your name');

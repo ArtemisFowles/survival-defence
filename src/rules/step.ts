@@ -223,7 +223,8 @@ function shuffled(world: World, counts: Partial<Record<MonsterTypeId, number>>, 
   return list;
 }
 
-function spawnMonster(world: World, type: MonsterTypeId, wave: number): void {
+/** Where its wave begins. The guide for new players then moves it to where it is wanted. */
+export function spawnMonster(world: World, type: MonsterTypeId, wave: number): void {
   const { strength } = world.waves[wave - 1]!;
   const hardiness = extraHealth(wave) * forPlayers(world, monsterType(type).boss ? TOGETHER.bossHealth : TOGETHER.health);
   const stats = monsterStats({ type, strength, hardiness });

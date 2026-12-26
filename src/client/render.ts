@@ -694,6 +694,12 @@ export class Renderer {
     this.moveCamera(dx * step, dy * step);
   }
 
+  /** Takes the camera somewhere, away from the hero, and shows so many times the usual width. */
+  showPlace(at: Point, wide: number): void {
+    this.free = { ...at };
+    this.wideGoal = Math.min(this.widest, wide);
+  }
+
   /** Moves the camera so that the ground stays under the fingers drawing it along. */
   dragMap(from: Mouse, to: Mouse): void {
     const [a, b] = [this.toMap(from), this.toMap(to)];
@@ -1301,6 +1307,14 @@ export class Renderer {
 
   zoomBy(notches: number): void {
     this.wideGoal = Math.min(this.widest, Math.max(1, this.wideGoal + notches * NOTCH));
+  }
+
+  showUsual(): void {
+    this.wideGoal = this.usualWidth;
+  }
+
+  get usualWidth(): number {
+    return this.widest === WIDEST_SMALL ? USUAL_SMALL : 1;
   }
 
   /** A phone shows less of the map, so its player may see further, and begins that way. */

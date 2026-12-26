@@ -368,6 +368,8 @@ export function buildHeroChoice(
   atOnce: () => boolean,
   /** The bots to come along, chosen here too. Not used with others. */
   bots: HeroTypeId[],
+  /** Told whenever another hero is looked at. */
+  onLook: (type: HeroTypeId) => void = () => {},
 ): () => void {
   root.replaceChildren();
   const seats = make('div', 'seats', root);
@@ -417,6 +419,7 @@ export function buildHeroChoice(
       setText(b.querySelector('.whose')!, whose.join(', '));
     });
     describeHero(details, type);
+    onLook(type);
     if (!alone) return;
     showSeats();
     const company = bots.length === 0 ? '' : bots.length === 1 ? ' with a bot' : ` with ${bots.length} bots`;
