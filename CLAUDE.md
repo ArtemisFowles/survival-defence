@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.34.2**, on `main`: monsters kept from their target turn on someone they can reach.
+- Version **0.34.3**, on `main`: the camera goes back to the hero when it returns from death.
+  0.34.2 was: monsters kept from their target turn on someone they can reach.
   0.34.1 was: "Killing blow!" when Flicker strike is ready again.
   0.34.0 was: thorns that return a share of the blow, richer boss rewards, a shop on the right that can be moved, and wraiths before spiders.
   0.33.0 was: a dragon for half the time with free abilities, shooting on the move in Blood moon, a damage meter, pings between players, and attack damage in every close fighter's area attack. The owner is trying it with a friend.
@@ -227,7 +228,7 @@ Its damage is a guess: with items on seed 1 Frostweaver now gets past wave 30, a
 **Storm ride** (0.26.0). The owner likes it but could not see the blows, so it takes 0.2 seconds a monster (`ride.everySeconds`), half of it on the way (`RIDE_TICKS`) and the rest beside the one just hit.
 Each next monster is chosen on arrival. Nothing can hurt or stop Windlancer for that second or two: our choice, as it used to be over in an instant. Over four seeds Windlancer loses at about the same waves.
 
-**Camera** (0.26.0). Arrow keys let it go of the hero, V or the button under the map ties it again. Lamps and rain follow the camera. On phones since 0.27.0: two fingers draw the map along, and "Back to hero" shows only while the camera is away.
+**Camera** (0.26.0). Arrow keys let it go of the hero, V or the button under the map ties it again, and so does the hero's return from death (0.34.3, as asked). Lamps and rain follow the camera. On phones since 0.27.0: two fingers draw the map along, and "Back to hero" shows only while the camera is away.
 
 **Close fighters** have 20 armour of their own (`CLOSE_ARMOUR`), as asked: the six heroes without `arrowSpeed`.
 
@@ -316,7 +317,7 @@ Each hero has a weapon (`WEAPONS`) with a sound for the swing or shot and one fo
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 295 tests at 0.34.2
+    npm test                          # 295 tests at 0.34.3
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"

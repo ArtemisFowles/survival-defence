@@ -695,6 +695,8 @@ function played(world: World, events: GameEvent[]): void {
       sound.play('learned');
       tell(e.gold ? `No room for the ${ITEMS[e.item].name} the boss dropped: ${e.gold} gold instead` : `The boss dropped: ${ITEMS[e.item].name}`);
     }
+    // Wherever the player was looking meanwhile.
+    if (e.type === 'heroReturned' && e.heroId === me) renderer.snapToHero();
     if (e.type === 'gameOver') showEnd();
   }
 }

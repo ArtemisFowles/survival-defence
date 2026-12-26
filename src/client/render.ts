@@ -675,6 +675,12 @@ export class Renderer {
     this.free = on ? null : { x: this.mine.x + this.astray.x, y: this.mine.y + this.astray.y };
   }
 
+  /** At once, without a flight across the map. */
+  snapToHero(): void {
+    this.free = null;
+    this.astray = { x: 0, y: 0 };
+  }
+
   /** Call once a frame with the direction to move the camera in, which lets go of the hero. Works while the game is stopped as well. */
   look({ dx, dy }: { dx: number; dy: number }): void {
     const now = performance.now();
