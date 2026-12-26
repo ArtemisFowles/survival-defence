@@ -316,8 +316,12 @@ export function hurtMonster(
 /** Damage from an ability, which can heal the hero in its own way. */
 export function hurtByAbility(world: World, hero: Hero, monster: Monster, damage: number, events: GameEvent[], striker: Hero | null = hero): number {
   const dealt = hurtMonster(world, hero, monster, damage, events, striker);
-  const { health, abilityLeech } = heroStats(hero);
-  if (hero.respawnIn === 0) hero.health = Math.min(health, hero.health + dealt * abilityLeech);
+  const { health, abilityLeech, spellLeech } = heroStats(hero);
+  if (spellLeech > 0 && dealt > 0) {
+    hero.striking = { tick: world.tick, count: hero.striking?.tick === world.tick ? hero.striking.count + 1 : 1 };
+  }
+  const leech = abilityLeech + spellLeech / (hero.striking?.count ?? 1);
+  if (hero.respawnIn === 0) hero.health = Math.min(health, hero.health + dealt * leech);
   return dealt;
 }
 

@@ -195,6 +195,8 @@ export interface Hero extends Unit {
   } | null;
   dash: Dash | null;
   ride: Ride | null;
+  /** How many monsters its abilities have struck in this tick, as each further one heals less through an item. */
+  striking?: { tick: number; count: number };
   /** The monster it struck last, and how many marks of frenzy it has left on that one. */
   streak: { targetId: number; blows: number };
   /** Abilities cast in quick succession, and ticks until that is forgotten. */

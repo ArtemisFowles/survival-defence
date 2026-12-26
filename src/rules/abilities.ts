@@ -299,8 +299,9 @@ function strike(
 }
 
 function damageOf(hero: Hero, ability: Ability, rank: number): number {
-  const { abilityPower, damage } = heroStats(hero);
-  return Math.round((ability.damage?.[rank] ?? 0) * (1 + abilityPower) + (ability.attackShare?.[rank] ?? 0) * damage);
+  const { abilityPower, damage, spellDamage } = heroStats(hero);
+  if (!ability.damage) return 0;
+  return Math.round(ability.damage[rank]! * (1 + abilityPower) + spellDamage + (ability.attackShare?.[rank] ?? 0) * damage);
 }
 
 function stun(monster: Monster, { stunSeconds }: Ability, rank: number): void {
@@ -485,9 +486,9 @@ export function keepUp(world: World, hero: Hero, events: GameEvent[]): void {
 /** Burns whatever is close, for a hero that has that. Walls shelter monsters from it. */
 export function burnAround(world: World, hero: Hero, events: GameEvent[]): void {
   if (world.tick % toTicks(BURN.everySeconds) !== 0) return;
-  const { burn, burnRadius, abilityPower } = heroStats(hero);
+  const { burn, burnRadius, abilityPower, spellDamage } = heroStats(hero);
   if (burn === 0) return;
-  const damage = Math.round(burn * BURN.everySeconds * (1 + abilityPower));
+  const damage = Math.round(burn * BURN.everySeconds * (1 + abilityPower) + spellDamage);
   for (const monster of monstersWithin(world, hero, burnRadius)) {
     if (clearLine(world.level, hero, monster, 0)) hurtByAbility(world, hero, monster, damage, events);
   }

@@ -16,8 +16,12 @@ export interface ItemStats extends Partial<Attributes> {
   manaPerSecond?: number;
   /** Fraction of attack damage returned as health. Only abilities give this; items use `onHit`. */
   lifeSteal?: number;
-  /** Fraction of ability damage returned as health. Of items, only the best counts, as abilities can strike a whole crowd at once. */
+  /** Fraction of ability damage returned as health. Only abilities give this; items use `spellLeech`. */
   abilityLeech?: number;
+  /** The same from an item: in full from the first monster struck at once, half from the second, a third from the third. Only the best item counts. */
+  spellLeech?: number;
+  /** Added to every strike of an ability that does damage, however quickly they come. Ability power does not raise it. */
+  spellDamage?: number;
   /** 0.1 means abilities are ready again in 10% less time. Each source adds less the more there is, see `cooldownReduced()`. */
   cooldownReduction?: number;
   /** 0.1 means one attack in ten does `CRITICAL_DAMAGE` times as much. */
@@ -191,12 +195,12 @@ export const ITEMS = {
     parts: ['hourglass', 'glassCharm'],
     stats: { intellect: 11, manaPerSecond: 2.3, cooldownReduction: 0.11 },
   },
-  // To abilities what the Thirsting blade is to attacks. The blade's own damage is turned into ability damage.
+  // To abilities what the Thirsting blade is to attacks. It gives abilities as much damage as the blade gives attacks.
   moonSickle: {
     name: 'Moon sickle',
     gold: 150,
     parts: ['moonDew', 'ironBlade'],
-    stats: { manaPerSecond: 1.5, abilityPower: 0.12, abilityLeech: 0.15 },
+    stats: { manaPerSecond: 1.5, spellDamage: 12, spellLeech: 0.15 },
   },
 
   towerShield: {
@@ -317,7 +321,7 @@ export const ITEMS = {
     stock: 'middle',
     gold: 1000,
     parts: ['moonSickle'],
-    stats: { manaPerSecond: 4, abilityPower: 0.35, abilityLeech: 0.17 },
+    stats: { manaPerSecond: 4, spellDamage: 34, spellLeech: 0.17 },
   },
   harvestAxe: {
     name: 'Harvest axe',
@@ -493,7 +497,7 @@ export const ITEMS = {
     stock: 'grand',
     gold: 2150,
     parts: ['crimsonSickle', 'moonWell'],
-    stats: { manaPerSecond: 14, abilityPower: 0.8, abilityLeech: 0.2 },
+    stats: { manaPerSecond: 14, spellDamage: 128, spellLeech: 0.2 },
   },
   castleShield: {
     name: 'Castle shield',

@@ -1,6 +1,6 @@
 # Handover: start here
 
-For whoever continues this project, written at version **0.40.0**. It takes a few minutes. Then read
+For whoever continues this project, written at version **0.41.0**. It takes a few minutes. Then read
 [`CLAUDE.md`](CLAUDE.md), which has every design decision with its reasons, the technical rules and what went wrong before.
 [`README.md`](README.md) has the controls, the heroes, the rules of play and a map of the code.
 If the three disagree, the code is right, then `CLAUDE.md`. Keep `CLAUDE.md` up to date with every version; this file only when the way of working changes.
@@ -20,8 +20,9 @@ All work is finished, released and pushed. Nothing is half done. The latest vers
 
 | Version | What to hear about |
 | --- | --- |
+| 0.41.0 | Sickles add flat damage to every ability strike, and heal less from each further monster. Too strong on fast spells and on Burning scales? Should orbs and robes be flat too? |
 | 0.40.0 | Frenzy leaves up to 10 marks on each monster for good. Is it too strong on bosses, and is the green count over monsters clear? |
-| 0.39.0 | Moon, Crimson and Eclipse sickles: 15, 17 and 20% of ability damage heals. Are casters still in danger in a crowd? |
+| 0.39.0 | Moon, Crimson and Eclipse sickles, changed again in 0.41.0. Are casters still in danger in a crowd? |
 | 0.38.0 | Ball lightning shoots one bolt at a time. Is it strong enough against crowds, where it does far less than before? Forked lightning reaches 11 monsters at the last rank |
 | 0.37.1 | Static field slows by 25% (was 45%) and does a fifth less damage. Is Stormcaller still fun to play? |
 | 0.37.0 | Windlancer. Is Storm ride on a lone boss too strong now, and is Tailwind's cone long and wide enough? Does the picture keep its quality after a pause? |

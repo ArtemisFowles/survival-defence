@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.40.0**, on `main`: Frenzy leaves lasting marks on monsters.
+- Version **0.41.0**, on `main`: sickles add flat damage to every ability strike, and heal less from each further monster.
+  0.40.0 was: Frenzy leaves lasting marks on monsters.
   0.39.0 was: items that heal from ability damage.
   0.38.0 was: Ball lightning shoots like a hero, and Forked lightning reaches one more monster with every rank.
   0.37.1 was: a weaker Static field.
@@ -241,11 +242,13 @@ With 0.29.0 on seed 1 heroes with items lose at waves 13 to 23, close to the 13 
 Kindled, Blazing and Sunheart orbs are its partner, at the same price and with the same mana. The bands' mana went up to match, 2 to 3, 5 to 8 and 10 to 16. Robes are the sturdy choice. Three orbs and three crowns
 beat six of either, which a test keeps so. In `balance.sh`, NOORB=1 leaves the orbs out.
 
-**Spell lifesteal** (0.39.0, as asked): Moon sickle, from Moon dew and Iron blade, then Crimson and Eclipse sickle. As the owner asked, the blade's damage turns into ability damage (they said "plus 12 magic damage", taken as 12%, as ability damage only exists as a share)
-and 15% of ability damage heals. Our choices: the names, 17 and 20% for the later two, 35 and 80% ability damage (about half to two thirds of an orb), mana, and that **only the best one counts** (`abilityLeech`), on top of Soulbinder's Soul feast.
-It is healing from every monster struck. With a few items, one use on 12 monsters at level 9 gives back 55 to 100% of a caster's full health, and on 18 at level 17 three to six times over; from a single monster 5 to 8% and 16 to 35%. We had first tried 3 to 6%.
-Over three seeds the simulated casters lose at waves 23 to 33 with it and 21 to 33 without: Frostweaver later, Soulbinder sooner, the rest the same. Stormcaller and Soulbinder die about half as often. If too strong, lower the share before anything else, or let each further monster of one cast heal less.
-Bots do not buy it.
+**Spell lifesteal** (0.39.0 and 0.41.0, as asked): Moon sickle, from Moon dew and Iron blade, then Crimson and Eclipse sickle. 15% of ability damage heals, as the owner asked; 17 and 20% for the later two, the names and the mana are ours.
+- **Only the best one heals** (`spellLeech`), and since 0.41.0, as asked, less over several targets: in full from the first monster struck in a tick, a half from the second, a third from the third (`hero.striking`). The shares are ours. Twelve at once give about three times one, not twelve.
+  A repeating ability starts afresh with each pulse. Soul feast (`abilityLeech`) does not fall off: it was tuned for crowds and nobody asked. One Forked lightning at level 9 on 12 monsters heals 21% of full health, 56% before.
+- **Flat damage** (`spellDamage`, 0.41.0, as asked): 12, 34 and 128 on *every strike* of an ability that does damage, burning too, several sickles adding up. The numbers are those of the Thirsting blade and its kin. It was 12, 35 and 80% at first. The owner knows that quick abilities gain most and wants to see it, as "interesting and fun".
+  Ability power does not raise it. Only the sickles were changed: we took the note to be about them, and asked whether orbs and robes should follow.
+- Against one monster at level 28 a grand sickle adds 20% to Ball lightning and Winter's breath, less than an orb, but 60% to Whirlwind and 140% to Burning scales, more than an orb. If too strong, look at those two first.
+- Over three seeds with one sickle Stormcaller loses at waves 30 to 33 (23 before), Frostweaver at 23 to 33 as before. Bots do not buy it.
 
 **Pulls** (0.26.0). Monsters dragged together used to end in one spot and all hit the hero at once. `dragTowards()` in `movement.ts` now takes each as close as the bodies in the way allow.
 Ordinary fights were measured and never stacked them.
@@ -366,7 +369,7 @@ Each hero has a weapon (`WEAPONS`) with a sound for the swing or shot and one fo
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 308 tests at 0.40.0
+    npm test                          # 309 tests at 0.41.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"

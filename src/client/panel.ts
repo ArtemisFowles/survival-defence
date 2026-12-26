@@ -1,4 +1,4 @@
-import { ABILITIES, atRank, EXTRA_ARROW, FLOW, MOST_FRENZY, PIERCE, type Ability, type AbilityId, type AbilityStats } from '../data/abilities';
+import { ABILITIES, atRank, BURN, EXTRA_ARROW, FLOW, MOST_FRENZY, PIERCE, type Ability, type AbilityId, type AbilityStats } from '../data/abilities';
 import { ATTRIBUTE_IDS, ATTRIBUTES, PER_POINT, PER_PRIMARY_POINT, type AttributeId } from '../data/attributes';
 import { MOST_COOLDOWN_REDUCTION } from '../data/items';
 import { SUMMONS } from '../data/summons';
@@ -52,13 +52,15 @@ function summoned(hero: Hero, slot: number): string {
 }
 
 /** What an ability does, in words, with a hero's ability power counted in. See `growing()` for `rank`. */
-function facts(ability: Ability, power: number, sooner = 0, fuel = 'Mana', rank?: number): string[] {
+function facts(ability: Ability, power: number, sooner = 0, fuel = 'Mana', rank?: number, more = 0): string[] {
   const list = (values: number[]) => growing(values, rank);
   const ranks = ability.levelNeeded.map((_, i) => i);
   const powered = (values: number[]) => list(values.map((v) => Math.round(v * (1 + power))));
   const lines: string[] = [];
+  // `more` is what items add to every strike.
+  const strikes = (values: number[]) => list(values.map((v) => Math.round(v * (1 + power) + more)));
   const { beam } = ability;
-  if (ability.passive) return statLines(ability.passive, power, rank);
+  if (ability.passive) return statLines(ability.passive, power, rank, more);
   if (ability.damage) {
     const { pulses, hold, attackShare, ball } = ability;
     const plus = attackShare ? `, plus ${list(attackShare.map((v) => Math.round(v * 100)))}% of attack damage` : '';
@@ -66,7 +68,7 @@ function facts(ability: Ability, power: number, sooner = 0, fuel = 'Mana', rank?
     const often = every ? `, every ${every} seconds` : '';
     const lasting = pulses ? ` for ${Math.round((pulses.count - 1) * pulses.everySeconds)} seconds` : beam ? ` for ${list(beam.seconds)} seconds` : ball ? ` for ${ball.seconds} seconds` : '';
     const each = ball ? ' to one monster' : '';
-    lines.push(`Damage ${powered(ability.damage)}${plus}${each}${often}${lasting}`);
+    lines.push(`Damage ${strikes(ability.damage)}${plus}${each}${often}${lasting}`);
   }
   if (ability.ride) lines.push(`Strikes ${list(ability.chain!.targets)} times, ${ability.ride.everySeconds} seconds apart`);
   else if (ability.chain && ability.chain.targets[0]! > 1) lines.push(`Hits up to ${list(ability.chain.targets)} monsters`);
@@ -127,7 +129,7 @@ export function describeUnderWay(hero: Hero, { ability: id, count }: UnderWay): 
 }
 
 /** What a passive or a buff adds at each rank. */
-function statLines(stats: AbilityStats[], power: number, rank?: number): string[] {
+function statLines(stats: AbilityStats[], power: number, rank?: number, more = 0): string[] {
   const list = (values: number[]) => growing(values, rank);
   const each = (stat: keyof AbilityStats, times = 1) => list(stats.map((s) => +((s[stat] ?? 0) * times).toFixed(1)));
   const percent = (stat: keyof AbilityStats) => list(stats.map((s) => Math.round((s[stat] ?? 0) * 100)));
@@ -143,7 +145,7 @@ function statLines(stats: AbilityStats[], power: number, rank?: number): string[
     ['allLeech', () => `Heals for ${percent('allLeech')}% of all damage you do`],
     ['toughness', () => `Takes ${percent('toughness')}% less damage`],
     ['evasion', () => `${percent('evasion')}% of attacks miss you`],
-    ['burn', () => `Everything close by takes ${list(stats.map((s) => Math.round((s.burn ?? 0) * (1 + power))))} damage a second`],
+    ['burn', () => `Everything close by takes ${list(stats.map((s) => Math.round((s.burn ?? 0) * (1 + power) + more / BURN.everySeconds)))} damage a second`],
     ['reach', () => `Attacks reach ${percent('reach')}% further`],
     ['farDamage', () => `Up to ${percent('farDamage')}% more damage at full range`],
     ['flow', () => `Each ability makes the next ones ${percent('flow')}% stronger for ${FLOW.seconds} seconds, up to ${FLOW.most} times`],
@@ -221,16 +223,16 @@ export class AbilityBar {
   update(world: World, hero: Hero, aiming: number | null): void {
     const now = hero.abilities.map((_, slot) => abilityIn(hero, slot)!.id);
     if (now.some((id, slot) => id !== this.ids[slot])) this.build(now);
-    const { abilityPower, cooldownReduction, fury } = heroStats(hero);
+    const { abilityPower, cooldownReduction, fury, spellDamage } = heroStats(hero);
     this.root.classList.toggle('fury', fury !== undefined);
     const called = now.map((_, slot) => summoned(hero, slot));
-    const shown = `${abilityPower} ${cooldownReduction} ${hero.abilities.map((a) => a.rank)} ${called}`;
+    const shown = `${abilityPower} ${spellDamage} ${cooldownReduction} ${hero.abilities.map((a) => a.rank)} ${called}`;
     if (shown !== this.shown) {
       this.shown = shown;
       this.slots.forEach((ui, slot) => {
         ui.facts.replaceChildren();
         const { ability, rank } = abilityIn(hero, slot)!;
-        for (const line of facts(ability, abilityPower, cooldownReduction, fury ? 'Fury' : 'Mana', rank)) make('div', '', ui.facts, line);
+        for (const line of facts(ability, abilityPower, cooldownReduction, fury ? 'Fury' : 'Mana', rank, spellDamage)) make('div', '', ui.facts, line);
         if (called[slot]) make('div', '', ui.facts, called[slot]);
       });
     }
@@ -314,10 +316,11 @@ export class AttributePanel {
     this.line('Attack speed', `${(1 / stats.secondsPerAttack).toFixed(2)} a second`);
     this.line('Critical chance', whole(stats.critChance));
     this.line('Lifesteal', whole(stats.lifeSteal + stats.allLeech + onHit.leech));
-    this.line('Spell lifesteal', stats.abilityLeech > 0 ? whole(stats.abilityLeech) : null);
+    this.line('Spell lifesteal', stats.abilityLeech + stats.spellLeech > 0 ? whole(stats.abilityLeech + stats.spellLeech) : null);
     this.line('On hit', onHit.text || 'None');
     this.line('Cooldown reduction', whole(stats.cooldownReduction) + most);
     this.line('Ability power', `+${whole(stats.abilityPower)}`);
+    this.line('Each ability strike', stats.spellDamage > 0 ? `+${stats.spellDamage}` : null);
     this.line('Cleave', stats.cleave > 0 ? whole(stats.cleave) : null);
     this.line('Behind target', stats.pierce > 0 ? whole(stats.pierce) : null);
     // What the hero is by itself, to tell that from what was bought.

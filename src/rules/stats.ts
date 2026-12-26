@@ -9,7 +9,7 @@ const TRAITS = ['cleave', 'pierce', 'moreTargets', 'extraArrow', 'burn', 'evasio
 
 export type HeroStats = HeroType &
   Required<
-    Pick<AbilityStats, 'healthPerSecond' | 'lifeSteal' | 'abilityPower' | 'armour' | 'thorns' | 'thornsShare' | 'cooldownReduction' | 'critChance' | 'toughness' | (typeof TRAITS)[number]>
+    Pick<AbilityStats, 'healthPerSecond' | 'lifeSteal' | 'abilityPower' | 'armour' | 'thorns' | 'thornsShare' | 'cooldownReduction' | 'critChance' | 'toughness' | 'spellLeech' | 'spellDamage' | (typeof TRAITS)[number]>
   > & {
     /** How far out from its body `burn` reaches. */
     burnRadius: number;
@@ -101,7 +101,6 @@ export function heroStats({
   const arrowSpeed = form?.arrowSpeed ?? base.arrowSpeed;
   const bestItem = (stat: keyof ItemStats) => Math.max(0, ...items.map((held) => (held && (ITEMS[held.id] as Item).stats?.[stat]) || 0));
   if (!base.arrowSpeed) traits.cleave += bestItem('cleave');
-  traits.abilityLeech += bestItem('abilityLeech');
   const reach = 1 + fromAbilities('reach');
   const held: Ability | null = holding ? ABILITIES[base.abilities[holding.slot]!] : null;
   // Whole numbers, as attributes can have halves.
@@ -109,6 +108,8 @@ export function heroStats({
   return {
     ...base,
     ...traits,
+    spellLeech: bestItem('spellLeech'),
+    spellDamage: added('spellDamage'),
     attributes,
     ...(arrowSpeed && { arrowSpeed }),
     burnRadius: BURN.radius * (form?.burnReach ?? 1),

@@ -1196,34 +1196,50 @@ describe('the shop', () => {
     expect(own.cleave).toBeCloseTo(0.25 + ITEMS.reapingAxe.stats.cleave);
   });
 
-  it('heals from ability damage with a sickle, only the best one, on top of what an ability gives', () => {
-    const leech = (type: HeroTypeId, ...ids: ItemId[]) => heroStats({ type, level: 1, items: ids.map((id) => ({ id, count: 1 })) }).abilityLeech;
-    expect(leech('stormcaller')).toBe(0);
-    expect(leech('stormcaller', 'moonSickle', 'moonSickle')).toBe(ITEMS.moonSickle.stats.abilityLeech);
-    expect(leech('stormcaller', 'moonSickle', 'eclipseSickle')).toBe(ITEMS.eclipseSickle.stats.abilityLeech);
-    const own = heroStats({ type: 'soulbinder', level: 1, items: [{ id: 'moonSickle', count: 1 }], abilities: [0, 0, 1, 0].map((rank) => ({ rank, cooldown: 0 })) });
-    expect(own.abilityLeech).toBeCloseTo(ABILITIES.feast.passive[0]!.abilityLeech + ITEMS.moonSickle.stats.abilityLeech);
+  it('heals from ability damage with a sickle, less from each further monster, and adds to every strike', () => {
+    const one = (type: HeroTypeId, ...ids: ItemId[]) => heroStats({ type, level: 1, items: ids.map((id) => ({ id, count: 1 })) });
+    expect(one('stormcaller')).toMatchObject({ spellLeech: 0, spellDamage: 0 });
+    // Only the best heals, but the damage of several adds up.
+    expect(one('stormcaller', 'moonSickle', 'eclipseSickle')).toMatchObject({ spellLeech: ITEMS.eclipseSickle.stats.spellLeech, spellDamage: ITEMS.moonSickle.stats.spellDamage + ITEMS.eclipseSickle.stats.spellDamage });
 
-    // Forked lightning on three monsters heals from all three. An ordinary shot does not.
-    const world = createWorld(1, GROUND, undefined, 'stormcaller');
-    world.nextWaveIn = Infinity;
-    const hero = placeHero(world, 500, 350);
-    hero.items[0] = { id: 'moonSickle', count: 1 };
-    hero.abilities[0]!.rank = 1;
-    hero.mana = 999;
-    hero.health = 10;
-    hero.cooldown = 999;
-    const row = [80, 110, 140].map((dx) => Object.assign(addMonster(world, hero.x + dx, hero.y), { health: 9999, stunnedFor: 999 }));
-    step(world, [{ type: 'cast', heroId: 1, slot: 0, x: row[0]!.x, y: row[0]!.y }]);
-    const dealt = row.reduce((sum, m) => sum + 9999 - m.health, 0);
-    expect(dealt).toBeGreaterThan(90);
-    expect(hero.health).toBeCloseTo(10 + dealt * ITEMS.moonSickle.stats.abilityLeech, 0);
+    const cast = (count: number, item: ItemId | null) => {
+      const world = createWorld(1, GROUND, undefined, 'stormcaller');
+      world.nextWaveIn = Infinity;
+      const hero = placeHero(world, 500, 350);
+      hero.items[0] = item && { id: item, count: 1 };
+      hero.abilities[0]!.rank = 1;
+      Object.assign(hero, { mana: 999, health: 10, cooldown: 999 });
+      const row = [80, 110, 140].slice(0, count).map((dx) => Object.assign(addMonster(world, hero.x + dx, hero.y), { health: 9999, stunnedFor: 999 }));
+      step(world, [{ type: 'cast', heroId: 1, slot: 0, x: row[0]!.x, y: row[0]!.y }]);
+      return { world, hero, row, each: 9999 - row[0]!.health, healed: hero.health - 10 };
+    };
+    const { spellLeech, spellDamage } = ITEMS.moonSickle.stats;
+    const three = cast(3, 'moonSickle');
+    expect(three.each).toBe(cast(3, null).each + spellDamage);
+    expect(cast(1, 'moonSickle').healed).toBeCloseTo(three.each * spellLeech, 0);
+    expect(three.healed).toBeCloseTo(three.each * spellLeech * (1 + 1 / 2 + 1 / 3), 0);
+    // An ordinary shot does not heal.
+    const { world, hero, row } = three;
     run(world, 3, [{ type: 'attack', heroId: 1, targetId: row[0]!.id }]);
     const healed = hero.health;
     hero.cooldown = 0;
+    const before = row[0]!.health;
     run(world, 1, [{ type: 'attack', heroId: 1, targetId: row[0]!.id }]);
-    expect(row[0]!.health).toBeLessThan(9999 - dealt / 3 - 1);
+    expect(row[0]!.health).toBeLessThan(before);
     expect(hero.health).toBe(healed);
+  });
+
+  it('what items add to every strike does nothing for an ability that does no damage', () => {
+    const { world, hero } = shopper(0);
+    hero.type = 'longshot';
+    hero.items[0] = { id: 'moonSickle', count: 1 };
+    hero.abilities[1]!.rank = 1;
+    hero.mana = 999;
+    hero.cooldown = 999;
+    const monster = Object.assign(addMonster(world, hero.x + 80, hero.y), { health: 9999 });
+    step(world, [{ type: 'cast', heroId: 1, slot: 1, x: monster.x, y: monster.y }]);
+    expect(monster.slowedFor).toBeGreaterThan(0);
+    expect(monster.health).toBe(9999);
   });
 
   it('never puts cleave and critical hits on one item, and neither takes the place of an on-hit effect', () => {
