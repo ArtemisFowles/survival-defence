@@ -2,7 +2,7 @@ import { ABILITIES, atRank, BURN, FLOW, type Ability, type AbilityId } from '../
 import type { Point } from '../data/level';
 import { SUMMONS } from '../data/summons';
 import { HEROES, MONSTERS, monsterType, type MonsterType } from '../data/units';
-import { applyOnHit, gainFury, hurtMonster, pierced, provoke } from './combat';
+import { applyOnHit, gainFury, hurtByAbility, pierced, provoke } from './combat';
 import { distance, pointAlong, progressAlong } from './geometry';
 import { nextRandom } from './random';
 import { formOf, guardStats, heroStats } from './stats';
@@ -228,7 +228,7 @@ function strikeArea(
 ): void {
   const ability: Ability = ABILITIES[id];
   const near = monstersWithin(world, centre, ability.radius!);
-  if (!ability.pulses) {
+  if (!ability.pulses && !ability.ball) {
     for (const monster of near) strike(world, hero, id, rank, monster, events, centre);
     if (ability.fury) gainFury(hero, Math.min(ability.fury.most, near.length * ability.fury.perMonster));
     return;
@@ -240,8 +240,9 @@ function strikeArea(
 /** Leaves something behind that goes on dealing damage. */
 function layZone(world: World, hero: Hero, id: AbilityId, rank: number, centre: Point, strip: Zone['strip']): void {
   const ability: Ability = ABILITIES[id];
-  const { slow } = ability;
-  const pulses = ability.pulses!;
+  const { slow, ball } = ability;
+  // A ball strikes by shooting, and is gone after its one long beat.
+  const pulses = ability.pulses ?? { count: 1, everySeconds: ball!.seconds };
   world.zones.push({
     id: world.nextId++,
     ability: id,
@@ -254,7 +255,8 @@ function layZone(world: World, hero: Hero, id: AbilityId, rank: number, centre: 
     slow: slow ? { toSpeed: atRank(slow.toSpeed, rank), ticks: toTicks(slow.seconds[rank]!) } : null,
     pulsesLeft: pulses.count,
     ticksBetween: toTicks(pulses.everySeconds),
-    nextPulseIn: 1,
+    nextPulseIn: ball ? toTicks(ball.seconds) : 1,
+    ...(ball && { shooting: { nextIn: 0, targetId: 0 } }),
   });
 }
 
@@ -294,13 +296,6 @@ function strike(
   if (damage <= 0) return;
   const dealt = hurtByAbility(world, hero, monster, damage, events);
   if (ability.onHitChance && nextRandom(world) < ability.onHitChance) applyOnHit(world, hero, monster, dealt, events);
-}
-
-function hurtByAbility(world: World, hero: Hero, monster: Monster, damage: number, events: GameEvent[], striker: Hero | null = hero): number {
-  const dealt = hurtMonster(world, hero, monster, damage, events, striker);
-  const { health, abilityLeech } = heroStats(hero);
-  if (hero.respawnIn === 0) hero.health = Math.min(health, hero.health + dealt * abilityLeech);
-  return dealt;
 }
 
 function damageOf(hero: Hero, ability: Ability, rank: number): number {
@@ -513,22 +508,39 @@ export function updateZones(world: World, events: GameEvent[]): void {
       zone.x = hero.x;
       zone.y = hero.y;
     }
+    if (zone.shooting) shootFrom(world, hero, zone, zone.shooting, events);
     if (--zone.nextPulseIn > 0) return true;
+    if (zone.shooting) return false;
     zone.nextPulseIn = zone.ticksBetween;
     zone.pulsesLeft--;
     const ability: Ability = ABILITIES[zone.ability];
     const { strip } = zone;
     const inside = strip ? monstersInLine(world, zone, strip.to, strip.width) : monstersWithin(world, zone, zone.radius);
-    if (ability.ball && inside.length > 0) {
-      events.push({ type: 'zap', zoneId: zone.id, points: inside.map(({ x, y }) => ({ x, y })) });
-    }
     for (const monster of inside) {
       if (zone.slow) slowDown(monster, zone.slow.toSpeed, zone.slow.ticks);
       if (ability.pull) pull(world, hero, monster, zone.ability, zone, events);
-      hurtByAbility(world, hero, monster, zone.damage, events, ability.ball ? null : hero);
+      hurtByAbility(world, hero, monster, zone.damage, events);
     }
     return zone.pulsesLeft > 0;
   });
+}
+
+/** A ball shoots like a hero who fights from afar: at whoever it shot last for as long as that one is in reach, then at the closest. */
+function shootFrom(world: World, hero: Hero, zone: Zone, shooting: NonNullable<Zone['shooting']>, events: GameEvent[]): void {
+  shooting.nextIn = Math.max(0, shooting.nextIn - 1);
+  if (shooting.nextIn >= 1) return;
+  const { shotSpeed: speed, everySeconds, crowd } = (ABILITIES[zone.ability] as Ability).ball!;
+  const inReach = monstersWithin(world, zone, zone.radius).filter((m) => clearLine(world.level, zone, m, 0));
+  // No more bolts for one that those on their way will kill.
+  const coming = (m: Monster) => world.arrows.reduce((sum, a) => sum + (a.ball && a.targetId === m.id ? a.damage : 0), 0);
+  const left = inReach.filter((m) => coming(m) < m.health);
+  const target = left.find((m) => m.id === shooting.targetId) ?? left.sort((a, b) => distance(a, zone) - distance(b, zone))[0];
+  if (!target) return;
+  shooting.targetId = target.id;
+  shooting.nextIn += everySeconds[Math.min(everySeconds.length - 1, Math.floor((inReach.length - 1) / crowd))]! * TICKS_PER_SECOND;
+  const { x, y } = zone;
+  world.arrows.push({ id: world.nextId++, heroId: hero.id, targetId: target.id, x, y, speed, damage: zone.damage, ball: true });
+  events.push({ type: 'zap', heroId: hero.id, x, y });
 }
 
 /** Living monsters whose bodies touch a circle. Walls do not protect them. */

@@ -60,12 +60,13 @@ function facts(ability: Ability, power: number, sooner = 0, fuel = 'Mana', rank?
   const { beam } = ability;
   if (ability.passive) return statLines(ability.passive, power, rank);
   if (ability.damage) {
-    const { pulses, hold, attackShare } = ability;
+    const { pulses, hold, attackShare, ball } = ability;
     const plus = attackShare ? `, plus ${list(attackShare.map((v) => Math.round(v * 100)))}% of attack damage` : '';
-    const every = pulses?.everySeconds ?? hold?.everySeconds ?? beam?.everySeconds;
+    const every = pulses?.everySeconds ?? hold?.everySeconds ?? beam?.everySeconds ?? ball?.everySeconds[0];
     const often = every ? `, every ${every} seconds` : '';
-    const lasting = pulses ? ` for ${Math.round((pulses.count - 1) * pulses.everySeconds)} seconds` : beam ? ` for ${list(beam.seconds)} seconds` : '';
-    lines.push(`Damage ${powered(ability.damage)}${plus}${often}${lasting}`);
+    const lasting = pulses ? ` for ${Math.round((pulses.count - 1) * pulses.everySeconds)} seconds` : beam ? ` for ${list(beam.seconds)} seconds` : ball ? ` for ${ball.seconds} seconds` : '';
+    const each = ball ? ' to one monster' : '';
+    lines.push(`Damage ${powered(ability.damage)}${plus}${each}${often}${lasting}`);
   }
   if (ability.ride) lines.push(`Strikes ${list(ability.chain!.targets)} times, ${ability.ride.everySeconds} seconds apart`);
   else if (ability.chain && ability.chain.targets[0]! > 1) lines.push(`Hits up to ${list(ability.chain.targets)} monsters`);

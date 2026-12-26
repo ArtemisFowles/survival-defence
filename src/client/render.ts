@@ -806,15 +806,8 @@ export class Renderer {
           break;
         }
         case 'zap': {
-          const zone = world.zones.find((z) => z.id === e.zoneId) ?? null;
-          const from = zone ?? this.zones.get(e.zoneId)?.group.position;
-          if (!from) break;
-          const centre = { x: from.x, y: 'z' in from ? from.z : from.y, height: BALL_HEIGHT };
-          e.points.forEach((p, i) => {
-            // Past a handful, the rest only show where they land.
-            if (i < 8) effects.beam(centre, { ...p, height: 24 }, LOOKS.ball.colour, { wild: 11, thick: 0.8, life: 0.26 });
-            effects.burst(p, '#d6f2ff', 5, 45, 0.04, 24);
-          });
+          const centre = { x: e.x, y: e.y, height: BALL_HEIGHT };
+          effects.cloud('glow', centre, LOOKS.ball.colour, { count: 1, size: 34, grow: 1.5, life: 0.16, strength: 0.6 });
           break;
         }
         case 'cleave':
@@ -1732,7 +1725,7 @@ export class Renderer {
         }
         this.scene.add(mesh);
         const shooter = 'heroId' in arrow ? arrow.heroId : arrow.monsterId;
-        shown = { mesh, total: Math.max(1, left), born: this.seconds, from: this.muzzleOf(this.figures.get(shooter)), sheds: glowing || undefined, next: 0 };
+        shown = { mesh, total: Math.max(1, left), born: this.seconds, from: 'ball' in arrow && arrow.ball ? new Vector3(at.x, BALL_HEIGHT, at.y) : this.muzzleOf(this.figures.get(shooter)), sheds: glowing || undefined, next: 0 };
         this.arrows.set(arrow.id, shown);
       }
       this.fly(shown, arrow, at, left, target);
@@ -1826,7 +1819,9 @@ export class Renderer {
     const group = new Group();
     const area = new Mesh(SHEET, poolMaterial(colour, look.pool ?? 'still'));
     const edge = new Mesh(SHEET, see(colour, 0.38, this.signs));
-    for (const mesh of [area, edge]) mesh.scale.set(zone.radius, 1, zone.radius);
+    // A ball is somebody who shoots, not an area, so it only has a mark beneath it.
+    const wide = orb ? orb.size * 2 : zone.radius;
+    for (const mesh of [area, edge]) mesh.scale.set(wide, 1, wide);
     edge.scale.multiplyScalar(1.06);
     edge.name = 'signs';
     area.position.y = 2;

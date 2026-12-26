@@ -172,7 +172,8 @@ export function updateArrows(world: World, events: GameEvent[]): void {
     const flight = arrow.speed / TICKS_PER_SECOND;
     const left = distance(arrow, target);
     if (left <= flight) {
-      if (arrow.extra) alsoHit(world, hero, target, arrow.damage, events);
+      if (arrow.ball) hurtByAbility(world, hero, target, arrow.damage, events, null);
+      else if (arrow.extra) alsoHit(world, hero, target, arrow.damage, events);
       else landHit(world, hero, target, arrow.damage, events);
       return false;
     }
@@ -309,6 +310,14 @@ export function hurtMonster(
   for (const one of world.heroes) gainExperience(one, type.experience * share, events);
   if (type.boss) leaveSpoils(world, setOf(monster.wave), events);
   return damage;
+}
+
+/** Damage from an ability, which can heal the hero in its own way. */
+export function hurtByAbility(world: World, hero: Hero, monster: Monster, damage: number, events: GameEvent[], striker: Hero | null = hero): number {
+  const dealt = hurtMonster(world, hero, monster, damage, events, striker);
+  const { health, abilityLeech } = heroStats(hero);
+  if (hero.respawnIn === 0) hero.health = Math.min(health, hero.health + dealt * abilityLeech);
+  return dealt;
 }
 
 /** How often, in ticks, a monster whose hero has gone out of range looks for someone nearer. */

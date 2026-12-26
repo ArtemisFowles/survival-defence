@@ -171,7 +171,7 @@ export function layersOf(id: SoundId): Sound {
 export const ALL_SOUNDS = [...Object.keys(SOUNDS), ...Object.keys(ABILITY_SOUNDS)] as SoundId[];
 
 /** The least time between two of the same, in seconds, so that a crowd does not turn into a roar. */
-const APART: Partial<Record<SoundId, number>> = { hit: 0.06, cut: 0.06, crush: 0.08, stuck: 0.06, burst: 0.07, kill: 0.07, heroHurt: 0.12, cleave: 0.1, zap: 0.15, critical: 0.08, leak: 0.5, evaded: 0.15, coins: 0.08, refused: 0.15 };
+const APART: Partial<Record<SoundId, number>> = { hit: 0.06, cut: 0.06, crush: 0.08, stuck: 0.06, burst: 0.07, kill: 0.07, heroHurt: 0.12, cleave: 0.1, zap: 0.15, spark: 0.14, critical: 0.08, leak: 0.5, evaded: 0.15, coins: 0.08, refused: 0.15 };
 const USUAL_APART = 0.05;
 /** Sounds under way at once. Past this, only those that matter are started. */
 const MOST_AT_ONCE = 22;
@@ -365,7 +365,7 @@ export class SoundPlayer {
           else if (e.ability === 'stormride') at('pierce', e.points[0]);
           break;
         case 'zap':
-          at('zap', e.points[0]);
+          at('spark', e);
           break;
         case 'cleave':
           at('cleave', e);

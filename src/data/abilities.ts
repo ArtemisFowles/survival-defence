@@ -120,8 +120,12 @@ export interface Ability {
    * around the hero as it moves. A stun still comes once, at the start.
    */
   pulses?: { count: number; everySeconds: number; follows?: true };
-  /** What repeats its damage is a ball this big. Monsters pay it no attention, and blame nobody. */
-  ball?: { size: number };
+  /**
+   * Leaves a ball this big that shoots at one monster at a time within `radius`, as a hero who fights from afar would. Monsters pay
+   * it no attention, and blame nobody. `everySeconds` is the time between shots with up to `crowd` monsters in reach, then with up to
+   * twice as many, and so on. Players are only told the first.
+   */
+  ball?: { size: number; seconds: number; shotSpeed: number; everySeconds: number[]; crowd: number };
   /** Goes on for as long as the key is held and there is mana or fury to feed it. */
   hold?: { perSecond: number; everySeconds: number; /** Times its usual speed. */ speed: number };
 
@@ -363,7 +367,7 @@ export const ABILITIES = {
     cooldownSeconds: 4,
     levelNeeded: BASIC,
     castRange: 400,
-    chain: { targets: [4, 5, 6, 7, 7, 8, 8, 9], hop: 170 },
+    chain: { targets: [4, 5, 6, 7, 8, 9, 10, 11], hop: 170 },
     damage: [34, 40, 46, 90, 122, 178, 216, 262],
   },
   field: {
@@ -390,15 +394,14 @@ export const ABILITIES = {
   },
   ball: {
     name: 'Ball lightning',
-    text: 'Sets down a great ball of lightning that strikes everything near it. Monsters walk right past it.',
+    text: 'Sets down a great ball of lightning that hurls bolts at whatever comes near, one after another. Monsters walk right past it.',
     mana: 140,
     cooldownSeconds: 75,
     levelNeeded: ULTIMATE,
     castRange: 400,
-    radius: 140,
-    damage: [22, 32, 42, 64],
-    ball: { size: 28 },
-    pulses: { count: 41, everySeconds: 0.5 },
+    radius: 210,
+    damage: [28, 40, 53, 80],
+    ball: { size: 28, seconds: 20, shotSpeed: 520, everySeconds: [0.3, 0.25, 0.2, 0.15, 0.1], crowd: 10 },
   },
 
   // --- Wildkeeper ---

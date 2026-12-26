@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.37.1**, on `main`: a weaker Static field.
+- Version **0.38.0**, on `main`: Ball lightning shoots like a hero, and Forked lightning reaches one more monster with every rank.
+  0.37.1 was: a weaker Static field.
   0.37.0 was: Storm ride strikes a lone monster with every blow, Tailwind sends wind through the target, and a pause no longer lowers the picture.
   0.36.0 was: a guide for new players.
   0.35.1 was: pictures instead of words on the phone's side buttons.
@@ -256,6 +257,12 @@ Measured alone, with few items: 76% of the health of wave 10's boss, 63% of wave
 are not touched, and walls shelter. Cleave items still work besides. The blows of Storm ride do the same while it is up, for the share of *their* damage, which clears a crowd of 20 in one go: the owner asked for "absolutely insane".
 On attacks it heals by lifesteal as cleave does, on Storm ride not. The wind is `gust()`, drawn as long as it reaches. Bots use Tailwind first if there is mana for both, our addition.
 
+**Ball lightning** (0.38.0, as asked) no longer strikes everything near it at once, which the owner found generic. It shoots as a ranged hero standing there would: one bolt at a time, at the same monster until it is dead or gone, and walls block it.
+Damage is 1.25 times what a pulse did, as asked for now. A bolt comes every 0.3 seconds, 0.25 with more than 10 monsters in reach, 0.2 with more than 20, then 0.15 and 0.1, where it stops (the last two are our reading of "and so on").
+**Players are not told of the quickening**: the owner wants it hidden. Our choices: a reach of 210, Stormcaller's own (was 140), no bolts at one that those on their way will kill, and only a small mark on the ground.
+In all it does twice what it did to a single monster or boss, but a fifth to ten monsters and 10 to 15% to crowds of 17 to 45. The simulated Stormcaller loses at wave 23.8 on average over eight seeds, 23.5 before. The damage is to be tuned.
+**Forked lightning** (0.38.0, as asked) strikes 4 to 11 monsters, one more with every rank (was 4 to 9, with ranks that added none).
+
 **Static field** (0.37.1, as asked): the owner found its damage too much for the slow it gives, so it slows by 25% rather than 45%, and does a fifth less at every rank. `balance.sh` says nothing about it, as its player never gets round to learning it.
 
 **Camera** (0.26.0). Arrow keys let it go of the hero, V or the button under the map ties it again, and so does the hero's return from death (0.34.3, as asked). Lamps and rain follow the camera. On phones since 0.27.0: two fingers draw the map along, and "Back to hero" shows only while the camera is away.
@@ -347,7 +354,7 @@ Each hero has a weapon (`WEAPONS`) with a sound for the swing or shot and one fo
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 304 tests at 0.37.1
+    npm test                          # 306 tests at 0.38.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"

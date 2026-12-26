@@ -145,6 +145,8 @@ Windlancer's **Storm ride** (R) strikes 7 to 13 times, 0.2 seconds apart, each t
 Nothing can hurt or stop Windlancer on the way. While Tailwind is up, each attack and each blow of Storm ride sends wind on through its target, which
 opens into a cone of 45 degrees and strikes every monster up to 200 behind it.
 
+Stormcaller's **Ball lightning** (R) stays where it is put for 20 seconds and shoots at one monster after another, as a hero who fights from afar would. Monsters pay it no attention.
+
 ### The helper
 
 Each hero has a helper standing beside the goal, out of reach, with its own mana. It

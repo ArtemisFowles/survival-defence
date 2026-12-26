@@ -60,7 +60,7 @@ export type GameEvent =
   /** A bolt that went to each of these places in turn, from the hero or from a monster it struck. */
   | { type: 'chain'; heroId: number; points: Point[]; from?: Point; ability?: AbilityId }
   /** Bolts from a ball of lightning, one to each place. */
-  | { type: 'zap'; zoneId: number; points: Point[] }
+  | { type: 'zap'; heroId: number; x: number; y: number }
   /** One turn of a held ability. */
   | { type: 'whirl'; heroId: number; ability: AbilityId }
   /** A blow that went on to monsters beside its target. */
@@ -293,6 +293,8 @@ export interface Arrow extends Point {
   form?: AbilityId;
   /** One of the others of a split shot, which only do damage. */
   extra?: true;
+  /** Shot by a ball of lightning, so it is an ability and no attack. */
+  ball?: true;
 }
 
 /** Something spat by a monster. Follows its target, a hero or guard. */
@@ -319,6 +321,8 @@ export interface Zone extends Point {
   pulsesLeft: number;
   ticksBetween: number;
   nextPulseIn: number;
+  /** For a ball: ticks until its next shot, not always a whole number, and whom it shot last. */
+  shooting?: { nextIn: number; targetId: number };
 }
 
 /** A wave on its way out. */

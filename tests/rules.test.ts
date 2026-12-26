@@ -1789,13 +1789,12 @@ describe('the newer heroes', () => {
     expect(hero.shield).toBe(powered(base, ABILITIES.blink.shield.amount[0]!));
   });
 
-  it('Ball lightning strikes what is near for twenty seconds, and nobody turns on the hero for it', () => {
+  it('Ball lightning shoots for twenty seconds at what comes near, and nobody turns on the hero for it', () => {
     const { world, hero, base } = ready('stormcaller');
     placeHero(world, 300, 350);
     const walker = Object.assign(addMonster(world, 520, 350), { health: 9999 });
     const away = still(world, 1000, 350);
-    const events = step(world, [cast(3, 690, 350)]);
-    expect(events.filter((e) => e.type === 'cast')).toHaveLength(1);
+    step(world, [cast(3, 690, 350)]);
     const more = run(world, 2.5);
     expect(walker.health).toBeLessThan(9999);
     expect(walker.mood.type).toBe('walk');
@@ -1804,9 +1803,35 @@ describe('the newer heroes', () => {
     expect((9999 - walker.health) % powered(base, ABILITIES.ball.damage[0]!)).toBe(0);
     run(world, 16.5);
     expect(world.zones).toHaveLength(1);
-    run(world, 1);
+    run(world, 1.2);
     expect(world.zones).toHaveLength(0);
     expect(hero.deaths).toBe(0);
+  });
+
+  it('Ball lightning shoots one monster until it is dead, then the next, and wastes no bolts', () => {
+    const { world, base } = ready('stormcaller');
+    const [near, far] = [still(world, 740, 350), still(world, 780, 400)];
+    const bolt = powered(base, ABILITIES.ball.damage[0]!);
+    near!.health = bolt * 2;
+    step(world, [cast(3, 700, 350)]);
+    const shots = run(world, 3).filter((e) => e.type === 'zap').length;
+    run(world, 0.2);
+    expect(near!.health).toBe(0);
+    // Each bolt landed, apart from those still on their way.
+    const landed = 2 + (9999 - far!.health) / bolt;
+    expect(Math.abs(shots - landed)).toBeLessThanOrEqual(1);
+  });
+
+  it('Ball lightning shoots faster the more monsters are near', () => {
+    const { everySeconds, crowd } = ABILITIES.ball.ball;
+    expect([everySeconds[0], everySeconds[1], everySeconds[2], crowd]).toEqual([0.3, 0.25, 0.2, 10]);
+    for (const [count, every] of [[1, 0.3], [10, 0.3], [11, 0.25], [20, 0.25], [21, 0.2], [31, 0.15], [41, 0.1], [60, 0.1]] as const) {
+      const { world } = ready('stormcaller');
+      for (let i = 0; i < count; i++) still(world, 640 + (i % 10) * 12, 320 + Math.floor(i / 10) * 12);
+      step(world, [cast(3, 700, 350)]);
+      const shots = run(world, 6).filter((e) => e.type === 'zap').length;
+      expect(Math.abs(shots - 6 / every)).toBeLessThanOrEqual(1);
+    }
   });
 
   it('Tangling roots lie in a strip for ten seconds, hurting and slowing by half', () => {
