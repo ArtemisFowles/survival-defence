@@ -20,7 +20,7 @@ All work is finished, released and pushed. Nothing is half done. The latest vers
 
 | Version | What to hear about |
 | --- | --- |
-| 0.41.0 | Sickles add flat damage to every ability strike, and heal less from each further monster. Too strong on fast spells and on Burning scales? Should orbs and robes be flat too? |
+| 0.41.0 | Sickles add flat damage to every ability strike, and heal less from each further monster. Too strong on fast spells and on Burning scales? |
 | 0.40.0 | Frenzy leaves up to 10 marks on each monster for good. Is it too strong on bosses, and is the green count over monsters clear? |
 | 0.39.0 | Moon, Crimson and Eclipse sickles, changed again in 0.41.0. Are casters still in danger in a crowd? |
 | 0.38.0 | Ball lightning shoots one bolt at a time. Is it strong enough against crowds, where it does far less than before? Forked lightning reaches 11 monsters at the last rank |

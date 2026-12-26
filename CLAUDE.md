@@ -246,7 +246,7 @@ beat six of either, which a test keeps so. In `balance.sh`, NOORB=1 leaves the o
 - **Only the best one heals** (`spellLeech`), and since 0.41.0, as asked, less over several targets: in full from the first monster struck in a tick, a half from the second, a third from the third (`hero.striking`). The shares are ours. Twelve at once give about three times one, not twelve.
   A repeating ability starts afresh with each pulse. Soul feast (`abilityLeech`) does not fall off: it was tuned for crowds and nobody asked. One Forked lightning at level 9 on 12 monsters heals 21% of full health, 56% before.
 - **Flat damage** (`spellDamage`, 0.41.0, as asked): 12, 34 and 128 on *every strike* of an ability that does damage, burning too, several sickles adding up. The numbers are those of the Thirsting blade and its kin. It was 12, 35 and 80% at first. The owner knows that quick abilities gain most and wants to see it, as "interesting and fun".
-  Ability power does not raise it. Only the sickles were changed: we took the note to be about them, and asked whether orbs and robes should follow.
+  Ability power does not raise it. Only the sickles were changed: the owner was asked, and wants orbs and robes to stay percentages.
 - Against one monster at level 28 a grand sickle adds 20% to Ball lightning and Winter's breath, less than an orb, but 60% to Whirlwind and 140% to Burning scales, more than an orb. If too strong, look at those two first.
 - Over three seeds with one sickle Stormcaller loses at waves 30 to 33 (23 before), Frostweaver at 23 to 33 as before. Bots do not buy it.
 
