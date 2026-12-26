@@ -418,7 +418,8 @@ export const ABILITIES = {
     shared: true,
     buff: {
       seconds: [7, 7, 7, 7, 7, 7, 7, 7],
-      stats: [0.08, 0.1, 0.12, 0.15, 0.18, 0.21, 0.25, 0.29].map((healthShare) => ({ healthShare })),
+      // What it heals in all, spread over its seven seconds.
+      stats: [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2].map((inAll) => ({ healthShare: inAll / 7 })),
     },
   },
   treants: {

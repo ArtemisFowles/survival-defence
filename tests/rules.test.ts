@@ -1826,6 +1826,12 @@ describe('the newer heroes', () => {
     expect(world.zones).toHaveLength(0);
   });
 
+  it('Regrowth gives back half of full health in all at first, and 120% at its best', () => {
+    const { seconds, stats } = ABILITIES.regrowth.buff;
+    const inAll = stats.map(({ healthShare }, rank) => Math.round(100 * healthShare * seconds[rank]!));
+    expect(inAll).toEqual([50, 60, 70, 80, 90, 100, 110, 120]);
+  });
+
   it('Regrowth heals everyone on the hero\'s side in the area, treants too, and nobody outside it', () => {
     const { world, hero, base } = ready('wildkeeper');
     hero.abilities[2]!.rank = 2;

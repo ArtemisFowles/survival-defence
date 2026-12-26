@@ -96,7 +96,9 @@ function facts(ability: Ability, power: number, sooner = 0, fuel = 'Mana', rank?
   if (ability.againAfterKill) lines.push(`Ready again in ${ability.againAfterKill} second if it kills`);
   if (ability.buff) {
     lines.push(...statLines(ability.buff.stats, power, rank));
-    lines.push(`Lasts ${list(ability.buff.seconds)} seconds`);
+    const { seconds, stats } = ability.buff;
+    lines.push(`Lasts ${list(seconds)} seconds`);
+    if (stats[0]!.healthShare) lines.push(`${list(stats.map((s, i) => Math.round(s.healthShare! * seconds[i]! * 100)))}% of full health in all`);
   }
   if (ability.summon) {
     const { count, kind, older } = ability.summon;

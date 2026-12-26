@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.34.4**, on `main`: treants take less of their hero's damage and speed.
+- Version **0.34.5**, on `main`: a weaker Regrowth.
+  0.34.4 was: treants take less of their hero's damage and speed.
   0.34.3 was: the camera goes back to the hero when it returns from death.
   0.34.2 was: monsters kept from their target turn on someone they can reach.
   0.34.1 was: "Killing blow!" when Flicker strike is ready again.
@@ -167,7 +168,7 @@ In 0.31.0, all as asked: they turn monsters within 180 on themselves when called
 (`huntsShooters`). While the ability is not ready, using it again sends those still standing to any place, for no mana (`canSend`, `sendSummons`). Five at rank 7, six at rank 8.
 They gain none of their hero's critical hits, lifesteal, cleave or on-hit effects. The owner was told and is content with that.
 **Regrowth** (0.31.0, as asked) heals 8% of the full health of whoever has it each second for 7 seconds, rising to 29%, which is twice over. Ability power adds nothing, our choice, as it would run away. It is ready every 14 seconds,
-less with cooldown items. The simulated Wildkeeper loses at waves 17 to 23, no later than before. If too strong, look at the healing of heroes first.
+less with cooldown items. The owner found twice over far too much after playing to the end, so since 0.34.5, as asked, it gives back 50% of full health in all, rising evenly to 120% at rank 8 (7 to 17% a second). The simulated Wildkeeper loses at waves 17 to 23, no later than before. If too strong, look at the healing of heroes first.
 
 **Giving back** (0.31.0, as asked). For 10 seconds an item can be sold for all that was paid (`RETURN_SECONDS`), its parts coming back too. The health that came with it goes again, or it would be free healing. Tomes cannot be given back.
 
@@ -322,7 +323,7 @@ Each hero has a weapon (`WEAPONS`) with a sound for the swing or shot and one fo
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 295 tests at 0.34.4
+    npm test                          # 296 tests at 0.34.5
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"
