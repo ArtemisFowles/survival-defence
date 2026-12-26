@@ -16,6 +16,8 @@ export interface ItemStats extends Partial<Attributes> {
   manaPerSecond?: number;
   /** Fraction of attack damage returned as health. Only abilities give this; items use `onHit`. */
   lifeSteal?: number;
+  /** Fraction of ability damage returned as health. Of items, only the best counts, as abilities can strike a whole crowd at once. */
+  abilityLeech?: number;
   /** 0.1 means abilities are ready again in 10% less time. Each source adds less the more there is, see `cooldownReduced()`. */
   cooldownReduction?: number;
   /** 0.1 means one attack in ten does `CRITICAL_DAMAGE` times as much. */
@@ -189,6 +191,13 @@ export const ITEMS = {
     parts: ['hourglass', 'glassCharm'],
     stats: { intellect: 11, manaPerSecond: 2.3, cooldownReduction: 0.11 },
   },
+  // To abilities what the Thirsting blade is to attacks. The blade's own damage is turned into ability damage.
+  moonSickle: {
+    name: 'Moon sickle',
+    gold: 150,
+    parts: ['moonDew', 'ironBlade'],
+    stats: { manaPerSecond: 1.5, abilityPower: 0.12, abilityLeech: 0.15 },
+  },
 
   towerShield: {
     name: 'Tower shield',
@@ -302,6 +311,13 @@ export const ITEMS = {
     gold: 1000,
     parts: ['sageBand'],
     stats: { intellect: 32, manaPerSecond: 6, cooldownReduction: 0.15 },
+  },
+  crimsonSickle: {
+    name: 'Crimson sickle',
+    stock: 'middle',
+    gold: 1000,
+    parts: ['moonSickle'],
+    stats: { manaPerSecond: 4, abilityPower: 0.35, abilityLeech: 0.17 },
   },
   harvestAxe: {
     name: 'Harvest axe',
@@ -471,6 +487,13 @@ export const ITEMS = {
     gold: 2260,
     parts: ['seerBand', 'starCharm'],
     stats: { intellect: 95, manaPerSecond: 12, cooldownReduction: 0.23 },
+  },
+  eclipseSickle: {
+    name: 'Eclipse sickle',
+    stock: 'grand',
+    gold: 2150,
+    parts: ['crimsonSickle', 'moonWell'],
+    stats: { manaPerSecond: 14, abilityPower: 0.8, abilityLeech: 0.2 },
   },
   castleShield: {
     name: 'Castle shield',

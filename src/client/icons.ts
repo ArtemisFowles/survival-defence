@@ -159,6 +159,13 @@ const PICTURES = {
     { light: '#ffc860', path: 'M24 29c-6-3-5-8-1-11 0 3 2 3 2 0 4 3 5 8-1 11Z', soft: 3, power: 0.9 },
   ] },
   sageBand: { behind: '#5a74d0', from: [24, 14], sparks: 6, strokes: [ring('steel'), ...gem('sapphire', 24, 13, 6.5)] },
+  moonSickle: { behind: '#9c2850', from: [28, 18], rays: true, sparks: 10, strokes: [
+    { of: 'darkleather', path: 'M7 44l12-13', line: 5 },
+    { of: 'gold', path: 'M14 30l9 8', line: 3 },
+    { of: 'bloodsteel', path: 'M18 32C4 14 20 0 42 6 30 7 22 14 25 23c1 4 1 7-1 11Z', deep: 5 },
+    ...gem('sapphire', 34, 25, 5),
+  ] },
+
 } satisfies Partial<Record<ItemId, Picture>>;
 
 /** Things from the middle shop look like the plain ones they are made from, in cold light, rimmed with silver and marked with two gems. */
@@ -175,6 +182,7 @@ const MIDDLE: Partial<Record<ItemId, keyof typeof PICTURES>> = {
   barbedMail: 'thornMail',
   blazingOrb: 'kindledOrb',
   seerBand: 'sageBand',
+  crimsonSickle: 'moonSickle',
   harvestAxe: 'reapingAxe',
   sabreFang: 'tigerFang',
   squallStriders: 'galeStriders',
@@ -215,6 +223,7 @@ const GRAND: Partial<Record<ItemId, keyof typeof PICTURES>> = {
   doomKnife: 'hexKnife',
   sunheartOrb: 'kindledOrb',
   timelessCrown: 'sageBand',
+  eclipseSickle: 'moonSickle',
   greatScythe: 'reapingAxe',
   direFang: 'tigerFang',
   dragonMail: 'ringMail',

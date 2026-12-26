@@ -1196,6 +1196,36 @@ describe('the shop', () => {
     expect(own.cleave).toBeCloseTo(0.25 + ITEMS.reapingAxe.stats.cleave);
   });
 
+  it('heals from ability damage with a sickle, only the best one, on top of what an ability gives', () => {
+    const leech = (type: HeroTypeId, ...ids: ItemId[]) => heroStats({ type, level: 1, items: ids.map((id) => ({ id, count: 1 })) }).abilityLeech;
+    expect(leech('stormcaller')).toBe(0);
+    expect(leech('stormcaller', 'moonSickle', 'moonSickle')).toBe(ITEMS.moonSickle.stats.abilityLeech);
+    expect(leech('stormcaller', 'moonSickle', 'eclipseSickle')).toBe(ITEMS.eclipseSickle.stats.abilityLeech);
+    const own = heroStats({ type: 'soulbinder', level: 1, items: [{ id: 'moonSickle', count: 1 }], abilities: [0, 0, 1, 0].map((rank) => ({ rank, cooldown: 0 })) });
+    expect(own.abilityLeech).toBeCloseTo(ABILITIES.feast.passive[0]!.abilityLeech + ITEMS.moonSickle.stats.abilityLeech);
+
+    // Forked lightning on three monsters heals from all three. An ordinary shot does not.
+    const world = createWorld(1, GROUND, undefined, 'stormcaller');
+    world.nextWaveIn = Infinity;
+    const hero = placeHero(world, 500, 350);
+    hero.items[0] = { id: 'moonSickle', count: 1 };
+    hero.abilities[0]!.rank = 1;
+    hero.mana = 999;
+    hero.health = 10;
+    hero.cooldown = 999;
+    const row = [80, 110, 140].map((dx) => Object.assign(addMonster(world, hero.x + dx, hero.y), { health: 9999, stunnedFor: 999 }));
+    step(world, [{ type: 'cast', heroId: 1, slot: 0, x: row[0]!.x, y: row[0]!.y }]);
+    const dealt = row.reduce((sum, m) => sum + 9999 - m.health, 0);
+    expect(dealt).toBeGreaterThan(90);
+    expect(hero.health).toBeCloseTo(10 + dealt * ITEMS.moonSickle.stats.abilityLeech, 0);
+    run(world, 3, [{ type: 'attack', heroId: 1, targetId: row[0]!.id }]);
+    const healed = hero.health;
+    hero.cooldown = 0;
+    run(world, 1, [{ type: 'attack', heroId: 1, targetId: row[0]!.id }]);
+    expect(row[0]!.health).toBeLessThan(9999 - dealt / 3 - 1);
+    expect(hero.health).toBe(healed);
+  });
+
   it('never puts cleave and critical hits on one item, and neither takes the place of an on-hit effect', () => {
     const items = Object.values(ITEMS) as Item[];
     for (const { name, stats, onHit } of items) {
@@ -2646,7 +2676,7 @@ describe('the grand shop', () => {
   });
 
   it('the middle shop lies between the others in price and strength', () => {
-    const grander = { warHammer: 'titanHammer', kestrelCloak: 'eagleMantle', runedRobe: 'archmageRobe', twinCleaver: 'worldSplitter', bloodletter: 'vampireBlade', blazingOrb: 'sunheartOrb', ironHeart: 'mountainHeart', wardenShield: 'castleShield', barbedMail: 'mailOfSpikes', seerBand: 'timelessCrown', harvestAxe: 'greatScythe', sabreFang: 'direFang', squallStriders: 'cycloneStriders', triuneRing: 'crownOfThree', rimeEdge: 'winterEdge', tempestRod: 'thunderRod', baneKnife: 'doomKnife' } as const;
+    const grander = { warHammer: 'titanHammer', kestrelCloak: 'eagleMantle', runedRobe: 'archmageRobe', twinCleaver: 'worldSplitter', bloodletter: 'vampireBlade', blazingOrb: 'sunheartOrb', ironHeart: 'mountainHeart', wardenShield: 'castleShield', barbedMail: 'mailOfSpikes', seerBand: 'timelessCrown', crimsonSickle: 'eclipseSickle', harvestAxe: 'greatScythe', sabreFang: 'direFang', squallStriders: 'cycloneStriders', triuneRing: 'crownOfThree', rimeEdge: 'winterEdge', tempestRod: 'thunderRod', baneKnife: 'doomKnife' } as const;
     expect(ids.filter((id) => stockOf(id) === 'middle' && partsOf(id).length > 0).sort()).toEqual(Object.keys(grander).sort());
     for (const [id, better] of Object.entries(grander) as [ItemId, ItemId][]) {
       const [plain, fine, best] = [partsOf(id)[0]!, id, better].map((i) => ({ price: fullPrice(i), stats: (ITEMS[i] as { stats: Record<string, number> }).stats }));
@@ -2675,7 +2705,7 @@ describe('the grand shop', () => {
     const pairs: [ItemId, ItemId][] = [
       ['ironBlade', 'warforgedBlade'], ['thickHide', 'titanHide'], ['lightBoots', 'skywardBoots'], ['hourglass', 'greatHourglass'],
       ['splitter', 'worldSplitter'], ['thirstingBlade', 'vampireBlade'], ['deepRobe', 'archmageRobe'],
-      ['threefoldRing', 'crownOfThree'], ['frostEdge', 'winterEdge'], ['stormRod', 'thunderRod'], ['hexKnife', 'doomKnife'], ['sageBand', 'timelessCrown'], ['kindledOrb', 'sunheartOrb'],
+      ['threefoldRing', 'crownOfThree'], ['frostEdge', 'winterEdge'], ['stormRod', 'thunderRod'], ['hexKnife', 'doomKnife'], ['sageBand', 'timelessCrown'], ['kindledOrb', 'sunheartOrb'], ['moonSickle', 'eclipseSickle'],
       ['ringMail', 'dragonMail'], ['moonDew', 'moonWell'], ['towerShield', 'castleShield'], ['thornMail', 'mailOfSpikes'], ['reapingAxe', 'greatScythe'], ['tigerFang', 'direFang'],
     ];
     for (const [plain, grander] of pairs) expect([grander, fullPrice(grander)]).toEqual([grander, 12 * fullPrice(plain)]);

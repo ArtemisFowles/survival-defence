@@ -314,6 +314,7 @@ export class AttributePanel {
     this.line('Attack speed', `${(1 / stats.secondsPerAttack).toFixed(2)} a second`);
     this.line('Critical chance', whole(stats.critChance));
     this.line('Lifesteal', whole(stats.lifeSteal + stats.allLeech + onHit.leech));
+    this.line('Spell lifesteal', stats.abilityLeech > 0 ? whole(stats.abilityLeech) : null);
     this.line('On hit', onHit.text || 'None');
     this.line('Cooldown reduction', whole(stats.cooldownReduction) + most);
     this.line('Ability power', `+${whole(stats.abilityPower)}`);

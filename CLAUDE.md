@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.38.0**, on `main`: Ball lightning shoots like a hero, and Forked lightning reaches one more monster with every rank.
+- Version **0.39.0**, on `main`: items that heal from ability damage.
+  0.38.0 was: Ball lightning shoots like a hero, and Forked lightning reaches one more monster with every rank.
   0.37.1 was: a weaker Static field.
   0.37.0 was: Storm ride strikes a lone monster with every blow, Tailwind sends wind through the target, and a pause no longer lowers the picture.
   0.36.0 was: a guide for new players.
@@ -153,7 +154,7 @@ In a lobby it closes by itself when the host starts. `tests/guide.test.ts` plays
 
 **Shops** (0.23.0). The four stalls between the corridor and the goal are looks only: one trading place with a range of 420, reaching both sides. Each opens the shop with its own goods' heading lit.
 0.24.0: the owner had six full slots and could not reach the grand shop's prices, so the **middle shop** makes a plain combined item about three times as strong for 1000 gold,
-in the same slot. All seventeen have it since 0.29.0. It mirrors the grand shop, on the right of the corridor.
+in the same slot. Every combined item has one since 0.29.0. It mirrors the grand shop, on the right of the corridor.
 On seed 1 with items it took Longshot from wave 21 to 23, Soulbinder from 22 to 30 and Frostweaver from 27 to past 30. Stormcaller went from 27 to 26, and the rest did not move.
 The **shop panel** must fit on one screen without scrolling, as it is used in the middle of a fight: pictures and prices only, with a card for the item pointed at. Checked at
 1366×768, 1000×700 and an 839×345 phone. A 740×340 phone scrolls by a row. On touch the first tap shows the card, which has the button to buy.
@@ -238,6 +239,12 @@ With 0.29.0 on seed 1 heroes with items lose at waves 13 to 23, close to the 13 
 **Spell items** (0.28.0). The owner wants a choice between spell damage with mana, and cooldown with mana, and never both in one item. The second was there already (Sage band, Seer band, Timeless crown), so the
 Kindled, Blazing and Sunheart orbs are its partner, at the same price and with the same mana. The bands' mana went up to match, 2 to 3, 5 to 8 and 10 to 16. Robes are the sturdy choice. Three orbs and three crowns
 beat six of either, which a test keeps so. In `balance.sh`, NOORB=1 leaves the orbs out.
+
+**Spell lifesteal** (0.39.0, as asked): Moon sickle, from Moon dew and Iron blade, then Crimson and Eclipse sickle. As the owner asked, the blade's damage turns into ability damage (they said "plus 12 magic damage", taken as 12%, as ability damage only exists as a share)
+and 15% of ability damage heals. Our choices: the names, 17 and 20% for the later two, 35 and 80% ability damage (about half to two thirds of an orb), mana, and that **only the best one counts** (`abilityLeech`), on top of Soulbinder's Soul feast.
+It is healing from every monster struck. With a few items, one use on 12 monsters at level 9 gives back 55 to 100% of a caster's full health, and on 18 at level 17 three to six times over; from a single monster 5 to 8% and 16 to 35%. We had first tried 3 to 6%.
+Over three seeds the simulated casters lose at waves 23 to 33 with it and 21 to 33 without: Frostweaver later, Soulbinder sooner, the rest the same. Stormcaller and Soulbinder die about half as often. If too strong, lower the share before anything else, or let each further monster of one cast heal less.
+Bots do not buy it.
 
 **Pulls** (0.26.0). Monsters dragged together used to end in one spot and all hit the hero at once. `dragTowards()` in `movement.ts` now takes each as close as the bodies in the way allow.
 Ordinary fights were measured and never stacked them.
@@ -354,7 +361,7 @@ Each hero has a weapon (`WEAPONS`) with a sound for the swing or shot and one fo
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 306 tests at 0.38.0
+    npm test                          # 307 tests at 0.39.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"

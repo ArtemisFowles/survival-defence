@@ -182,6 +182,8 @@ are what keeps spells coming.
 
 **Tomes** add to an attribute for good and take no slot, for about three times what the same would cost as an item.
 
+The Moon sickle, Crimson sickle and Eclipse sickle heal you for 15, 17 and 20% of the damage your **abilities** do, to every monster they strike. Only the best one you carry counts.
+
 Some items have an **on-hit effect**: healing from the damage, slowing, a chance of chain
 lightning, or a chance to make a monster take more damage from everything. Only one works at a
 time, whatever a hero carries: the first, unless the player picks another. Items that shorten

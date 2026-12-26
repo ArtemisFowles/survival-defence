@@ -30,8 +30,6 @@ export interface AbilityStats extends ItemStats {
   allDamage?: number;
   /** Fraction of all that damage returned as health. */
   allLeech?: number;
-  /** Fraction of ability damage returned as health. */
-  abilityLeech?: number;
   /** 0.1 means healing by a tenth of full health a second. The same whatever the ability power. */
   healthShare?: number;
   manaPerKill?: number;

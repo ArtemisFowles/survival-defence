@@ -96,10 +96,12 @@ export function heroStats({
     added('abilityPower') +
     fromAbilities('flow') * Math.min(FLOW.most, flow?.casts ?? 0);
   const traits = Object.fromEntries(TRAITS.map((id) => [id, fromAbilities(id)])) as Record<(typeof TRAITS)[number], number>;
-  // Items that cleave do not add up: the best one works, on top of what the hero can do by itself.
+  // Items that cleave or heal from abilities do not add up: the best one works, on top of what the hero can do by itself.
   const { form } = formOf(buffs) ?? {};
   const arrowSpeed = form?.arrowSpeed ?? base.arrowSpeed;
-  if (!base.arrowSpeed) traits.cleave += Math.max(0, ...items.map((held) => (held && (ITEMS[held.id] as Item).stats?.cleave) ?? 0));
+  const bestItem = (stat: keyof ItemStats) => Math.max(0, ...items.map((held) => (held && (ITEMS[held.id] as Item).stats?.[stat]) || 0));
+  if (!base.arrowSpeed) traits.cleave += bestItem('cleave');
+  traits.abilityLeech += bestItem('abilityLeech');
   const reach = 1 + fromAbilities('reach');
   const held: Ability | null = holding ? ABILITIES[base.abilities[holding.slot]!] : null;
   // Whole numbers, as attributes can have halves.

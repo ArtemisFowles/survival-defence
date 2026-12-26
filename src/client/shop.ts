@@ -19,6 +19,7 @@ const DESCRIBE: { [K in keyof Required<ItemStats>]: (n: number) => string } = {
   healthPerSecond: (n) => `+${n} health a second`,
   manaPerSecond: (n) => `+${n} mana a second`,
   lifeSteal: (n) => `${Math.round(n * 100)}% of attack damage heals you`,
+  abilityLeech: (n) => `${Math.round(n * 100)}% of ability damage heals you (only the best such item counts)`,
   critChance: (n) => `${percent(n)} chance of a critical hit, for double damage`,
   cleave: (n) => `attacks up close also do ${Math.round(n * 100)}% to monsters beside the target (only one such item works at a time)`,
   abilityPower: (n) => `${percent(n)} ability damage`,
