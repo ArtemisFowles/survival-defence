@@ -807,9 +807,9 @@ function updateText(): void {
     classList.toggle('shopping', shop.open);
     element('teleport').hidden = !onPad;
     element('touch-shop').classList.toggle('near', shopNear(world, hero) !== null);
-    setText(element('touch-sound'), sound.muted ? 'Sound off' : 'Sound on');
+    element('touch-sound').classList.toggle('other', sound.muted);
     element('touch-chat').hidden = session === null;
-    setText(element('touch-pause'), paused ? 'Play' : 'Pause');
+    element('touch-pause').classList.toggle('other', paused);
   } else if (performance.now() > hintUntil && onPad) {
     setText(ui.hint, 'Press Space to teleport');
     ui.hint.hidden = false;

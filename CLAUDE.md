@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.35.0**, on `main`: on phones, other players are two letters and a health bar, and the ping is a round button beside the abilities.
+- Version **0.35.1**, on `main`: pictures instead of words on the phone's side buttons.
+  0.35.0 was: on phones, other players are two letters and a health bar, and the ping is a round button beside the abilities.
   0.34.5 was: a weaker Regrowth.
   0.34.4 was: treants take less of their hero's damage and speed.
   0.34.3 was: the camera goes back to the hero when it returns from death.
@@ -137,6 +138,7 @@ the rules, the network and the desktop game are the same, as touch only sends th
    for a second one (`JOINED`), so that looking around does not send the hero off. Left: the hero choice screen, dragging to aim.
    0.35.0, as asked by the owner, who plays on a 7-inch phone and wants the view clear: extras are small and open at a tap, then fade after 6 seconds (`Glimpse`). Friends and bots are chips with initials and health
    (seconds to go when dead), and a tap opens the card with items, Send and Leave game. The ping is a round target over Q (`#touch-ping`), with a description when held. Our addition: the damage meter is only its name until tapped.
+   In 0.35.1, as asked, pause, sound, chat, stats, helper, items and shop are pictures (drawn in `index.html`), with a `.tip` inside each to read when held. The dev menu stays in words: the owner does not want it in the finished game.
    **Anything new on the phone's screen should follow this.**
 3. *Polished*, not started (speed was done in 0.22.0): stopping when the player switches apps, keeping the screen awake, full screen, co-op between phone and computer.
 
@@ -327,7 +329,7 @@ Each hero has a weapon (`WEAPONS`) with a sound for the swing or shot and one fo
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 297 tests at 0.35.0
+    npm test                          # 297 tests at 0.35.1
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"

@@ -58,15 +58,35 @@
         <button id="shop-button"><kbd>B</kbd> Shop</button>
       </div>
       <div id="touch">
-        <button data-opens="stats">Stats</button>
-        <button data-opens="helper">Helper</button>
-        <button data-opens="items">Items</button>
-        <button id="touch-shop">Shop</button>
+        <button data-opens="stats" aria-label="Stats">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="full" d="M3 20V13H7.4V20ZM9.8 20V8.5H14.2V20ZM16.6 20V3.5H21V20Z" /></svg>
+          <span class="tip"><b>Stats</b><p>Your attributes, and everything they and your items add up to.</p></span>
+        </button>
+        <button data-opens="helper" aria-label="Helper">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="full" d="M9.5 1.5C13 2.8 14.6 5.4 14.4 9C14.3 10.6 13.8 11.6 13 12.4C16 13.2 17.4 15 17.4 18V21.5H1.6V18C1.6 15 3 13.2 6 12.4C5.2 11.6 4.7 10.6 4.6 9C4.4 5.4 6 2.8 9.5 1.5Z" /><path class="face" d="M9.5 5C12 6 12.7 8.3 11.8 10.8C11 12 8 12 7.2 10.8C6.3 8.3 7 6 9.5 5Z" /><circle class="full eye" cx="8.4" cy="8.9" r=".4" /><circle class="full eye" cx="10.6" cy="8.9" r=".4" /><path d="M21 21.5V8" /><circle class="full" cx="21" cy="4.6" r="1.5" /></svg>
+          <span class="tip"><b>Helper</b><p>The spells of your helper: heal, call a guard, slow monsters, and bring your hero home. They work while your hero is dead too.</p></span>
+        </button>
+        <button data-opens="items" aria-label="Items">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 4.5V3.3A1 1 0 0 1 10.5 2.3H13.5A1 1 0 0 1 14.5 3.3V4.5" /><path class="full" d="M5.5 10V9A5 4.7 0 0 1 10.5 4.7H13.5A5 4.7 0 0 1 18.5 9V10L15.5 12.2H8.5Z" /><path d="M5.5 9.5V20A1.5 1.5 0 0 0 7 21.5H17A1.5 1.5 0 0 0 18.5 20V9.5M8.5 21.5V16.5H15.5V21.5M5.5 13.5H3.5A1 1 0 0 0 2.5 14.5V18.5A1 1 0 0 0 3.5 19.5H5.5M18.5 13.5H20.5A1 1 0 0 1 21.5 14.5V18.5A1 1 0 0 1 20.5 19.5H18.5" /></svg>
+          <span class="tip"><b>Items</b><p>What you carry. Tap a potion there to drink it.</p></span>
+        </button>
+        <button id="touch-shop" aria-label="Shop">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 11.5V20.5H19.5V11.5M9.5 20.5V15H14.5V20.5" /><path class="full" d="M4.5 3.5H19.5L22 9.5A2.5 2.6 0 0 1 17 9.5A2.5 2.6 0 0 1 12 9.5A2.5 2.6 0 0 1 7 9.5A2.5 2.6 0 0 1 2 9.5Z" /></svg>
+          <span class="tip"><b>Shop</b><p>See what is for sale from anywhere. It turns gold when you are close enough to buy.</p></span>
+        </button>
       </div>
       <div id="corner">
-        <button id="touch-pause">Pause</button>
-        <button id="touch-sound">Sound on</button>
-        <button id="touch-chat" hidden>Chat</button>
+        <button id="touch-pause" aria-label="Pause">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="full one" d="M6 4H10V20H6ZM14 4H18V20H14Z" /><path class="full two" d="M7 3.5L20 12L7 20.5Z" /></svg>
+          <span class="tip"><b>Pause</b><p>Stops the game, and starts it again. With others, only the host can.</p></span>
+        </button>
+        <button id="touch-sound" aria-label="Sound">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="full" d="M3 9H7L12.5 4V20L7 15H3Z" /><path class="one" d="M15.5 9A4.5 4.5 0 0 1 15.5 15M18 6A8.5 8.5 0 0 1 18 18" /><path class="two" d="M16 9.5L21 14.5M21 9.5L16 14.5" /></svg>
+          <span class="tip"><b>Sound</b><p>Turns the sound off and on.</p></span>
+        </button>
+        <button id="touch-chat" hidden aria-label="Chat">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4.5H21V16.5H11.5L7 20.5V16.5H3Z" /><path class="dots" d="M8 10.5H8.010M12 10.5H12.010M16 10.5H16.010" /></svg>
+        </button>
       </div>
       <div id="touch-ping" hidden>
         <button aria-label="Ping">

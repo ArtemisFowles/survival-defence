@@ -1920,10 +1920,54 @@ main:has(#end:not([hidden])) ~ footer {
   font: 14px/1 var(--text);
   touch-action: none;
 }
+/* Pictures instead of words, which a held button says. */
+#touch button,
+#corner button {
+  width: 46px;
+  min-width: 0;
+  padding: 0;
+  color: #ecd9ad;
+}
+#touch svg,
+#corner svg {
+  display: block;
+  height: 72%;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#touch .full,
+#corner .full {
+  fill: currentColor;
+}
+#touch .face {
+  fill: #1b1917;
+  stroke: none;
+}
+#touch .eye {
+  stroke-width: 0.8;
+}
+#touch [data-opens='helper'] {
+  color: #c9a6ff;
+}
+#corner .dots {
+  stroke-width: 2.6;
+}
+#corner button:not(.other) .two,
+#corner button.other .one {
+  display: none;
+}
+/* Paused or silent. */
+#corner button.other {
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--gold);
+}
 #touch button[aria-pressed='true'] {
   box-shadow: 0 0 0 1px #000, 0 0 0 3px var(--gold);
 }
-#touch .near,
+#touch button.near,
 #teleport {
   background: linear-gradient(#e8c06a, #a9782a);
   color: #1d1406;
@@ -2324,6 +2368,13 @@ main:has(#end:not([hidden])) ~ footer {
     padding: 0 6px;
     font-size: 12px;
   }
+  #touch button,
+  #corner button {
+    width: 38px;
+    min-width: 0;
+    height: 32px;
+    padding: 0;
+  }
   #touch button::before,
   #corner button::before {
     content: '';
@@ -2333,11 +2384,11 @@ main:has(#end:not([hidden])) ~ footer {
   .touch #helper,
   .touch #items,
   .touch #attributes {
-    left: calc(var(--left) + 54px);
+    left: calc(var(--left) + 50px);
   }
   .touch #test,
   .touch #team {
-    top: 42px;
+    top: 46px;
   }
   .touch #team {
     left: calc(var(--left) + 74px);

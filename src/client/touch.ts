@@ -126,7 +126,8 @@ export class Touch {
     if (!button) return;
     e.preventDefault();
     // Only the main button of a box with a description waits. The small ones on it act at once.
-    const about = button === button.parentElement!.querySelector(':scope > button') && button.parentElement!.querySelector(':scope > .tip');
+    const own = button.querySelector(':scope > .tip');
+    const about = own ?? (button === button.parentElement!.querySelector(':scope > button') && button.parentElement!.querySelector(':scope > .tip'));
     if (!about || about.childElementCount === 0) return button.click();
     this.release(true);
     button.classList.add('pressed');
