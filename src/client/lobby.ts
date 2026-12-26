@@ -4,6 +4,8 @@ import { LONGEST_NAME, type Player } from '../net/messages';
 import { isCode, tidyCode } from '../net/peers';
 import { heroStats } from '../rules/stats';
 import { TICKS_PER_SECOND, type World } from '../rules/world';
+import { Glimpse } from './glimpse';
+import { initials } from './initials';
 import { HERO_COLOURS } from './herocolours';
 import { itemIcon } from './icons';
 import { make, setText } from './panel';
@@ -173,16 +175,22 @@ export class Lobby {
   }
 }
 
-/** The other players, in a corner during the game. */
+/** The other players, in a corner during the game. On a phone only their initials and health, and the rest for a while at a tap. */
 export class TeamPanel {
+  private readonly chips: HTMLElement;
   private readonly list: HTMLElement;
+  private readonly glimpse: Glimpse;
+  /** Whose card is open on a phone. */
+  private about = 0;
   private readonly leave: HTMLButtonElement;
   private readonly help: HTMLButtonElement;
   private readonly helpText: HTMLElement;
   private shown = '';
-  private rows: { id: number; row: HTMLElement; what: HTMLElement; fill: HTMLElement; carried: HTMLElement; shown: string }[] = [];
+  private rows: { id: number; row: HTMLElement; chip: HTMLElement; letters: HTMLElement; chipFill: HTMLElement; what: HTMLElement; fill: HTMLElement; carried: HTMLElement; shown: string }[] = [];
 
   constructor(private readonly root: HTMLElement, onLeave: () => void, onPing: () => void, private readonly pingOne: (id: number) => void) {
+    this.glimpse = new Glimpse(root);
+    this.chips = make('div', 'chips', root);
     this.list = make('div', '', root);
     this.help = make('button', 'help', root);
     make('kbd', '', this.help, 'G');
@@ -196,6 +204,7 @@ export class TeamPanel {
     let sure: ReturnType<typeof setTimeout> | undefined;
     this.leave.addEventListener('click', () => {
       this.leave.blur();
+      this.glimpse.show();
       const settle = () => {
         sure = undefined;
         setText(this.leave, 'Leave game');
@@ -213,6 +222,7 @@ export class TeamPanel {
 
   hide(): void {
     this.root.hidden = true;
+    this.glimpse.close();
     this.shown = '';
   }
 
@@ -230,32 +240,50 @@ export class TeamPanel {
     if (this.shown !== now || others.length === 0) {
       this.shown = now;
       this.list.replaceChildren();
+      this.chips.replaceChildren();
+      this.root.classList.toggle('alone', others.length === 0);
       this.rows = others.map(({ id }) => {
         const row = make('div', 'mate', this.list);
         const type = world.heroes.find((h) => h.id === id)!.type;
-        make('b', '', row, names.get(id) ?? '').style.color = HERO_COLOURS[type];
+        const name = names.get(id) ?? '';
+        make('b', '', row, name).style.color = HERO_COLOURS[type];
+        const chip = make('button', 'chip', this.chips);
+        chip.setAttribute('aria-label', name);
+        const letters = make('b', '', chip, initials(name));
+        letters.style.color = HERO_COLOURS[type];
+        const chipFill = make('i', '', make('div', 'bar', chip));
+        chip.addEventListener('click', () => {
+          chip.blur();
+          if (this.glimpse.open && this.about === id) return this.glimpse.close();
+          this.about = id;
+          this.glimpse.show();
+        });
         const send = make('button', 'send', row, 'Send');
         // With one bot the button below does the same.
         send.hidden = guarding === undefined || others.length < 2;
         send.title = 'Then click the place it is to guard';
         send.addEventListener('click', () => {
           send.blur();
+          this.glimpse.close();
           this.pingOne(id);
         });
         const what = make('small', '', row);
         const bar = make('div', 'bar', row);
         const fill = make('i', '', bar);
-        return { id, row, what, fill, carried: make('div', 'carried', row), shown: '' };
+        return { id, row, chip, letters, chipFill, what, fill, carried: make('div', 'carried', row), shown: '' };
       });
     }
     for (const row of this.rows) {
-      const { id, what, fill, carried } = row;
-      row.row.classList.toggle('picked', !!pinging?.includes(id));
+      const { id, chip, letters, chipFill, what, fill, carried } = row;
+      for (const box of [row.row, chip]) box.classList.toggle('picked', !!pinging?.includes(id));
+      row.row.classList.toggle('about', id === this.about);
       const hero = world.heroes.find((h) => h.id === id);
       if (!hero) continue;
       const back = Math.ceil(hero.respawnIn / TICKS_PER_SECOND);
       setText(what, `${HEROES[hero.type].name}, level ${hero.level}${back > 0 ? `, back in ${back}` : guarding?.has(id) ? ', on guard' : ''}`);
-      fill.style.transform = `scaleX(${back > 0 ? 0 : hero.health / heroStats(hero).health})`;
+      fill.style.transform = chipFill.style.transform = `scaleX(${back > 0 ? 0 : hero.health / heroStats(hero).health})`;
+      setText(letters, back > 0 ? String(back) : initials(names.get(id) ?? ''));
+      chip.classList.toggle('dead', back > 0);
       const items = hero.items.map((held) => held?.id ?? '').join();
       if (row.shown === items) continue;
       row.shown = items;

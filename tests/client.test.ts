@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ABILITIES, type Ability, type AbilityId } from '../src/data/abilities';
 import { HEROES, type HeroTypeId } from '../src/data/units';
+import { initials } from '../src/client/initials';
 import { ALL_SOUNDS, layersOf, raindrops } from '../src/client/sound';
 import { troubles, underWay } from '../src/client/underway';
 import { step } from '../src/rules/step';
@@ -17,6 +18,12 @@ function ready(type: HeroTypeId) {
   const cast = (slot: number) => step(world, [{ type: 'cast', heroId: 1, slot, x: hero.x, y: hero.y }]);
   return { world, hero, cast };
 }
+
+describe('the other players on a phone', () => {
+  it('go by two letters, that tell two bots apart', () => {
+    expect(['Bot 1', 'Bot 2', 'Anna', 'mary jane watson', 'J', ' '].map(initials)).toEqual(['B1', 'B2', 'AN', 'MW', 'J', '']);
+  });
+});
 
 describe('what is at work on a hero', () => {
   it('is nothing to begin with, and Blood rage once cast, until it runs out', () => {

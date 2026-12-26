@@ -1,4 +1,5 @@
 import { TICKS_PER_SECOND, type World } from '../rules/world';
+import { Glimpse } from './glimpse';
 import { HERO_COLOURS } from './herocolours';
 import { make, setText } from './panel';
 
@@ -19,13 +20,16 @@ export class DamageMeter {
   private past: { tick: number; dealt: Map<number, number> }[] = [];
 
   constructor(root: HTMLElement) {
+    const glimpse = new Glimpse(root);
     const head = make('button', 'head', root);
     make('span', '', head, 'Damage');
     make('small', '', head, 'a second');
     head.title = 'Folds up or opens. Counts what a hero and those it calls to fight take off monsters';
     head.addEventListener('click', () => {
       head.blur();
-      root.classList.toggle('folded');
+      if (!document.body.classList.contains('touch')) root.classList.toggle('folded');
+      else if (glimpse.open) glimpse.close();
+      else glimpse.show();
     });
     this.list = make('div', '', root);
   }

@@ -24,7 +24,7 @@ import { HelperBar } from './helperbar';
 import { ABILITY_KEYS, Input, ULTIMATE_KEY, type Caster } from './input';
 import { DamageMeter, short } from './meter';
 import { Minimap } from './minimap';
-import { AbilityBar, AttributePanel, buildHeroChoice, describeUnderWay, seatName, setText } from './panel';
+import { AbilityBar, AttributePanel, buildHeroChoice, describeUnderWay, make, seatName, setText } from './panel';
 import { Renderer, type AimPreview } from './render';
 import { titleOf } from './scene/dress';
 import { MODEL_IDS } from './scene/models';
@@ -215,6 +215,27 @@ function nextPing(): void {
   const now = input.pinging?.join();
   aimPing(choices[now === undefined ? 0 : choices.findIndex((ids) => ids.join() === now) + 1] ?? null);
 }
+
+/** On a phone, beside the abilities, with a description for whoever holds it. */
+function showPingButton(): void {
+  const box = element('touch-ping');
+  const about = session ? 'ping' : bots.length > 0 ? `bots${bots.length}` : '';
+  box.hidden = !about;
+  box.classList.toggle('coming', input.pinging !== null);
+  if (box.dataset.about === about) return;
+  box.dataset.about = about;
+  const tip = box.querySelector<HTMLElement>('.tip')!;
+  tip.replaceChildren();
+  if (!about) return;
+  make('b', '', tip, session ? 'Ping' : 'Send bots');
+  if (session) make('p', '', tip, 'Tap this, then the ground or the small map, to point out a place to the others for a few seconds.');
+  else {
+    make('p', '', tip, `Tap this, then the ground or the small map. Your ${bots.length > 1 ? 'bots guard' : 'bot guards'} that place until sent elsewhere.`);
+    if (bots.length > 1) make('p', '', tip, 'Tap it again to pick just one of them, and once more for the other.');
+    make('div', '', tip, 'Without orders they hold the junction at the top of the map. Send them there to free them again.');
+  }
+}
+element('touch-ping').querySelector('button')!.addEventListener('click', nextPing);
 
 function aimPing(ids: readonly number[] | null): void {
   if (!accepting()) return;
@@ -774,6 +795,7 @@ function updateText(): void {
   shop.update(world, hero);
   testMenu.update(world, hero.type, speed, session !== null && !session.isHost);
   meter.update(world, me, names);
+  showPingButton();
   if (session) team.update(world, me, names, input.pinging);
   else if (bots.length > 0) team.update(world, me, names, input.pinging, new Set(bots.filter((bot) => bot.guarding).map((bot) => bot.heroId)));
   else team.hide();

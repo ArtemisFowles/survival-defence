@@ -6,7 +6,8 @@ and what went wrong before. Update it when any of that changes.
 
 ## Where things stand
 
-- Version **0.34.5**, on `main`: a weaker Regrowth.
+- Version **0.35.0**, on `main`: on phones, other players are two letters and a health bar, and the ping is a round button beside the abilities.
+  0.34.5 was: a weaker Regrowth.
   0.34.4 was: treants take less of their hero's damage and speed.
   0.34.3 was: the camera goes back to the hero when it returns from death.
   0.34.2 was: monsters kept from their target turn on someone they can reach.
@@ -134,6 +135,9 @@ the rules, the network and the desktop game are the same, as touch only sends th
 2. *Comfortable*, begun in 0.27.0 with what the owner asked for: looking around with two fingers, descriptions by holding a button (`#read`, anything with a `.tip` beside its button), small
    buttons on screens under 500 high. Since a held button is read, buttons with a description act when the finger lifts, and Whirlwind goes from one tap to the next. A finger on the map waits 90 ms
    for a second one (`JOINED`), so that looking around does not send the hero off. Left: the hero choice screen, dragging to aim.
+   0.35.0, as asked by the owner, who plays on a 7-inch phone and wants the view clear: extras are small and open at a tap, then fade after 6 seconds (`Glimpse`). Friends and bots are chips with initials and health
+   (seconds to go when dead), and a tap opens the card with items, Send and Leave game. The ping is a round target over Q (`#touch-ping`), with a description when held. Our addition: the damage meter is only its name until tapped.
+   **Anything new on the phone's screen should follow this.**
 3. *Polished*, not started (speed was done in 0.22.0): stopping when the player switches apps, keeping the screen awake, full screen, co-op between phone and computer.
 
 **Shops** (0.23.0). The four stalls between the corridor and the goal are looks only: one trading place with a range of 420, reaching both sides. Each opens the shop with its own goods' heading lit.
@@ -323,7 +327,7 @@ Each hero has a weapon (`WEAPONS`) with a sound for the swing or shot and one fo
 ## Checking a change
 
     npm run typecheck
-    npm test                          # 296 tests at 0.34.5
+    npm test                          # 297 tests at 0.35.0
     npm run build
     tools/balance.sh plain "1 2 3" 28 # which wave each hero loses at, no items. Several seeds share one queue
     tools/balance.sh items 1 40       # the same, buying items. Pick heroes with HEROES="0 2 6"
@@ -335,7 +339,7 @@ Each hero has a weapon (`WEAPONS`) with a sound for the swing or shot and one fo
     tools/crowd.sh 2 1 25             # waves with nobody fighting: must end with "left 0"
     node tools/bench.cjs 4,2          # time a frame takes at those picture steps. Needs `npx vite --port 5199`. TOUCH=1 for phones
 
-To try co-op without the public service, run the `peer` package from npm on some port (outside the project), build with
+To try co-op without the public service, run the `peer` package from npm on some port with `--host 127.0.0.1` (outside the project), build with
 `VITE_INTRODUCER=127.0.0.1:<port>`, and open the file in several browsers.
 
 Then play it in a browser. In `npm run dev`, `window.game` gives `world()` and `renderer` for setting up a scene. `tools/still.cjs` takes pictures

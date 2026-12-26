@@ -90,6 +90,9 @@ Hold it sideways. The game notices by itself that it is played with fingers (`?t
 | Pinch | See more or less |
 | Stats, Helper, Items, Shop | Open and close these. Teleport appears on a pad |
 | Tap the small map | Make it larger or small again |
+| Tap the initials of a friend or a bot | Show its hero, level and items for a few seconds |
+| Tap the target beside the abilities, then the ground | Send your bots there, or point the place out to the others |
+| Tap Damage | Show who has done how much, for a few seconds |
 
 ### Attributes
 

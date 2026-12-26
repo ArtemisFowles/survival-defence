@@ -1727,6 +1727,8 @@ main:has(#end:not([hidden])) ~ footer {
 /* --- Playing with fingers --- */
 #touch,
 #corner,
+#touch-ping,
+#team .chips,
 #teleport,
 #turn,
 #shop-close,
@@ -2059,6 +2061,61 @@ main:has(#end:not([hidden])) ~ footer {
 .touch #team {
   top: 50px;
   left: calc(var(--left) + 96px);
+  gap: 6px;
+  pointer-events: none;
+}
+/* Initials and health only. A tap on one opens the rest for a while. */
+.touch #team .chips {
+  display: flex !important;
+  gap: 6px;
+}
+#team .chip {
+  position: relative;
+  width: 36px;
+  height: 27px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: #131211c0;
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px #5a5344;
+  touch-action: none;
+}
+#team .chip::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+}
+#team .chip b {
+  font: 600 13px/17px var(--text);
+}
+#team .chip .bar {
+  height: 5px;
+  margin: 0;
+}
+#team .chip.dead {
+  filter: grayscale(1) brightness(0.8);
+}
+#team .chip.picked {
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--gold);
+}
+.touch #team .help,
+.touch #team .mate:not(.about) {
+  display: none;
+}
+.touch #team > :not(.chips) {
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.5s, visibility 0.5s;
+}
+.touch #team.glimpsed > :not(.chips),
+.touch #team.alone > :not(.chips) {
+  visibility: visible;
+  opacity: 1;
+  transition-duration: 0.1s;
+}
+.touch #team button,
+.touch #team.glimpsed .mate {
+  pointer-events: auto;
 }
 .touch #team .mate {
   width: 130px;
@@ -2069,6 +2126,42 @@ main:has(#end:not([hidden])) ~ footer {
 .touch #team .carried {
   gap: 2px;
   margin-top: 3px;
+}
+/* Over the first ability, clear of the buttons that improve abilities. */
+.touch #touch-ping:not([hidden]) {
+  position: fixed;
+  right: calc(var(--right) + 158px);
+  bottom: calc(var(--foot) + 82px);
+  z-index: 1;
+  display: block !important;
+}
+#touch-ping button {
+  display: block;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(#35322de0, #131211e0);
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px #5a5344;
+  color: #e3c98f;
+  touch-action: none;
+}
+#touch-ping svg {
+  display: block;
+  width: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+#touch-ping .dot {
+  fill: currentColor;
+  stroke: none;
+}
+#touch-ping.coming button {
+  box-shadow: 0 0 0 1px #000, 0 0 0 3px var(--gold);
+  color: #fff3cf;
 }
 .touch #hint {
   bottom: calc(var(--foot) + 118px);
@@ -2179,6 +2272,9 @@ main:has(#end:not([hidden])) ~ footer {
 .shopping.touch #abilities,
 .shopping.touch #touch,
 .shopping.touch #corner,
+.shopping.touch #touch-ping,
+.shopping.touch #team,
+.shopping.touch #meter,
 .shopping.touch #teleport {
   display: none !important;
 }
@@ -2242,6 +2338,9 @@ main:has(#end:not([hidden])) ~ footer {
   .touch #test,
   .touch #team {
     top: 42px;
+  }
+  .touch #team {
+    left: calc(var(--left) + 74px);
   }
   .touch #start {
     gap: 12px;
@@ -2461,24 +2560,49 @@ main:has(#end:not([hidden])) ~ footer {
     display: none;
   }
 }
+/* Only its name under the small map. A tap opens the figures beside the map for a while. */
 .touch #meter {
   display: block;
-  top: 122px;
+  top: 124px;
   right: var(--right);
   bottom: auto;
-  width: 112px;
-  font-size: 10px;
+  width: auto;
+  font-size: 11px;
 }
 .touch #meter .head {
-  padding: 1px 4px;
+  position: relative;
+  width: auto;
+  padding: 3px 8px;
+  border-radius: 4px;
+  touch-action: none;
+}
+.touch #meter .head::before {
+  content: '';
+  position: absolute;
+  inset: -2px -8px -6px -30px;
+}
+.touch #meter .head small {
+  display: none;
+}
+.touch #meter > div {
+  position: fixed;
+  top: 50px;
+  right: calc(var(--right) + 122px);
+  display: grid;
+  width: 170px;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.5s, visibility 0.5s;
+  pointer-events: none;
+}
+.touch #meter.glimpsed > div {
+  visibility: visible;
+  opacity: 1;
+  transition-duration: 0.1s;
 }
 .touch #meter .row {
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 3px;
-  padding: 1px 4px;
-}
-.touch #meter small {
-  display: none;
+  grid-template-columns: minmax(0, 1fr) auto 36px;
+  padding: 2px 6px;
 }
 
 /* Narrow enough to leave the hero in view, and short enough to end above the bars. */
